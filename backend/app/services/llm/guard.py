@@ -1,9 +1,13 @@
-"""Pagar teks LLM (BR-05, BR-24): angka harus berasal dari data yang dikirim, dan kode internal
-(``LOC-...``, label rencana ``P1``) tidak boleh sampai ke pengelola."""
+"""Pagar teks LLM (BR-05, BR-24). ``clean`` merapikan kode internal yang punya padanan jelas
+(label rencana, ID lokasi yang dikenal) sebelum diperiksa. Lalu: angka harus berasal dari data
+yang dikirim, dan kode internal (``LOC-...``, label rencana ``P1``) tidak boleh sampai ke
+pengelola."""
 
 import json
 import re
 from collections.abc import Iterable
+
+from app.core.params import load_route_matrix
 
 MAX_LENGTH = 600
 # Bilangan hitung kecil ("2 titik") boleh; batas = jumlah titik antara maksimum.
@@ -39,6 +43,22 @@ def _rounded(node: object) -> set[float]:
     if not isinstance(node, dict | list | tuple):
         return set()
     return set().union(*(_rounded(child) for child in children))
+
+
+REWRITE = (
+    "Penjelasan ditolak karena memuat angka atau kode yang tidak ada di data. Tulis ulang "
+    "tanpa menghitung atau menjumlahkan sendiri dan tanpa kode lokasi atau label rencana."
+)
+
+
+def clean(text: str) -> str:
+    """ "Rencana P2" menjadi "Rencana ini"; ID lokasi dikenal diganti nama atau dibuang."""
+    text = re.sub(r"\b(rencana|opsi)\s+P\d+\b", r"\1 ini", text, flags=re.IGNORECASE)
+    for location in load_route_matrix()["locations"]:
+        code, name = re.escape(location["location_id"]), location["name"]
+        text = re.sub(rf"\s*\(\s*{code}\s*\)", "", text)
+        text = re.sub(rf"\b{code}\b", name, text)
+    return text.strip()
 
 
 def is_grounded(text: str, facts: Iterable[object]) -> bool:
