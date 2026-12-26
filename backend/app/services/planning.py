@@ -21,8 +21,8 @@ disusun ulang bila sudah tidak berlaku. **Muatan ditahan** (rencana ditolak peng
 **Kapasitas cold storage**: ``sisa = total - terpakai - sudah dipesan di rencana``. Batch yang
 tidak muat masuk ``unassigned_items``; terpakai + dipesan >= batas YAML -> peringatan.
 
-Angka rute dan biaya murni dari ``app/domain/routing.py``; belum ada LLM
-(``is_fallback_mode: true`` sampai S8).
+Angka rute dan biaya murni dari ``app/domain/routing.py``. LLM hanya memilih opsi perencana
+(agen) atau menulis penjelasan (latar belakang); tanpa LLM ``is_fallback_mode: true``.
 """
 
 import time
@@ -69,6 +69,8 @@ from app.services.shelf_state import current_remaining
 from app.services.stock import kg
 from app.services.weather import get_weather
 
+# Jejak tool: (nama, ringkasan, durasi ms[, status]).
+Log = tuple[str, str, int] | tuple[str, str, int, ToolCallStatus]
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
 _COMMITTED = (RecommendationStatus.DISETUJUI, RecommendationStatus.BERJALAN)
 QUICK_REJECT = [
@@ -419,14 +421,14 @@ def _write(
                     qty_kg=cargo.qty_kg,
                 )
             )
-    for step, (name, summary, duration) in enumerate(logs, start=1):
+    for step, (name, summary, duration, *own) in enumerate(logs, start=1):
         db.add(
             AiToolLog(
                 trip_recommendation_id=rec.recommendation_id,
                 step=step,
                 tool_name=name,
                 summary=summary,
-                status=status,
+                status=own[0] if own else status,
                 duration_ms=duration,
                 created_at=now,
             )
@@ -492,6 +494,35 @@ def build_plan(
     return _build(db, day, members, now, ambient, capacity, **options)
 
 
+@dataclass(frozen=True)
+class Scenario:
+    """Salinan masukan perencana tanpa ORM: bisa dihitung ulang di luar kunci tulis."""
+
+    jobs: tuple[routing.Job, ...]
+    rejected: tuple[routing.Unassigned, ...]
+    vehicles: tuple[routing.VehicleSpec, ...]
+    context: routing.Context
+
+    def plan(self, vehicle_id: str | None = None, **options: object) -> routing.Plan:
+        vehicles = [v for v in self.vehicles if vehicle_id in (None, v.vehicle_id)]
+        return routing.plan_trip(self.jobs, vehicles, self.context, self.rejected, **options)
+
+
+def scenario(
+    db: Session,
+    day: date,
+    members: dict[Key, Candidate],
+    now: datetime,
+    booked: Decimal,
+    vehicles: list[routing.VehicleSpec],
+) -> Scenario:
+    capacity = _Capacity(master_repo.cold_storage(db), booked)
+    ambient = get_weather(now).temperature_c
+    jobs, rejected = _fit_cold_storage(list(members.values()), capacity)
+    context = _context(db, day, now, ambient, capacity.storage)
+    return Scenario(tuple(jobs), tuple(rejected), tuple(vehicles), context)
+
+
 def earliest_departure(day: date, now: datetime) -> datetime:
     """Jam berangkat paling awal pada ``day``."""
     start = load_domain_config().planning.earliest_departure_time
@@ -502,15 +533,32 @@ def write_plan(
     db: Session,
     rec: TripRecommendation,
     plan: routing.Plan,
-    logs: list[tuple[str, str, int]],
+    logs: list[Log],
     cold_in_plan: bool,
     now: datetime,
 ) -> None:
-    """Mengganti rute ``rec`` dengan hasil perencana jalur cadangan (tanpa LLM)."""
+    """Mengganti rute ``rec``. Log tanpa status dianggap jalur cadangan (``FALLBACK``)."""
     trip_repo.clear_route(db, rec.recommendation_id)
     cs = master_repo.cold_storage(db)
     warnings = _warnings(db, plan, cs, cold_in_plan)
     _write(db, rec, plan, logs, warnings, now, ToolCallStatus.FALLBACK)
+
+
+def append_logs(db: Session, rec: TripRecommendation, logs: list[Log], now: datetime) -> None:
+    """Menambah jejak tool tanpa mengubah rute (mis. panggilan LLM yang gagal)."""
+    step = max((t.step or 0 for t in trip_repo.tool_logs_of(db, rec.recommendation_id)), default=0)
+    for number, (name, summary, duration, status) in enumerate(logs, start=step + 1):
+        db.add(
+            AiToolLog(
+                trip_recommendation_id=rec.recommendation_id,
+                step=number,
+                tool_name=name,
+                summary=summary,
+                status=status,
+                duration_ms=duration,
+                created_at=now,
+            )
+        )
 
 
 def new_record(db: Session, created_by: RecommendationCreatedBy, now: datetime):

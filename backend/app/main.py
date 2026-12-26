@@ -20,6 +20,7 @@ from app.api.simulate import router as simulate_router
 from app.core.config import get_settings
 from app.domain.errors import DomainRuleError
 from app.services.errors import InputError, NotFoundError
+from app.services.llm import narrator
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,14 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(application)
+
+    @application.middleware("http")
+    async def narrate_after_write(request: Request, call_next):
+        response = await call_next(request)
+        if request.method != "GET" and response.status_code < 300:
+            narrator.schedule()  # latar belakang: tidak menahan respons
+        return response
+
     for router in (
         health_router,
         batches_router,

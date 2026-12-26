@@ -215,6 +215,8 @@ _BOUNDS: tuple[tuple[str, int, bool], ...] = (
     ("external_services.bmkg.max_slot_gap_hours", 0, False),
     ("external_services.llm.timeout_seconds", 0, False),
     ("external_services.llm.max_retries", 0, True),
+    ("external_services.llm.max_agent_turns", 0, False),
+    ("external_services.llm.agent_total_budget_seconds", 0, False),
 )
 
 

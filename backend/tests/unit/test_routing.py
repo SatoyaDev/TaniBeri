@@ -226,3 +226,11 @@ def test_urutan_terbaik_berikutnya() -> None:
         jobs, [BIG], context(), after_sequence=[s.location_id for s in second.stops[1:-1]]
     )
     assert last.stops == ()
+
+
+def test_titik_prioritas_didatangi_lebih_dulu() -> None:
+    jobs = [order("ORD-1", "B1", hub=("5",)), order("ORD-2", "B2", hub=("5",))]
+    best = routing.plan_trip(jobs, [BIG], context())
+    later = best.stops[2].location_id
+    plan = routing.plan_trip(jobs, [BIG], context(), priority=[later])
+    assert plan.stops[1].location_id == later

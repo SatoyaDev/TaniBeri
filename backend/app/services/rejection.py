@@ -1,6 +1,7 @@
-"""Penolakan rencana dengan cadangan deterministik (BR-05, BR-12, BR-25).
+"""Penolakan rencana: agen LLM dengan cadangan deterministik (BR-05, BR-08, BR-12, BR-25).
 
-Alasan dipetakan lewat kata kunci ke satu tindakan:
+Bila LLM tersedia, agen mencari opsi yang mengangkut semua muatan dan berbeda dari rencana yang
+ditolak. Bila tidak ada LLM atau agen gagal, alasan dipetakan lewat kata kunci ke satu tindakan:
 
 * biaya: armada lain yang lebih murah (bertermal didahulukan);
 * jadwal: geser berangkat ``dispatch_preparation_minutes`` lebih awal, atau lebih lambat bila
@@ -28,6 +29,7 @@ from app.repositories import trip as trip_repo
 from app.schemas.recommendation import RecommendationOut
 from app.services import planning, recommendation_view
 from app.services.approval import require_plan
+from app.services.llm import adapter, agent, guard
 from app.services.locking import serialized
 
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
@@ -69,6 +71,23 @@ class _Draft:
             self.db, self.day, self.members, self.now, self.booked, vehicles=vehicles, **options
         )
         return (plan, logs) if plan.stops and not plan.unassigned else None
+
+    def scenario(self) -> planning.Scenario:
+        return planning.scenario(
+            self.db, self.day, self.members, self.now, self.booked, list(self.vehicles.values())
+        )
+
+    def changes(self, plan: routing.Plan) -> str | None:
+        """Alasan rencana ``plan`` tidak bisa menggantikan rencana yang ditolak."""
+        if not (self.complete and plan.stops) or plan.unassigned:
+            return "Revisi harus mengangkut semua muatan rencana lama."
+        stops = trip_repo.stops_of(self.db, self.rec.recommendation_id)
+        same = (
+            plan.vehicle_id == self.rec.vehicle_id
+            and plan.departure_time == clock.to_wita(self.rec.departure_time)
+            and [s.location_id for s in plan.stops] == [s.location_id for s in stops]
+        )
+        return "Rencana itu sama dengan yang ditolak." if same else None
 
 
 def _cheaper(draft: _Draft, reason: str):
@@ -127,16 +146,90 @@ _ACTIONS = {
 }
 
 
-@serialized
-def reject(db: Session, rec_id: str, reason: str) -> RecommendationOut:
+def _editable(db: Session, rec_id: str) -> TripRecommendation:
     rec = require_plan(db, rec_id)
     if rec.status == RecommendationStatus.DITOLAK:
         raise DomainRuleError("Rencana ini sudah ditolak.")
     if rec.status not in _EDITABLE:
         raise DomainRuleError("Rencana yang sudah disetujui tidak bisa ditolak.")
+    return rec
+
+
+@serialized
+def _brief(db: Session, rec_id: str):
+    """Salinan data untuk agen: (skenario, tanggal, ringkasan rencana lama, pemeriksa)."""
+    rec = _editable(db, rec_id)
+    draft = _Draft(db, rec, clock.now())
+    if not (draft.complete and draft.members):
+        return None
+    scenario = draft.scenario()
+    stops = trip_repo.stops_of(db, rec.recommendation_id)
+    # Disalin sekarang agar pemeriksa agen tidak menyentuh database di luar kunci.
+    current = (
+        rec.vehicle_id,
+        clock.to_wita(rec.departure_time),
+        [s.location_id for s in stops],
+    )
+    before = (
+        f"armada {current[0]}, berangkat {current[1]:%d/%m %H.%M}, "
+        f"urutan {', '.join(current[2][1:-1])}"
+    )
+    day = draft.day
+    db.rollback()
+    return scenario, day, before, current
+
+
+def _consult(db: Session, rec_id: str, reason: str) -> agent.Choice | None:
+    llm = adapter.get_llm()
+    if llm is None:
+        return None
+    brief = _brief(db, rec_id)
+    if brief is None:
+        return None
+    scenario, day, before, current = brief
+
+    def accept(plan: routing.Plan) -> str | None:
+        if not plan.stops or plan.unassigned:
+            return "Revisi harus mengangkut semua muatan rencana lama."
+        found = (plan.vehicle_id, plan.departure_time, [s.location_id for s in plan.stops])
+        return "Rencana itu sama dengan yang ditolak." if found == current else None
+
+    task = (
+        f"Pengelola menolak rencana {day.isoformat()} ({before}). Alasannya: {reason}. "
+        "Cari revisi yang menjawab alasan itu."
+    )
+    return agent.run(llm, task, scenario, day, accept)
+
+
+def reject(db: Session, rec_id: str, reason: str) -> RecommendationOut:
+    return _save(db, rec_id, reason, _consult(db, rec_id, reason))
+
+
+@serialized
+def _save(db: Session, rec_id: str, reason: str, choice: agent.Choice | None) -> RecommendationOut:
+    rec = _editable(db, rec_id)
     now = clock.now()
-    topic = _topic(reason)
-    outcome = _ACTIONS[topic](_Draft(db, rec, now), reason) if topic else None
+    draft = _Draft(db, rec, now)
+    outcome = None
+    by_agent = False
+    if choice and choice.options is not None and draft.complete and draft.members:
+        scenario = draft.scenario()
+        options = dict(choice.options)
+        if "departure_at" in options:
+            earliest = scenario.context.earliest_departure
+            options["departure_at"] = max(options["departure_at"], earliest)
+        plan = scenario.plan(**options)
+        if draft.changes(plan) is None:
+            by_agent = True
+            grounded = guard.is_grounded(choice.explanation, [agent.describe(plan, draft.day)])
+            message = choice.explanation if grounded else "Rencana direvisi sesuai alasan."
+            outcome = (plan, choice.logs), message
+    if outcome is None:
+        topic = _topic(reason)
+        outcome = _ACTIONS[topic](draft, reason) if topic else None
+        if outcome and choice:
+            (plan, logs), message = outcome
+            outcome = (plan, choice.logs + logs), message
     planning.add_note(rec, "HUB", reason, now)
     rec.updated_at = now
     if outcome:
@@ -147,10 +240,16 @@ def reject(db: Session, rec_id: str, reason: str) -> RecommendationOut:
             c.cargo_type == routing.CargoType.KE_COLD_STORAGE for s in plan.stops for c in s.cargos
         )
         planning.write_plan(db, rec, plan, logs, cold, now)
+        if by_agent:
+            rec.is_fallback_mode = False
+            if message == choice.explanation:
+                rec.ai_explanation = message
         planning.add_note(rec, "AI", message, now)
     else:
         rec.status = RecommendationStatus.DITOLAK
         rec.holds_cargo = True
+        if choice:
+            planning.append_logs(db, rec, choice.logs, now)
         planning.add_note(
             rec,
             "AI",

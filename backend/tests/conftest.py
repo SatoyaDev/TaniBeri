@@ -12,6 +12,7 @@ from app.core import clock
 from app.core.database import Base, get_db
 from app.main import app
 from app.services import weather
+from app.services.llm import adapter, narrator
 
 
 @pytest.fixture
@@ -78,3 +79,14 @@ def block_bmkg_network(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None,
     )
     yield
     weather.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def block_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tes tidak boleh memanggil Gemini, walau ``.env`` laptop berisi key.
+
+    Tes LLM mengganti ``adapter.get_llm`` dengan tiruan; pekerja latar belakang dipanggil
+    langsung lewat ``narrator.sweep``.
+    """
+    monkeypatch.setattr(adapter, "get_llm", lambda: None)
+    monkeypatch.setattr(narrator, "schedule", lambda: None)

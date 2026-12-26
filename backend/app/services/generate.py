@@ -4,10 +4,14 @@ Muatan: daftar yang diminta, atau batch menunggu angkut dan pesanan bertanggal k
 dengan ``trip_date`` ditambah isi rencana yang diganti; muatan draf lain tidak ikut diambil saat
 mengganti. Muatan yang ditahan ikut terpilih
 (tindakan pengelola melepas tahanan). Hasilnya draf beku sampai disetujui atau ditolak.
-Jalur ini deterministik (``is_fallback_mode: true``); ``instruction`` dicatat, belum ditafsirkan.
+Bila LLM tersedia, agen memilih opsi perencana dari ``instruction``; panggilan model berjalan di
+luar kunci tulis dan hasilnya dihitung ulang saat disimpan. Tanpa LLM atau bila agen gagal:
+rencana standar (``is_fallback_mode: true``).
 """
 
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
@@ -24,6 +28,7 @@ from app.repositories import trip as trip_repo
 from app.schemas.recommendation import GenerateIn, RecommendationOut
 from app.services import planning, recommendation_view
 from app.services.errors import NotFoundError
+from app.services.llm import adapter, agent, guard
 from app.services.locking import serialized
 
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
@@ -86,9 +91,16 @@ def _day(db: Session, data: GenerateIn, old: TripRecommendation | None, today: d
     return min((d for d in dates if d and d >= today), default=today)
 
 
-@serialized
-def generate(db: Session, data: GenerateIn) -> RecommendationOut:
-    now = clock.now()
+@dataclass
+class _Inputs:
+    old: TripRecommendation | None
+    day: date
+    members: dict[planning.Key, planning.Candidate]
+    vehicles: list[routing.VehicleSpec]
+    booked: Decimal
+
+
+def _inputs(db: Session, data: GenerateIn, now: datetime) -> _Inputs:
     old = _replaced(db, data.replace_recommendation_id)
     requested = _requested(db, data)
     active = _active(db, old)
@@ -121,9 +133,75 @@ def generate(db: Session, data: GenerateIn) -> RecommendationOut:
         if not vehicles:
             raise DomainRuleError(f"Armada {data.vehicle_id} tidak tersedia pada tanggal itu.")
     booked = planning.booked_cold_kg(db, trip_repo.list_all(db))
+    return _Inputs(old, day, members, vehicles, booked)
+
+
+def _scenario(db: Session, found: _Inputs, now: datetime) -> planning.Scenario:
+    return planning.scenario(db, found.day, found.members, now, found.booked, found.vehicles)
+
+
+@serialized
+def _brief(db: Session, data: GenerateIn) -> tuple[planning.Scenario, date]:
+    now = clock.now()
+    found = _inputs(db, data, now)
+    scenario = _scenario(db, found, now)
+    db.rollback()  # hanya membaca; jangan menahan transaksi selama menunggu model
+    return scenario, found.day
+
+
+def _consult(db: Session, data: GenerateIn) -> agent.Choice | None:
+    llm = adapter.get_llm()
+    if llm is None:
+        return None
+    scenario, day = _brief(db, data)
+    if not scenario.jobs:
+        return None
+    left_out = len(scenario.plan().unassigned)
+
+    def accept(plan: routing.Plan) -> str | None:
+        if len(plan.unassigned) > left_out:
+            return "Pilihan itu meninggalkan lebih banyak muatan daripada rencana standar."
+        return None
+
+    task = f"Susun rencana pengiriman untuk {day.isoformat()}."
+    if data.instruction:
+        task += f" Permintaan pengelola: {data.instruction}"
+    return agent.run(llm, task, scenario, day, accept)
+
+
+def generate(db: Session, data: GenerateIn) -> RecommendationOut:
+    return _save(db, data, _consult(db, data))
+
+
+def _chosen(db: Session, found: _Inputs, now: datetime, choice: agent.Choice):
+    """Menghitung ulang pilihan agen dengan data terbaru; ``None`` bila tidak sah lagi."""
+    if choice.options is None:
+        return None
+    scenario = _scenario(db, found, now)
+    options = dict(choice.options)
+    if "departure_at" in options:
+        options["departure_at"] = max(options["departure_at"], scenario.context.earliest_departure)
+    plan = scenario.plan(**options)
+    baseline = scenario.plan()
+    if not plan.stops or len(plan.unassigned) > len(baseline.unassigned):
+        return None
+    return plan
+
+
+@serialized
+def _save(db: Session, data: GenerateIn, choice: agent.Choice | None) -> RecommendationOut:
+    now = clock.now()
+    found = _inputs(db, data, now)
+    old, day, members = found.old, found.day, found.members
+    agent_plan = _chosen(db, found, now, choice) if choice and members else None
     plan = logs = None
-    if members:
-        plan, logs = planning.build_plan(db, day, members, now, booked, vehicles=vehicles)
+    if agent_plan:
+        plan, logs = agent_plan, choice.logs
+    elif members:
+        plan, logs = planning.build_plan(
+            db, day, members, now, found.booked, vehicles=found.vehicles
+        )
+        logs = (choice.logs if choice else []) + logs
     if plan is None or not plan.stops:
         reasons = " ".join(u.reason for u in plan.unassigned) if plan else ""
         raise DomainRuleError(f"{_EMPTY} {reasons}".strip())
@@ -132,7 +210,9 @@ def generate(db: Session, data: GenerateIn) -> RecommendationOut:
     rec.trip_date = day
     if data.instruction:
         planning.add_note(rec, "HUB", data.instruction, now)
-        planning.add_note(rec, "AI", "Instruksi dicatat, belum ditafsirkan (mode tanpa LLM).", now)
+        if not agent_plan:
+            note = "Instruksi dicatat, belum ditafsirkan (mode tanpa LLM)."
+            planning.add_note(rec, "AI", note, now)
     db.add(rec)
     cold = any(
         c.cargo_type == routing.CargoType.KE_COLD_STORAGE for s in plan.stops for c in s.cargos
@@ -143,6 +223,10 @@ def generate(db: Session, data: GenerateIn) -> RecommendationOut:
         old.updated_at = now
         planning.add_note(old, "AI", "Disusun ulang.", now)
     planning.write_plan(db, rec, plan, logs, cold, now)
+    if agent_plan:
+        rec.is_fallback_mode = False
+        if guard.is_grounded(choice.explanation, [agent.describe(plan, day)]):
+            rec.ai_explanation = choice.explanation
     used = set(planning.stored_cargo(db, rec))
     for other in trip_repo.list_all(db):
         if other.holds_cargo and set(planning.stored_cargo(db, other)) <= used:
