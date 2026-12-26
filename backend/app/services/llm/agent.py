@@ -316,7 +316,6 @@ def run(
 
 def explanation_for(choice: Choice, plan: routing.Plan, day: date) -> str | None:
     """Penjelasan agen bila masih sah untuk ``plan`` yang benar-benar disimpan."""
-    current = describe(plan, day)
-    if current != choice.described and not guard.is_grounded(choice.explanation, [current]):
+    if describe(plan, day) != choice.described:  # data berubah selagi agen berpikir
         return None
     return choice.explanation or None

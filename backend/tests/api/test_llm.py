@@ -1,10 +1,13 @@
 """Lapisan LLM dengan klien tiruan: agen, penjelasan latar belakang, tolak (BR-05, BR-08, BR-24)."""
 
 import json
+from datetime import date
+from decimal import Decimal
 
 import httpx2
 import pytest
 
+from app.domain import routing
 from app.services.llm import adapter, agent, guard, narrator
 from tests.api.conftest import batch_payload
 
@@ -355,3 +358,13 @@ def test_gagal_menyiapkan_klien_tidak_menggagalkan(monkeypatch) -> None:
 )
 def test_pagar_angka_tambahan(text, facts, ok) -> None:
     assert guard.is_grounded(text, [facts]) is ok
+
+
+def test_penjelasan_dibuang_bila_rencana_berubah() -> None:
+    plan = routing.Plan(None, None, None, (), 0, 0, 0, Decimal("0"), 0, 0, None, (), ())
+    day = date(2026, 12, 19)
+    described = agent.describe(plan, day)
+    same = agent.Choice({}, "Tanpa peringatan.", described=described)
+    assert agent.explanation_for(same, plan, day) == "Tanpa peringatan."
+    changed = agent.Choice({}, "Tanpa peringatan.", described=described | {"vehicle_id": "VEH-01"})
+    assert agent.explanation_for(changed, plan, day) is None
