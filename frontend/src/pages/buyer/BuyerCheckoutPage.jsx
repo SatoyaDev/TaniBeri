@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, ChevronLeft, Minus, Plus, Trash2 } from 'lucide-react'
+import {
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Minus,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
 import {
@@ -13,26 +22,301 @@ import {
   addDaysWita,
   formatRupiah,
   formatWeight,
+  formatWitaDate,
   roundHalfUp,
   roundWeight,
   validateRecipientPhone,
 } from '../../utils/formatters'
-import Badge from '../../components/ui/Badge'
-import Button from '../../components/ui/Button'
 import SimulatedPaymentBar from '../../components/buyer/SimulatedPaymentBar'
 import {
   DEFAULT_LOCATION_CONTACTS,
   buildPreOrderWhatsAppPreview,
   formatCatalogDisplayTitle,
   formatMobileCatalogTitle,
+  formatShortDayMonth,
   formatShortProductLabel,
   inferBuyerType,
   roundKgValue,
 } from '../../components/buyer/buyerHelpers'
 
+const BUYER_TYPE_LABELS = {
+  DAPUR_MBG: 'Dapur MBG',
+  HOTEL_RITEL: 'Hotel / Ritel',
+  KAFE_BAKERY: 'Kafe / Bakery',
+  LAINNYA: 'Lainnya',
+}
+
+const MONTH_NAMES_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+]
+
+const WEEKDAY_HEADERS_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+
+function parseIsoYmd(ymd) {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    return null
+  }
+  const [y, m, d] = ymd.split('-').map(Number)
+  return { year: y, month: m - 1, day: d }
+}
+
+function toIsoYmd(year, monthIndex, day) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${year}-${pad(monthIndex + 1)}-${pad(day)}`
+}
+
 /**
- * Halaman Checkout Dual-Mode Pembeli (REGULER & PRE_ORDER) pada rute /pembeli/checkout.
- * Mengikuti wireframe Pembeli – Checkout (REGULER) dan Pembeli – Checkout PRE_ORDER.
+ * Thumbnail produk stroberi hangat bergaya Berry Slate untuk baris item checkout & keranjang.
+ */
+function CheckoutItemThumb({ item }) {
+  const isFlash =
+    (item?.category || item?.tier || '').toUpperCase() === 'FLASH_SALE'
+  return (
+    <div
+      aria-hidden="true"
+      className="w-12 h-12 rounded-xl overflow-hidden border border-[#E8E2DA] bg-gradient-to-br from-[#F4EFEA] to-[#E6DDD3] flex items-center justify-center shrink-0"
+    >
+      <svg viewBox="0 0 48 48" fill="none" className="w-full h-full">
+        <rect x="0" y="31" width="48" height="17" fill="#E6DDD3" />
+        {isFlash ? (
+          <>
+            <ellipse cx="17" cy="23" rx="6" ry="7" fill="#C43447" />
+            <ellipse cx="26" cy="20" rx="6.5" ry="7.5" fill="#AE2D3F" />
+            <ellipse cx="33" cy="24" rx="5.5" ry="6.5" fill="#C9384B" />
+            <path d="M12 28 L36 28 L34 38 L14 38 Z" fill="#C49A6C" />
+          </>
+        ) : (
+          <>
+            <ellipse cx="16" cy="20" rx="5.5" ry="6.5" fill="#B5293B" />
+            <ellipse cx="24" cy="18" rx="6.5" ry="7.5" fill="#AE2D3F" />
+            <ellipse cx="32" cy="20" rx="5.5" ry="6.5" fill="#C83447" />
+            <rect x="8" y="25" width="32" height="13" rx="2" fill="#B08968" />
+            <line x1="8" y1="31" x2="40" y2="31" stroke="#7A563B" strokeWidth="1" />
+          </>
+        )}
+      </svg>
+    </div>
+  )
+}
+
+/**
+ * Date Picker Popover bergaya Berry Slate sesuai desain Figma (tanggal terpilih #004E5E).
+ */
+function BerrySlateDatePicker({
+  id,
+  value,
+  minDate,
+  recommendedMinDate,
+  footerHint,
+  onChange,
+}) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+
+  const initialParts = parseIsoYmd(value) ||
+    parseIsoYmd(minDate) || { year: 2026, month: 11, day: 23 }
+  const [viewYear, setViewYear] = useState(initialParts.year)
+  const [viewMonth, setViewMonth] = useState(initialParts.month)
+
+  const handleToggleOpen = () => {
+    setOpen((prev) => {
+      if (!prev) {
+        const nextParts = parseIsoYmd(value) || parseIsoYmd(minDate)
+        if (nextParts) {
+          setViewYear(nextParts.year)
+          setViewMonth(nextParts.month)
+        }
+      }
+      return !prev
+    })
+  }
+
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+    const handleClickOutside = (event) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target)
+      ) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  const calendarCells = useMemo(() => {
+    const firstDayJs = new Date(Date.UTC(viewYear, viewMonth, 1)).getUTCDay()
+    // Konversi Sunday=0..Saturday=6 ke Monday=0..Sunday=6
+    const leadingBlanks = (firstDayJs + 6) % 7
+    const daysInMonth = new Date(
+      Date.UTC(viewYear, viewMonth + 1, 0)
+    ).getUTCDate()
+
+    const cells = []
+    for (let i = 0; i < leadingBlanks; i += 1) {
+      cells.push(null)
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      cells.push({
+        day: d,
+        iso: toIsoYmd(viewYear, viewMonth, d),
+      })
+    }
+    return cells
+  }, [viewYear, viewMonth])
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11)
+      setViewYear((y) => y - 1)
+    } else {
+      setViewMonth((m) => m - 1)
+    }
+  }
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0)
+      setViewYear((y) => y + 1)
+    } else {
+      setViewMonth((m) => m + 1)
+    }
+  }
+
+  const formattedDisplay = value ? formatWitaDate(value) : 'Pilih tanggal kirim'
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        id={id}
+        type="button"
+        onClick={handleToggleOpen}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className="w-full h-11 rounded-xl border border-[#D8DCE2] bg-white px-3.5 text-sm text-[#141A21] flex items-center justify-between gap-2 hover:border-[#94A3B8] focus:outline-none focus:border-[#004E5E] transition-colors"
+      >
+        <span className="font-mono text-[13.5px] tabular-nums">
+          {formattedDisplay}
+        </span>
+        <Calendar className="w-4 h-4 text-[#44474B] shrink-0" />
+      </button>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-label="Pilih tanggal pengiriman"
+          className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 z-40 w-[300px] rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_18px_48px_rgba(15,23,42,0.16)]"
+        >
+          {/* Header Bulan */}
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <button
+              type="button"
+              onClick={handlePrevMonth}
+              aria-label="Bulan sebelumnya"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#44474B] hover:bg-[#EFF1F4] hover:text-[#141A21] transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-sm font-bold text-[#141A21]">
+              {MONTH_NAMES_ID[viewMonth]} {viewYear}
+            </span>
+            <button
+              type="button"
+              onClick={handleNextMonth}
+              aria-label="Bulan berikutnya"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#44474B] hover:bg-[#EFF1F4] hover:text-[#141A21] transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Nama Hari */}
+          <div className="grid grid-cols-7 gap-1 mb-1.5 text-center">
+            {WEEKDAY_HEADERS_ID.map((wd) => (
+              <span
+                key={wd}
+                className="text-[11px] font-medium text-[#64748B] py-1"
+              >
+                {wd}
+              </span>
+            ))}
+          </div>
+
+          {/* Grid Tanggal */}
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {calendarCells.map((cell, idx) => {
+              if (!cell) {
+                return <span key={`empty-${idx}`} className="h-8 w-8" />
+              }
+              const isPast = Boolean(minDate && cell.iso < minDate)
+              const isBeforeRecommended = Boolean(
+                !isPast && recommendedMinDate && cell.iso < recommendedMinDate
+              )
+              const isSelected = cell.iso === value
+
+              return (
+                <button
+                  key={cell.iso}
+                  type="button"
+                  disabled={isPast}
+                  onClick={() => {
+                    onChange(cell.iso)
+                    setOpen(false)
+                  }}
+                  className={[
+                    'h-8 w-full rounded-lg font-mono text-xs tabular-nums transition-colors flex items-center justify-center',
+                    isSelected
+                      ? 'bg-[#004E5E] text-white font-semibold shadow-sm'
+                      : isPast
+                        ? 'text-[#CBD5E1] cursor-not-allowed'
+                        : isBeforeRecommended
+                          ? 'text-[#94A3B8] hover:bg-[#EFF1F4]'
+                          : 'text-[#141A21] font-medium hover:bg-[#E0F4F8] hover:text-[#004E5E]',
+                  ].join(' ')}
+                >
+                  {cell.day}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Footer Hint */}
+          {footerHint ? (
+            <p className="mt-3 pt-2.5 border-t border-[#F1F5F9] text-center text-[11px] text-[#64748B]">
+              {footerHint}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Halaman Checkout Dual-Mode Pembeli (REGULER & PRE_ORDER) bertema Berry Slate.
  */
 export default function BuyerCheckoutPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -69,10 +353,15 @@ export default function BuyerCheckoutPage() {
   const [loadingInit, setLoadingInit] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
+  // State Modal Sukses pasca submit pesanan
+  const [successOrderModal, setSuccessOrderModal] = useState(null)
+  const redirectTimerRef = useRef(null)
+
   // Seleksi item & panel editor khusus tampilan mobile
   const [deselectedKeys, setDeselectedKeys] = useState([])
   const [mobilePreOrderEditorOpen, setMobilePreOrderEditorOpen] =
     useState(false)
+  const [showWaPreview, setShowWaPreview] = useState(false)
 
   // Form Data Penerima
   const [deliveryLocationId, setDeliveryLocationId] = useState('')
@@ -91,6 +380,15 @@ export default function BuyerCheckoutPage() {
   const [showAddProductRow, setShowAddProductRow] = useState(false)
   const [preOrderProductId, setPreOrderProductId] = useState('CAT-PREM-A')
   const [preOrderQtyInput, setPreOrderQtyInput] = useState('50')
+
+  useEffect(
+    () => () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current)
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -169,9 +467,18 @@ export default function BuyerCheckoutPage() {
   ])
 
   const selectedLocation = useMemo(
-    () => locations.find((loc) => loc.location_id === deliveryLocationId) || null,
+    () =>
+      locations.find((loc) => loc.location_id === deliveryLocationId) || null,
     [locations, deliveryLocationId]
   )
+
+  const buyerTypeDisplay = useMemo(() => {
+    if (!selectedLocation) {
+      return '-'
+    }
+    const code = inferBuyerType(selectedLocation)
+    return BUYER_TYPE_LABELS[code] || 'Lainnya'
+  }, [selectedLocation])
 
   const catalogById = useMemo(() => {
     const map = new Map()
@@ -181,7 +488,39 @@ export default function BuyerCheckoutPage() {
     return map
   }, [catalogProducts])
 
-  // Produk Premium untuk pengajuan Pre-Order (BR-16: Pre-Order hanya untuk produk preorder_allowed)
+  // Lead time terpanjang dari item aktif untuk petunjuk kalender (BR-17)
+  const maxLeadDays = useMemo(() => {
+    if (isPreOrder) {
+      return 0
+    }
+    return cartItems.reduce((maxDays, item) => {
+      const latest = catalogById.get(item.product_id || item.catalog_key)
+      const lead = Number(
+        latest?.min_lead_time_days ??
+          ((item.category || '').toUpperCase() === 'PREMIUM' ? 2 : 0)
+      )
+      return Math.max(maxDays, lead)
+    }, 0)
+  }, [cartItems, catalogById, isPreOrder])
+
+  const recommendedMinDate = useMemo(() => {
+    if (!todayStr || isPreOrder || maxLeadDays <= 0) {
+      return todayStr
+    }
+    return addDaysWita(todayStr, maxLeadDays)
+  }, [todayStr, isPreOrder, maxLeadDays])
+
+  const calendarFooterHint = useMemo(() => {
+    if (isPreOrder) {
+      return 'Tanggal final disepakati saat negosiasi'
+    }
+    if (maxLeadDays > 0 && recommendedMinDate) {
+      return `Paling cepat ${formatShortDayMonth(recommendedMinDate)} (H+${maxLeadDays})`
+    }
+    return 'Bisa dikirim hari ini (H+0)'
+  }, [isPreOrder, maxLeadDays, recommendedMinDate])
+
+  // Produk Premium untuk pengajuan Pre-Order (BR-16)
   const preOrderSelectableProducts = useMemo(
     () =>
       catalogProducts.filter(
@@ -315,7 +654,10 @@ export default function BuyerCheckoutPage() {
     setDeliveryLocationId(nextLocId)
 
     if (nextPreset) {
-      if (!recipientName.trim() || recipientName === prevPreset?.recipient_name) {
+      if (
+        !recipientName.trim() ||
+        recipientName === prevPreset?.recipient_name
+      ) {
         setRecipientName(nextPreset.recipient_name)
       }
       if (
@@ -349,6 +691,15 @@ export default function BuyerCheckoutPage() {
       )} ditambahkan ke pengajuan Pre-Order.`,
       'success'
     )
+  }
+
+  const handleNavigateToOrdersNow = () => {
+    if (redirectTimerRef.current) {
+      clearTimeout(redirectTimerRef.current)
+      redirectTimerRef.current = null
+    }
+    setSuccessOrderModal(null)
+    navigate('/pembeli/pesanan')
   }
 
   const handleSubmitOrder = async (
@@ -486,20 +837,15 @@ export default function BuyerCheckoutPage() {
       setDeselectedKeys([])
       await triggerRefresh()
 
-      if (isPreOrder) {
-        showToast(
-          `Pengajuan Pre-Order ${createdOrder.order_id} tercatat. Jika jendela WhatsApp tidak terbuka otomatis, gunakan tombol "Buka WhatsApp" di Pesanan Saya.`,
-          'success',
-          6500
-        )
-      } else {
-        showToast(
-          `Pesanan ${createdOrder.order_id} berhasil dibuat.`,
-          'success'
-        )
-      }
-
-      navigate('/pembeli/pesanan')
+      // Tampilkan modal sukses Berry Slate ~1,4 detik lalu arahkan ke Pesanan Saya
+      setSuccessOrderModal({
+        orderId: createdOrder?.order_id || '',
+        isPreOrder,
+      })
+      redirectTimerRef.current = setTimeout(() => {
+        setSuccessOrderModal(null)
+        navigate('/pembeli/pesanan')
+      }, 1400)
     } catch (error) {
       handleApiError(error, 'Gagal memproses pesanan.')
     } finally {
@@ -513,64 +859,67 @@ export default function BuyerCheckoutPage() {
     isPreOrder &&
     (mobileSelectedItems.length === 0 || mobilePreOrderEditorOpen)
 
+  const submitButtonLabel = submitting
+    ? isPreOrder
+      ? 'Mengirim pengajuan...'
+      : 'Memproses pesanan...'
+    : isPreOrder
+      ? 'Kirim Pengajuan'
+      : 'Buat Pesanan'
+
   return (
     <>
       {/* ==================== TAMPILAN MOBILE (< md) ==================== */}
       {isMobileCartView ? (
         /* Layar Fokus Mobile: Keranjang Saya */
         <div className="md:hidden">
-          <header className="sticky top-0 z-20 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 flex items-center gap-3">
+          <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white px-4 py-3 flex items-center gap-3">
             <Link
               to="/pembeli/katalog"
               aria-label="Kembali ke E-Katalog"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E2E8F0] bg-white text-[#141A21] hover:bg-[#EFF1F4] shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0 leading-tight">
-              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] truncate">
+              <h1 className="font-display text-lg font-bold tracking-tight text-[#141A21] truncate">
                 Keranjang Saya
               </h1>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+              <p className="font-mono text-xs text-[#64748B] tabular-nums truncate">
                 {cartItems.length} item
               </p>
             </div>
           </header>
 
           {cartItems.length === 0 ? (
-            <div className="px-4 py-4">
-              <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center space-y-3">
-                <h2 className="text-base font-bold text-[var(--text-primary)]">
+            <div className="px-4 py-5">
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center space-y-3">
+                <h2 className="text-base font-bold text-[#141A21]">
                   Keranjang masih kosong
                 </h2>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className="text-xs leading-relaxed text-[#44474B]">
                   Tambahkan stroberi segar dari E-Katalog untuk mulai memesan
                   atau ajukan Pre-Order untuk jumlah besar.
                 </p>
                 <div className="pt-1 space-y-2">
-                  <Button
-                    variant="primary"
-                    fullWidth
+                  <Link
                     to="/pembeli/katalog"
-                    className="rounded-xl py-3 text-sm font-semibold"
+                    className="w-full inline-flex items-center justify-center rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-3 text-sm font-semibold text-white transition-colors"
                   >
                     Kembali ke E-Katalog
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    fullWidth
+                  </Link>
+                  <Link
                     to="/pembeli/checkout?mode=PRE_ORDER&from=cart"
-                    className="rounded-xl py-3 text-sm font-semibold"
+                    className="w-full inline-flex items-center justify-center rounded-xl bg-[#004E5E] hover:bg-[#003A46] py-3 text-sm font-semibold text-white transition-colors"
                   >
                     Ajukan Pre-Order
-                  </Button>
+                  </Link>
                 </div>
               </section>
             </div>
           ) : (
             <>
               <div className="px-4 py-4 pb-40 space-y-3">
-                {/* Daftar Kartu Item Keranjang */}
                 <div className="space-y-3">
                   {cartItems.map((item) => {
                     const mobileTitle = formatMobileCatalogTitle(item)
@@ -585,9 +934,8 @@ export default function BuyerCheckoutPage() {
                     return (
                       <article
                         key={item.catalog_key}
-                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3"
+                        className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-3"
                       >
-                        {/* Baris Atas: Checkbox + Placeholder + Info */}
                         <div className="flex items-center gap-3">
                           <label className="relative inline-flex items-center justify-center shrink-0 cursor-pointer">
                             <input
@@ -604,30 +952,29 @@ export default function BuyerCheckoutPage() {
                               className={[
                                 'inline-flex h-5 w-5 items-center justify-center rounded-md border transition-colors',
                                 isChecked
-                                  ? 'border-[var(--text-primary)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                                  : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-transparent',
+                                  ? 'border-[#004E5E] bg-[#004E5E] text-white'
+                                  : 'border-[#CBD5E1] bg-white text-transparent',
                               ].join(' ')}
                             >
                               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                             </span>
                           </label>
 
-                          <div className="w-11 h-11 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] shrink-0" />
+                          <CheckoutItemThumb item={item} />
 
                           <div className="min-w-0 flex-1">
-                            <h2 className="text-sm font-bold text-[var(--text-primary)] truncate">
+                            <h2 className="text-sm font-bold text-[#141A21] truncate">
                               {mobileTitle}
                             </h2>
-                            <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+                            <p className="mt-0.5 font-mono text-xs text-[#44474B] tabular-nums truncate">
                               {formatRupiah(item.price_per_kg)} / kg · stok{' '}
                               {formatWeight(availStock)}
                             </p>
                           </div>
                         </div>
 
-                        {/* Baris Bawah: Stepper Kuantitas + Tombol Hapus */}
                         <div className="flex items-center justify-between gap-3">
-                          <div className="inline-flex items-center h-10 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-1">
+                          <div className="inline-flex items-center h-10 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-1">
                             <button
                               type="button"
                               onClick={() =>
@@ -637,12 +984,12 @@ export default function BuyerCheckoutPage() {
                                 )
                               }
                               aria-label={`Kurangi ${mobileTitle}`}
-                              className="inline-flex h-8 w-9 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white border border-[#E2E8F0] text-[#141A21]"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
 
-                            <span className="px-3 text-sm font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap">
+                            <span className="px-3 font-mono text-sm font-semibold text-[#141A21] tabular-nums whitespace-nowrap">
                               {formatWeight(item.qty_kg)}
                             </span>
 
@@ -655,75 +1002,56 @@ export default function BuyerCheckoutPage() {
                                 )
                               }
                               aria-label={`Tambah ${mobileTitle}`}
-                              className="inline-flex h-8 w-9 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white border border-[#E2E8F0] text-[#141A21]"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
-                          <Button
-                            variant="secondary"
-                            size="sm"
+                          <button
                             type="button"
                             onClick={() => removeItem(item.catalog_key)}
-                            className="rounded-xl px-4 h-10 text-xs font-semibold shrink-0"
+                            className="rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#FDF2F4] hover:border-[#AE2D3F] hover:text-[#AE2D3F] px-4 h-10 text-xs font-semibold text-[#44474B] transition-colors shrink-0"
                           >
                             Hapus
-                          </Button>
+                          </button>
                         </div>
                       </article>
                     )
                   })}
                 </div>
 
-                {/* Banner Simulasi Monokrom */}
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 flex items-center gap-3">
-                  <Badge
-                    variant="outline"
-                    uppercase
-                    className="shrink-0 text-[10px] text-[var(--text-primary)]"
-                  >
-                    PEMBAYARAN DISIMULASIKAN
-                  </Badge>
-                  <p className="text-xs leading-snug text-[var(--text-primary)]">
-                    Tanpa transaksi uang sungguhan.
-                  </p>
-                </div>
+                <SimulatedPaymentBar compact />
               </div>
 
-              {/* Sticky Bottom Bar Keranjang Mobile */}
-              <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3.5 space-y-3 md:hidden">
+              <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2E8F0] bg-white px-4 py-3.5 space-y-3 md:hidden">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-xs text-[var(--text-secondary)]">
+                  <span className="text-xs text-[#64748B]">
                     Total ({mobileSelectedItems.length} item dipilih)
                   </span>
-                  <span className="text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+                  <span className="font-mono text-xl font-bold tracking-tight text-[#141A21] tabular-nums">
                     {formatRupiah(mobileSelectedGrandTotal)}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <Button
-                    variant="secondary"
+                  <button
                     type="button"
-                    fullWidth
                     onClick={() =>
                       setSearchParams({ mode: 'PRE_ORDER', from: 'cart' })
                     }
-                    className="rounded-xl py-3 text-sm font-semibold"
+                    className="rounded-xl bg-[#004E5E] hover:bg-[#003A46] py-3 text-sm font-semibold text-white transition-colors"
                   >
                     Pre-Order
-                  </Button>
-                  <Button
-                    variant="primary"
+                  </button>
+                  <button
                     type="button"
-                    fullWidth
                     disabled={mobileSelectedItems.length === 0}
                     onClick={() => setSearchParams({ from: 'cart' })}
-                    className="rounded-xl py-3 text-sm font-semibold"
+                    className="rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-3 text-sm font-semibold text-white transition-colors disabled:opacity-50"
                   >
                     Checkout
-                  </Button>
+                  </button>
                 </div>
               </div>
             </>
@@ -741,61 +1069,55 @@ export default function BuyerCheckoutPage() {
           }
           className="md:hidden"
         >
-          <header className="sticky top-0 z-20 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 flex items-center gap-3">
+          <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white px-4 py-3 flex items-center gap-3">
             <button
               type="button"
               onClick={handleMobileCheckoutBack}
               aria-label="Kembali"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E2E8F0] bg-white text-[#141A21] hover:bg-[#EFF1F4] shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0 leading-tight">
-              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] truncate">
-                {isPreOrder ? 'Ajukan Pre-Order' : 'Checkout'}
+              <h1 className="font-display text-lg font-bold tracking-tight text-[#141A21] truncate">
+                {isPreOrder ? 'Ajukan Pre-Order' : 'Checkout Pesanan'}
               </h1>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+              <p className="text-xs text-[#64748B] truncate">
                 {isPreOrder ? 'Negosiasi via WhatsApp' : 'Pesanan reguler'}
               </p>
             </div>
           </header>
 
-          <div
-            className={[
-              'px-4 py-4 space-y-4',
-              isPreOrder ? 'pb-44' : 'pb-40',
-            ].join(' ')}
-          >
-            {/* Kartu Ringkasan Atas */}
+          <div className="px-4 py-4 pb-36 space-y-4">
+            {/* Ringkasan Item Mobile */}
             <section
               aria-label="Ringkasan item pesanan"
-              className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3"
+              className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-3"
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[var(--text-primary)]">
+                  <p className="font-mono text-sm font-bold text-[#141A21] tabular-nums">
                     {mobileSelectedItems.length} item ·{' '}
                     {formatWeight(mobileSelectedTotalKg)}
                   </p>
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+                  <p className="mt-0.5 text-xs text-[#64748B] truncate">
                     {mobileSummaryItemsText}
                   </p>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <p className="text-[11px] text-[var(--text-secondary)]">
+                  <p className="text-[11px] text-[#64748B]">
                     {isPreOrder ? 'Perkiraan' : 'Total'}
                   </p>
-                  <p className="text-lg font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+                  <p className="font-mono text-lg font-bold tracking-tight text-[#141A21] tabular-nums">
                     {formatRupiah(mobileSelectedGrandTotal)}
                   </p>
                 </div>
               </div>
 
-              {/* Akses cepat ubah jumlah / tambah produk Pre-Order bila diperlukan */}
               {isPreOrder && mobileSelectedItems.length > 0 ? (
-                <div className="border-t border-[var(--border-default)] pt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[var(--text-secondary)]">
+                <div className="border-t border-[#F1F5F9] pt-2.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#64748B]">
                     {mobileSelectedItems.some(
                       (item) =>
                         (item.category || '').toUpperCase() === 'FLASH_SALE'
@@ -808,18 +1130,17 @@ export default function BuyerCheckoutPage() {
                     onClick={() =>
                       setMobilePreOrderEditorOpen((prev) => !prev)
                     }
-                    className="text-xs font-semibold text-[var(--text-primary)] underline underline-offset-2 shrink-0"
+                    className="text-xs font-semibold text-[#004E5E] underline underline-offset-2 shrink-0"
                   >
                     {mobilePreOrderEditorOpen ? 'Selesai' : 'Ubah / + Produk'}
                   </button>
                 </div>
               ) : null}
 
-              {/* Panel Editor Item & Tambah Produk Khusus PRE_ORDER Mobile */}
               {isMobilePreOrderPanelVisible ? (
-                <div className="border-t border-[var(--border-default)] pt-3 space-y-3">
+                <div className="border-t border-[#F1F5F9] pt-3 space-y-3">
                   {mobileSelectedItems.length > 0 ? (
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {mobileSelectedItems.map((item) => {
                         const mobileTitle = formatMobileCatalogTitle(item)
                         const isFlashSale =
@@ -828,13 +1149,20 @@ export default function BuyerCheckoutPage() {
                         return (
                           <div
                             key={item.catalog_key}
-                            className="rounded-xl bg-[var(--bg-subtle)] p-3 flex items-center justify-between gap-2"
+                            className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                              <p className="text-xs font-bold text-[#141A21] truncate">
                                 {mobileTitle}
                               </p>
-                              <p className="text-[11px] text-[var(--text-secondary)]">
+                              <p
+                                className={[
+                                  'font-mono text-[11px]',
+                                  isFlashSale
+                                    ? 'text-[#AE2D3F] font-medium'
+                                    : 'text-[#64748B]',
+                                ].join(' ')}
+                              >
                                 {isFlashSale
                                   ? 'Hapus item Flash Sale ini'
                                   : `${formatRupiah(item.price_per_kg)} / kg`}
@@ -842,7 +1170,7 @@ export default function BuyerCheckoutPage() {
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <div className="inline-flex items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] h-8 px-0.5">
+                              <div className="inline-flex items-center rounded-lg border border-[#E2E8F0] bg-white h-8 px-0.5">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -855,7 +1183,7 @@ export default function BuyerCheckoutPage() {
                                     )
                                   }
                                   aria-label={`Kurangi ${mobileTitle}`}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21]"
                                 >
                                   <Minus className="w-3 h-3" />
                                 </button>
@@ -872,7 +1200,7 @@ export default function BuyerCheckoutPage() {
                                       updateQty(item.catalog_key, parsed)
                                     }
                                   }}
-                                  className="w-11 bg-transparent text-center text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
+                                  className="w-11 bg-transparent text-center font-mono text-xs font-semibold text-[#141A21] focus:outline-none"
                                 />
                                 <button
                                   type="button"
@@ -883,7 +1211,7 @@ export default function BuyerCheckoutPage() {
                                     )
                                   }
                                   aria-label={`Tambah ${mobileTitle}`}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21]"
                                 >
                                   <Plus className="w-3 h-3" />
                                 </button>
@@ -893,7 +1221,7 @@ export default function BuyerCheckoutPage() {
                                 type="button"
                                 onClick={() => removeItem(item.catalog_key)}
                                 aria-label={`Hapus ${mobileTitle}`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#AE2D3F]"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -904,8 +1232,8 @@ export default function BuyerCheckoutPage() {
                     </div>
                   ) : null}
 
-                  <div className="rounded-xl border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)] p-3 space-y-2.5">
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+                    <p className="text-xs font-semibold text-[#141A21]">
                       + Tambah produk Premium ke pengajuan
                     </p>
                     <div className="space-y-2">
@@ -914,7 +1242,7 @@ export default function BuyerCheckoutPage() {
                         aria-label="Produk Premium"
                         value={preOrderProductId}
                         onChange={(e) => setPreOrderProductId(e.target.value)}
-                        className="w-full h-10 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
+                        className="w-full h-10 rounded-xl border border-[#D8DCE2] bg-white px-3 text-xs text-[#141A21] focus:outline-none focus:border-[#004E5E]"
                       >
                         {preOrderSelectableProducts.map((prod) => (
                           <option key={prod.product_id} value={prod.product_id}>
@@ -936,33 +1264,29 @@ export default function BuyerCheckoutPage() {
                           placeholder="Jumlah (kg)"
                           value={preOrderQtyInput}
                           onChange={(e) => setPreOrderQtyInput(e.target.value)}
-                          className="w-full h-10 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
+                          className="w-full h-10 rounded-xl border border-[#D8DCE2] bg-white px-3 font-mono text-xs text-[#141A21] focus:outline-none focus:border-[#004E5E]"
                         />
-                        <Button
+                        <button
                           type="button"
-                          variant="secondary"
-                          size="sm"
-                          fullWidth
                           onClick={handleAddPreOrderProduct}
-                          className="rounded-xl h-10 text-xs font-semibold"
+                          className="w-full h-10 rounded-xl bg-[#004E5E] hover:bg-[#003A46] text-xs font-semibold text-white transition-colors"
                         >
                           Tambah
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   </div>
                 </div>
               ) : null}
 
-              {/* Peringatan jika masuk REGULER dengan 0 item */}
               {!isPreOrder && mobileSelectedItems.length === 0 ? (
-                <div className="border-t border-[var(--border-default)] pt-3 flex items-center justify-between gap-2">
-                  <span className="text-xs text-[var(--text-secondary)]">
+                <div className="border-t border-[#F1F5F9] pt-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#64748B]">
                     Belum ada produk dipilih.
                   </span>
                   <Link
                     to="/pembeli/katalog"
-                    className="text-xs font-semibold text-[var(--text-primary)] underline"
+                    className="text-xs font-semibold text-[#004E5E] underline"
                   >
                     Ke E-Katalog
                   </Link>
@@ -970,17 +1294,18 @@ export default function BuyerCheckoutPage() {
               ) : null}
             </section>
 
-            {/* Form Input Bertumpuk Rapi */}
+            {/* Form Data Penerima Mobile */}
             <section
               aria-label="Data penerima mobile"
-              className="space-y-3.5"
+              className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-3.5"
             >
-              {/* Baris 2 Kolom: Nama penerima & Nomor HP */}
+              <h2 className="text-sm font-bold text-[#141A21]">Data penerima</h2>
+
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <label
                     htmlFor="mobile-recipient-name"
-                    className="block text-xs text-[var(--text-secondary)]"
+                    className="block text-xs text-[#44474B]"
                   >
                     Nama penerima
                   </label>
@@ -991,14 +1316,14 @@ export default function BuyerCheckoutPage() {
                     placeholder="Pak Made Santosa"
                     value={recipientName}
                     onChange={(e) => setRecipientName(e.target.value)}
-                    className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
+                    className="w-full h-11 rounded-xl border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <label
                     htmlFor="mobile-recipient-phone"
-                    className="block text-xs text-[var(--text-secondary)]"
+                    className="block text-xs text-[#44474B]"
                   >
                     Nomor HP
                   </label>
@@ -1006,7 +1331,7 @@ export default function BuyerCheckoutPage() {
                     id="mobile-recipient-phone"
                     type="tel"
                     required
-                    placeholder="0812-xxxx-xxxx"
+                    placeholder="081200000001"
                     value={recipientPhone}
                     aria-invalid={Boolean(phoneTouched && recipientPhoneError)}
                     onChange={(e) => {
@@ -1015,16 +1340,16 @@ export default function BuyerCheckoutPage() {
                     }}
                     onBlur={() => setPhoneTouched(true)}
                     className={[
-                      'w-full h-11 rounded-xl border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]',
+                      'w-full h-11 rounded-xl border bg-white px-3 font-mono text-sm text-[#141A21] focus:outline-none transition-colors',
                       phoneTouched && recipientPhoneError
-                        ? 'border-[var(--border-warning)]'
-                        : 'border-[var(--border-default)]',
+                        ? 'border-[#AE2D3F] ring-1 ring-[#AE2D3F]/20 focus:border-[#AE2D3F]'
+                        : 'border-[#D8DCE2] focus:border-[#004E5E]',
                     ].join(' ')}
                   />
                   {phoneTouched && recipientPhoneError ? (
                     <p
                       role="alert"
-                      className="text-[11px] leading-snug text-[var(--text-primary)] font-medium"
+                      className="text-[11px] leading-snug text-[#AE2D3F] font-medium"
                     >
                       {recipientPhoneError}
                     </p>
@@ -1032,11 +1357,10 @@ export default function BuyerCheckoutPage() {
                 </div>
               </div>
 
-              {/* Lokasi Pengiriman */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label
                   htmlFor="mobile-delivery-location"
-                  className="block text-xs text-[var(--text-secondary)]"
+                  className="block text-xs text-[#44474B]"
                 >
                   Lokasi pengiriman
                 </label>
@@ -1046,7 +1370,7 @@ export default function BuyerCheckoutPage() {
                   disabled={loadingInit || locations.length === 0}
                   value={deliveryLocationId}
                   onChange={handleLocationChange}
-                  className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)] disabled:opacity-50"
+                  className="w-full h-11 rounded-xl border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-50"
                 >
                   {locations.map((loc) => (
                     <option key={loc.location_id} value={loc.location_id}>
@@ -1056,1265 +1380,625 @@ export default function BuyerCheckoutPage() {
                 </select>
               </div>
 
-              {/* Tanggal Kirim */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label
                   htmlFor="mobile-checkout-delivery-date"
-                  className="block text-xs text-[var(--text-secondary)]"
+                  className="block text-xs text-[#44474B]"
                 >
-                  {isPreOrder ? 'Tanggal kirim diminta' : 'Tanggal kirim'}
+                  {isPreOrder ? 'Tanggal kirim yang diminta' : 'Tanggal kirim'}
                 </label>
-                <input
+                <BerrySlateDatePicker
                   id="mobile-checkout-delivery-date"
-                  type="date"
-                  required
-                  min={todayStr || undefined}
                   value={selectedDeliveryDate}
-                  onChange={(e) => setSelectedDeliveryDate(e.target.value)}
-                  className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
+                  minDate={todayStr}
+                  recommendedMinDate={recommendedMinDate}
+                  footerHint={calendarFooterHint}
+                  onChange={setSelectedDeliveryDate}
                 />
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className="text-xs leading-relaxed text-[#64748B]">
                   {isPreOrder
                     ? 'Jadwal akhir ditentukan setelah negosiasi.'
-                    : 'Tanggal mengikuti lead time kategori; yang terlalu dekat ditolak dengan penjelasan.'}
+                    : 'Tanggal mengikuti lead time kategori; tanggal yang terlalu dekat ditolak dengan penjelasan.'}
                 </p>
               </div>
-
-              {/* Khusus REGULER: Banner Simulasi Monokrom */}
-              {!isPreOrder ? (
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 flex items-center gap-3">
-                  <Badge
-                    variant="outline"
-                    uppercase
-                    className="shrink-0 text-[10px] text-[var(--text-primary)]"
-                  >
-                    PEMBAYARAN DISIMULASIKAN
-                  </Badge>
-                  <p className="text-xs leading-snug text-[var(--text-primary)]">
-                    Tanpa transaksi uang sungguhan.
-                  </p>
-                </div>
-              ) : null}
-
-              {/* Khusus PRE_ORDER: Kartu Pratinjau Pesan WhatsApp */}
-              {isPreOrder ? (
-                <section
-                  aria-label="Pratinjau pesan WhatsApp"
-                  className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                      Pratinjau pesan WhatsApp
-                    </h2>
-                    <Badge
-                      variant="outline"
-                      uppercase
-                      className="shrink-0 text-[10px] text-[var(--text-primary)]"
-                    >
-                      OTOMATIS
-                    </Badge>
-                  </div>
-
-                  <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                    {mobileWhatsappPreviewText}
-                  </div>
-                </section>
-              ) : null}
             </section>
-          </div>
 
-          {/* Sticky Bottom CTA Mobile */}
-          <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3.5 space-y-2.5 md:hidden">
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              loading={submitting}
-              disabled={loadingInit || mobileSelectedItems.length === 0}
-              className="rounded-xl py-3.5 text-sm font-semibold"
-            >
-              {isPreOrder ? 'Kirim Pengajuan' : 'Buat Pesanan'}
-            </Button>
+            <SimulatedPaymentBar compact />
 
             {isPreOrder ? (
-              <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2.5 flex items-center gap-2.5">
-                <Badge
-                  variant="outline"
-                  uppercase
-                  className="shrink-0 text-[10px] text-[var(--text-primary)]"
-                >
-                  PEMBAYARAN DISIMULASIKAN
-                </Badge>
-                <p className="text-[11px] leading-snug text-[var(--text-primary)]">
-                  Tanpa transaksi uang sungguhan.
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-2">
+                <h2 className="text-sm font-bold text-[#141A21]">
+                  Setelah pengajuan dikirim
+                </h2>
+                <p className="text-xs leading-relaxed text-[#44474B]">
+                  Harga dan jumlah akan dinegosiasikan. Pengelola hub
+                  menghubungi Anda lewat WhatsApp; pantau statusnya di Pesanan
+                  Saya.
                 </p>
-              </div>
+                <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 text-xs leading-relaxed text-[#44474B]">
+                  {mobileWhatsappPreviewText}
+                </div>
+              </section>
             ) : null}
           </div>
-        </form>
-      )}
 
-      {/* ==================== TAMPILAN TABLET (md sampai < lg) ==================== */}
-      {isMobileCartView ? (
-        /* Tablet: Keranjang Saya (834px) */
-        <div className="hidden md:block lg:hidden space-y-5">
-          {/* Header 1 Baris: Breadcrumb + Judul kiri, Pill Item kanan */}
-          <header className="space-y-1">
-            <nav
-              aria-label="Breadcrumb keranjang tablet"
-              className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]"
+          <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E2E8F0] bg-white px-4 py-3.5 md:hidden">
+            <button
+              type="submit"
+              disabled={
+                submitting || loadingInit || mobileSelectedItems.length === 0
+              }
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-3.5 text-sm font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
             >
-              <Link
-                to="/pembeli/katalog"
-                className="hover:text-[var(--text-primary)] hover:underline"
-              >
-                Pembeli
-              </Link>
-              <span aria-hidden="true">›</span>
-              <span className="text-[var(--text-primary)]">Keranjang</span>
-            </nav>
-
-            <div className="flex items-center justify-between gap-4">
-              <h1 className="text-[28px] font-bold tracking-tight leading-tight text-[var(--text-primary)]">
-                Keranjang Saya
-              </h1>
-              <Badge variant="neutral" uppercase className="shrink-0">
-                {cartItems.length} ITEM
-              </Badge>
-            </div>
-          </header>
-
-          {cartItems.length === 0 ? (
-            <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                Keranjang masih kosong
-              </h2>
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)] max-w-md mx-auto">
-                Tambahkan stroberi segar dari E-Katalog untuk mulai memesan atau
-                ajukan Pre-Order untuk jumlah besar.
-              </p>
-              <div className="pt-2 flex items-center justify-center gap-3">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  to="/pembeli/katalog"
-                  className="rounded-xl px-5 py-2.5 text-xs font-semibold"
-                >
-                  Kembali ke Katalog
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  to="/pembeli/checkout?mode=PRE_ORDER&from=cart"
-                  className="rounded-xl px-5 py-2.5 text-xs font-semibold"
-                >
-                  Ajukan Pre-Order
-                </Button>
-              </div>
-            </section>
-          ) : (
-            <div className="grid grid-cols-12 gap-5 items-start">
-              {/* Kolom Kiri (7/12): Daftar Kartu Item Keranjang */}
-              <div className="col-span-7 space-y-3">
-                {cartItems.map((item) => {
-                  const displayTitle = formatCatalogDisplayTitle(item)
-                  const latestProd = catalogById.get(
-                    item.product_id || item.catalog_key
-                  )
-                  const availStock = Number(
-                    latestProd?.available_stock_kg ?? item.available_kg ?? 0
-                  )
-                  const isChecked = !deselectedKeys.includes(item.catalog_key)
-
-                  return (
-                    <article
-                      key={`tablet-cart-${item.catalog_key}`}
-                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3.5"
-                    >
-                      {/* Baris Atas: Checkbox + Kotak Thumbnail Monokrom + Info Produk */}
-                      <div className="flex items-center gap-3.5">
-                        <label className="relative inline-flex items-center justify-center shrink-0 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() =>
-                              toggleMobileItemSelection(item.catalog_key)
-                            }
-                            aria-label={`Pilih ${displayTitle}`}
-                            className="sr-only"
-                          />
-                          <span
-                            aria-hidden="true"
-                            className={[
-                              'inline-flex h-5 w-5 items-center justify-center rounded-md border transition-colors',
-                              isChecked
-                                ? 'border-[var(--text-primary)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                                : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-transparent',
-                            ].join(' ')}
-                          >
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                          </span>
-                        </label>
-
-                        <div className="w-14 h-14 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] shrink-0" />
-
-                        <div className="min-w-0 flex-1">
-                          <h2 className="text-sm font-bold text-[var(--text-primary)] truncate">
-                            {displayTitle}
-                          </h2>
-                          <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
-                            {formatRupiah(item.price_per_kg)} / kg · stok{' '}
-                            {formatWeight(availStock)}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Baris Bawah: Stepper Kuantitas kiri + Tombol Hapus kanan */}
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="inline-flex items-center h-10 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQty(
-                                item.catalog_key,
-                                Math.max(0.5, roundKgValue(item.qty_kg - 1))
-                              )
-                            }
-                            aria-label={`Kurangi ${displayTitle}`}
-                            className="inline-flex h-8 w-9 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-
-                          <span className="px-3 text-sm font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap">
-                            {formatWeight(item.qty_kg)}
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQty(
-                                item.catalog_key,
-                                roundKgValue(item.qty_kg + 1)
-                              )
-                            }
-                            aria-label={`Tambah ${displayTitle}`}
-                            className="inline-flex h-8 w-9 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          type="button"
-                          onClick={() => removeItem(item.catalog_key)}
-                          className="rounded-xl px-4 h-10 text-xs font-semibold shrink-0"
-                        >
-                          Hapus
-                        </Button>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-
-              {/* Kolom Kanan (5/12): Ringkasan, Simulasi, 3 Tombol Bertumpuk */}
-              <div className="col-span-5 space-y-4">
-                <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
-                    Ringkasan
-                  </h2>
-
-                  {mobileSelectedSubtotals.length === 0 ? (
-                    <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                      <span>Belum ada item dipilih</span>
-                      <span className="tabular-nums">Rp0</span>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {mobileSelectedSubtotals.map((item) => (
-                        <div
-                          key={`tablet-cart-sum-${item.catalog_key}`}
-                          className="flex items-center justify-between gap-2 text-xs"
-                        >
-                          <span className="text-[var(--text-secondary)] truncate">
-                            {formatWeight(item.qty_kg)}{' '}
-                            {formatShortProductLabel(item)}
-                          </span>
-                          <span className="font-medium text-[var(--text-primary)] tabular-nums shrink-0">
-                            {formatRupiah(item.subtotal)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-3 rounded-xl bg-[var(--bg-subtle)] px-4 py-3.5 flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[var(--text-primary)]">
-                      Total
-                    </span>
-                    <span className="text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-                      {formatRupiah(mobileSelectedGrandTotal)}
-                    </span>
-                  </div>
-                </section>
-
-                {/* Banner Simulasi Monokrom */}
-                <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] px-4 py-3.5 space-y-2">
-                  <div className="flex justify-center">
-                    <Badge
-                      variant="outline"
-                      uppercase
-                      className="text-[10px] text-[var(--text-primary)]"
-                    >
-                      PEMBAYARAN DISIMULASIKAN
-                    </Badge>
-                  </div>
-                  <p className="text-xs leading-snug text-[var(--text-primary)]">
-                    Tidak ada transaksi uang sungguhan. Ini prototipe untuk
-                    demonstrasi.
-                  </p>
-                </div>
-
-                {/* 3 Tombol Lebar Penuh Bertumpuk */}
-                <div className="space-y-2.5">
-                  <Button
-                    variant="primary"
-                    type="button"
-                    fullWidth
-                    disabled={mobileSelectedItems.length === 0}
-                    onClick={() => setSearchParams({ from: 'cart' })}
-                    className="rounded-xl py-3 text-sm font-semibold"
-                  >
-                    Lanjut ke Checkout
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    type="button"
-                    fullWidth
-                    onClick={() =>
-                      setSearchParams({ mode: 'PRE_ORDER', from: 'cart' })
-                    }
-                    className="rounded-xl py-3 text-sm font-semibold"
-                  >
-                    Ajukan Pre-Order
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    type="button"
-                    fullWidth
-                    to="/pembeli/katalog"
-                    className="rounded-xl py-3 text-sm font-semibold"
-                  >
-                    Kembali ke Katalog
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        /* Tablet: Checkout REGULER & PRE_ORDER (834px) */
-        <form
-          onSubmit={(event) =>
-            handleSubmitOrder(
-              event,
-              mobileSelectedItems,
-              deselectedKeys.length > 0
-            )
-          }
-          className="hidden md:block lg:hidden space-y-5"
-        >
-          {/* Header 1 Baris: Breadcrumb + Judul kiri, Pill Mode kanan */}
-          <header className="space-y-1">
-            <nav
-              aria-label="Breadcrumb checkout tablet"
-              className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]"
-            >
-              <Link
-                to="/pembeli/checkout?view=cart"
-                className="hover:text-[var(--text-primary)] hover:underline"
-              >
-                Keranjang
-              </Link>
-              <span aria-hidden="true">›</span>
-              <span className="text-[var(--text-primary)]">Checkout</span>
-            </nav>
-
-            <div className="flex items-center justify-between gap-4">
-              <h1 className="text-[28px] font-bold tracking-tight leading-tight text-[var(--text-primary)]">
-                {isPreOrder
-                  ? 'Pre-Order: Ajukan ke Pengelola'
-                  : 'Checkout Pesanan'}
-              </h1>
-              <Badge variant="neutral" className="shrink-0">
-                {isPreOrder ? 'PRE_ORDER' : 'REGULER'}
-              </Badge>
-            </div>
-          </header>
-
-          {/* Grid 2 Kolom Asimetris (7/12 kiri, 5/12 kanan) */}
-          <div className="grid grid-cols-12 gap-5 items-start">
-            {/* Kolom Kiri (7/12): Item Pesanan + Data Penerima */}
-            <div className="col-span-7 space-y-4">
-              {/* Kartu 1: Item pesanan */}
-              <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
-                    Item pesanan
-                  </h2>
-                  {isPreOrder && mobileSelectedItems.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddProductRow((prev) => !prev)}
-                      className="text-xs font-medium text-[var(--text-primary)] underline underline-offset-2"
-                    >
-                      {showAddProductRow
-                        ? 'Selesai ubah'
-                        : '+ Tambah / ubah produk'}
-                    </button>
-                  ) : null}
-                </div>
-
-                {mobileSelectedItems.length === 0 && !isPreOrder ? (
-                  <div className="rounded-xl border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)] p-5 text-center space-y-2.5">
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Keranjang belanja masih kosong.
-                    </p>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      to="/pembeli/katalog"
-                      className="rounded-xl"
-                    >
-                      Kembali ke E-Katalog
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[var(--border-default)]">
-                    {mobileSelectedItems.map((item) => {
-                      const displayTitle = formatCatalogDisplayTitle(item)
-                      const isFlashSaleInPreOrder =
-                        isPreOrder &&
-                        (item.category || '').toUpperCase() === 'FLASH_SALE'
-
-                      return (
-                        <div
-                          key={`tablet-checkout-item-${item.catalog_key}`}
-                          className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <div className="w-12 h-12 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] shrink-0" />
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-[var(--text-primary)] truncate">
-                                {displayTitle}
-                              </p>
-                              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                                {formatRupiah(item.price_per_kg)} / kg
-                              </p>
-                              {isFlashSaleInPreOrder ? (
-                                <p className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                                  Pre-Order hanya untuk produk Premium.
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {isPreOrder && showAddProductRow ? (
-                              <>
-                                <div className="inline-flex items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] h-8 px-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateQty(
-                                        item.catalog_key,
-                                        Math.max(
-                                          0.5,
-                                          roundKgValue(item.qty_kg - 5)
-                                        )
-                                      )
-                                    }
-                                    aria-label={`Kurangi ${displayTitle}`}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                                  >
-                                    <Minus className="w-3 h-3" />
-                                  </button>
-                                  <input
-                                    type="number"
-                                    min="0.01"
-                                    step="0.01"
-                                    inputMode="decimal"
-                                    aria-label={`Jumlah kg ${displayTitle} tablet`}
-                                    value={item.qty_kg}
-                                    onChange={(e) => {
-                                      const parsed = roundKgValue(
-                                        e.target.value
-                                      )
-                                      if (parsed > 0) {
-                                        updateQty(item.catalog_key, parsed)
-                                      }
-                                    }}
-                                    className="w-11 bg-transparent text-center text-xs font-semibold text-[var(--text-primary)] focus:outline-none tabular-nums"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateQty(
-                                        item.catalog_key,
-                                        roundKgValue(item.qty_kg + 5)
-                                      )
-                                    }
-                                    aria-label={`Tambah ${displayTitle}`}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                  </button>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => removeItem(item.catalog_key)}
-                                  aria-label={`Hapus ${displayTitle}`}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            ) : (
-                              <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
-                                {formatWeight(item.qty_kg)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* Panel Tambah Produk khusus Mode PRE_ORDER Tablet */}
-                {isPreOrder &&
-                (mobileSelectedItems.length === 0 || showAddProductRow) ? (
-                  <div className="rounded-xl border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">
-                      + Tambah produk Premium ke pengajuan
-                    </p>
-                    <div className="grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-6 space-y-1">
-                        <label
-                          htmlFor="tablet-preorder-product-select"
-                          className="block text-[11px] text-[var(--text-secondary)]"
-                        >
-                          Produk Premium
-                        </label>
-                        <select
-                          id="tablet-preorder-product-select"
-                          value={preOrderProductId}
-                          onChange={(e) => setPreOrderProductId(e.target.value)}
-                          className="w-full h-9 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                        >
-                          {preOrderSelectableProducts.map((prod) => (
-                            <option
-                              key={`tablet-po-${prod.product_id}`}
-                              value={prod.product_id}
-                            >
-                              {formatCatalogDisplayTitle(prod)} (
-                              {formatRupiah(prod.price_per_kg)}/kg · stok{' '}
-                              {formatWeight(prod.available_stock_kg)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="col-span-3 space-y-1">
-                        <label
-                          htmlFor="tablet-preorder-qty-input"
-                          className="block text-[11px] text-[var(--text-secondary)]"
-                        >
-                          Jumlah (kg)
-                        </label>
-                        <input
-                          id="tablet-preorder-qty-input"
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          inputMode="decimal"
-                          value={preOrderQtyInput}
-                          onChange={(e) => setPreOrderQtyInput(e.target.value)}
-                          className="w-full h-9 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                        />
-                      </div>
-
-                      <div className="col-span-3">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          fullWidth
-                          onClick={handleAddPreOrderProduct}
-                          className="h-9 rounded-lg text-xs font-semibold"
-                        >
-                          Tambah
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-              </section>
-
-              {/* Kartu 2: Data penerima */}
-              <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4">
-                <h2 className="text-base font-bold text-[var(--text-primary)]">
-                  Data penerima
-                </h2>
-
-                {/* Baris 1: 2 kolom */}
-                <div className="grid grid-cols-2 gap-3.5">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="tablet-recipient-name"
-                      className="block text-xs text-[var(--text-secondary)]"
-                    >
-                      Nama penerima
-                    </label>
-                    <input
-                      id="tablet-recipient-name"
-                      type="text"
-                      required
-                      placeholder="Pak Made Santosa"
-                      value={recipientName}
-                      onChange={(e) => setRecipientName(e.target.value)}
-                      className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="tablet-recipient-phone"
-                      className="block text-xs text-[var(--text-secondary)]"
-                    >
-                      Nomor HP penerima
-                    </label>
-                    <input
-                      id="tablet-recipient-phone"
-                      type="tel"
-                      required
-                      placeholder="0812-xxxx-xxxx"
-                      value={recipientPhone}
-                      aria-invalid={Boolean(
-                        phoneTouched && recipientPhoneError
-                      )}
-                      onChange={(e) => {
-                        setPhoneTouched(true)
-                        setRecipientPhone(e.target.value)
-                      }}
-                      onBlur={() => setPhoneTouched(true)}
-                      className={[
-                        'w-full h-11 rounded-xl border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]',
-                        phoneTouched && recipientPhoneError
-                          ? 'border-[var(--border-warning)]'
-                          : 'border-[var(--border-default)]',
-                      ].join(' ')}
-                    />
-                    {phoneTouched && recipientPhoneError ? (
-                      <p
-                        role="alert"
-                        className="text-[11px] leading-snug text-[var(--text-primary)] font-medium"
-                      >
-                        {recipientPhoneError}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Baris 2: Lokasi pengiriman */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="tablet-delivery-location"
-                    className="block text-xs text-[var(--text-secondary)]"
-                  >
-                    Lokasi pengiriman
-                  </label>
-                  <select
-                    id="tablet-delivery-location"
-                    required
-                    disabled={loadingInit || locations.length === 0}
-                    value={deliveryLocationId}
-                    onChange={handleLocationChange}
-                    className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)] disabled:opacity-50"
-                  >
-                    {locations.map((loc) => (
-                      <option
-                        key={`tablet-loc-${loc.location_id}`}
-                        value={loc.location_id}
-                      >
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Baris 3: Tanggal kirim */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="tablet-checkout-delivery-date"
-                    className="block text-xs text-[var(--text-secondary)]"
-                  >
-                    {isPreOrder ? 'Tanggal kirim yang diminta' : 'Tanggal kirim'}
-                  </label>
-                  <input
-                    id="tablet-checkout-delivery-date"
-                    type="date"
-                    required
-                    min={todayStr || undefined}
-                    value={selectedDeliveryDate}
-                    onChange={(e) => setSelectedDeliveryDate(e.target.value)}
-                    className="w-full h-11 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                  />
-                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {isPreOrder
-                      ? 'Jadwal akhir ditentukan setelah negosiasi.'
-                      : 'Tanggal kirim mengikuti lead time kategori produk; tanggal yang terlalu dekat ditolak dengan penjelasan.'}
-                  </p>
-                </div>
-              </section>
-            </div>
-
-            {/* Kolom Kanan (5/12): Ringkasan, Simulasi, Pratinjau WA (PRE_ORDER), 2 Tombol */}
-            <div className="col-span-5 space-y-4">
-              {/* Kartu Ringkasan */}
-              <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
-                <h2 className="text-base font-bold text-[var(--text-primary)]">
-                  Ringkasan
-                </h2>
-
-                {mobileSelectedSubtotals.length === 0 ? (
-                  <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                    <span>Belum ada item dipilih</span>
-                    <span className="tabular-nums">Rp0</span>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {mobileSelectedSubtotals.map((item) => (
-                      <div
-                        key={`tablet-co-sum-${item.catalog_key}`}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="text-[var(--text-secondary)] truncate">
-                          Subtotal {formatWeight(item.qty_kg)}{' '}
-                          {formatShortProductLabel(item)}
-                        </span>
-                        <span className="font-medium text-[var(--text-primary)] tabular-nums shrink-0">
-                          {formatRupiah(item.subtotal)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-3 rounded-xl bg-[var(--bg-subtle)] px-4 py-3.5 flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[var(--text-primary)]">
-                    {isPreOrder ? 'Perkiraan' : 'Total'}
-                  </span>
-                  <span className="text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-                    {formatRupiah(mobileSelectedGrandTotal)}
-                  </span>
-                </div>
-              </section>
-
-              {/* Banner Simulasi Monokrom */}
-              <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] px-4 py-3.5 space-y-2">
-                <div className="flex justify-center">
-                  <Badge
-                    variant="outline"
-                    uppercase
-                    className="text-[10px] text-[var(--text-primary)]"
-                  >
-                    PEMBAYARAN DISIMULASIKAN
-                  </Badge>
-                </div>
-                <p className="text-xs leading-snug text-[var(--text-primary)]">
-                  Tidak ada transaksi uang sungguhan. Ini prototipe untuk
-                  demonstrasi.
-                </p>
-              </div>
-
-              {/* Khusus PRE_ORDER: Kartu Pratinjau Pesan WhatsApp */}
-              {isPreOrder ? (
-                <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
-                    Pratinjau pesan WhatsApp
-                  </h2>
-                  <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                    {mobileWhatsappPreviewText}
-                  </div>
-                </section>
+              {submitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : null}
-
-              {/* 2 Tombol Lebar Penuh Bertumpuk */}
-              <div className="space-y-2.5">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  fullWidth
-                  loading={submitting}
-                  disabled={loadingInit || mobileSelectedItems.length === 0}
-                  className="rounded-xl py-3 text-sm font-semibold"
-                >
-                  {isPreOrder ? 'Kirim Pengajuan' : 'Buat Pesanan'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  fullWidth
-                  onClick={handleMobileCheckoutBack}
-                  className="rounded-xl py-3 text-sm font-semibold"
-                >
-                  Kembali
-                </Button>
-              </div>
-            </div>
+              <span>{submitButtonLabel}</span>
+            </button>
           </div>
         </form>
       )}
 
-      {/* ==================== TAMPILAN DESKTOP (>= lg) — IDENTIK ==================== */}
+      {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
       <form
         onSubmit={(event) => handleSubmitOrder(event, cartItems, false)}
-        className="hidden lg:block space-y-6"
+        className="hidden md:block space-y-6"
       >
-      {/* Header & Breadcrumb */}
-      <header className="space-y-1.5">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]"
-        >
-          <Link
-            to="/pembeli/katalog"
-            className="hover:text-[var(--text-primary)] hover:underline"
+        {/* Header & Breadcrumb */}
+        <header className="space-y-1.5">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-xs text-[#64748B]"
           >
-            Keranjang
-          </Link>
-          <span aria-hidden="true">›</span>
-          <span className="text-[var(--text-primary)]">Checkout</span>
-        </nav>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {isPreOrder
-              ? 'Pre-Order: Ajukan ke Pengelola'
-              : 'Checkout Pesanan'}
-          </h1>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() =>
-                handleToggleMode(isPreOrder ? 'REGULER' : 'PRE_ORDER')
-              }
-              className="text-xs text-[var(--text-secondary)] underline hover:text-[var(--text-primary)]"
+            <Link
+              to="/pembeli/katalog"
+              className="hover:text-[#141A21] hover:underline"
             >
-              {isPreOrder ? 'Ubah ke Reguler' : 'Ubah ke Pre-Order'}
-            </button>
-            <Badge variant="neutral">
-              {isPreOrder ? 'PRE_ORDER' : 'REGULER'}
-            </Badge>
-          </div>
-        </div>
-      </header>
+              Keranjang
+            </Link>
+            <span aria-hidden="true">›</span>
+            <span className="text-[#141A21] font-medium">
+              {isPreOrder ? 'Checkout' : 'Check Out'}
+            </span>
+          </nav>
 
-      {/* Grid 2 Kolom (~58% kiri, ~42% kanan) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Kolom Kiri: Item Pesanan + Data Penerima */}
-        <div className="lg:col-span-7 space-y-5">
-          {/* Kartu 1: Item pesanan */}
-          <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                Item pesanan
-              </h2>
-              {isPreOrder && cartItems.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setShowAddProductRow((prev) => !prev)}
-                  className="text-xs font-medium text-[var(--text-primary)] underline"
-                >
-                  {showAddProductRow
-                    ? 'Tutup pemilih produk'
-                    : '+ Tambah produk ke pengajuan'}
-                </button>
-              ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-display font-bold text-[32px] sm:text-[36px] leading-[1.1] tracking-[-0.015em] text-[#141A21]">
+              {isPreOrder
+                ? 'Pre-Order: Ajukan ke Pengelola'
+                : 'Checkout Pesanan'}
+            </h1>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  handleToggleMode(isPreOrder ? 'REGULER' : 'PRE_ORDER')
+                }
+                className="text-xs font-medium text-[#004E5E] hover:underline underline-offset-2"
+              >
+                {isPreOrder ? 'Ubah ke Reguler' : 'Ubah ke Pre-Order'}
+              </button>
+              <span
+                className={[
+                  'inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold border',
+                  isPreOrder
+                    ? 'bg-[#E0F4F8] text-[#004E5E] border-[#B6E3EE]'
+                    : 'bg-white text-[#44474B] border-[#E2E8F0]',
+                ].join(' ')}
+              >
+                {isPreOrder ? 'Pre-order' : 'Reguler'}
+              </span>
             </div>
+          </div>
+        </header>
 
-            {cartItems.length === 0 && !isPreOrder ? (
-              <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)] p-6 text-center space-y-3">
-                <p className="text-sm text-[var(--text-secondary)]">
-                  Keranjang belanja masih kosong.
-                </p>
-                <Button variant="secondary" size="sm" to="/pembeli/katalog">
-                  Kembali ke E-Katalog
-                </Button>
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--border-default)]">
-                {cartItems.map((item) => {
-                  const displayTitle = formatCatalogDisplayTitle(item)
-                  const latestProd = catalogById.get(
-                    item.product_id || item.catalog_key
-                  )
-                  const availStock = Number(
-                    latestProd?.available_stock_kg ?? item.available_kg ?? 0
-                  )
-                  const isFlashSaleInPreOrder =
-                    isPreOrder &&
-                    (item.category || '').toUpperCase() === 'FLASH_SALE'
-
-                  return (
-                    <div
-                      key={item.catalog_key}
-                      className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-[var(--text-primary)] truncate">
-                            {displayTitle}
-                          </p>
-                          <p className="text-xs text-[var(--text-secondary)]">
-                            {formatRupiah(item.price_per_kg)} / kg
-                            {isPreOrder
-                              ? ` · Stok saat ini ${formatWeight(availStock)}`
-                              : ''}
-                          </p>
-                          {isFlashSaleInPreOrder ? (
-                            <p className="mt-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                              Pre-Order hanya untuk produk Premium; hapus item
-                              ini untuk melanjutkan pengajuan.
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2 shrink-0">
-                        <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1 py-0.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQty(
-                                item.catalog_key,
-                                Math.max(0.5, roundKgValue(item.qty_kg - 1))
-                              )
-                            }
-                            aria-label={`Kurangi ${displayTitle}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            inputMode="decimal"
-                            aria-label={`Jumlah kg ${displayTitle}`}
-                            value={item.qty_kg}
-                            onChange={(e) => {
-                              const parsed = roundKgValue(e.target.value)
-                              if (parsed > 0) {
-                                updateQty(item.catalog_key, parsed)
-                              }
-                            }}
-                            className="w-12 bg-transparent text-center text-sm font-semibold text-[var(--text-primary)] focus:outline-none"
-                          />
-                          <span className="pr-1.5 text-xs text-[var(--text-secondary)]">
-                            kg
-                          </span>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQty(
-                                item.catalog_key,
-                                roundKgValue(item.qty_kg + 1)
-                              )
-                            }
-                            aria-label={`Tambah ${displayTitle}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.catalog_key)}
-                          aria-label={`Hapus ${displayTitle}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* Baris Tambah Produk khusus Mode PRE_ORDER */}
-            {isAddProductPanelVisible ? (
-              <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)] p-4 space-y-3">
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  + Tambah produk ke pengajuan (khusus kategori Premium)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                  <div className="sm:col-span-6 space-y-1">
-                    <label
-                      htmlFor="preorder-product-select"
-                      className="block text-[11px] text-[var(--text-secondary)]"
-                    >
-                      Produk Premium
-                    </label>
-                    <select
-                      id="preorder-product-select"
-                      value={preOrderProductId}
-                      onChange={(e) => setPreOrderProductId(e.target.value)}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                    >
-                      {preOrderSelectableProducts.map((prod) => (
-                        <option key={prod.product_id} value={prod.product_id}>
-                          {formatCatalogDisplayTitle(prod)} (
-                          {formatRupiah(prod.price_per_kg)}/kg · stok{' '}
-                          {formatWeight(prod.available_stock_kg)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-3 space-y-1">
-                    <label
-                      htmlFor="preorder-qty-input"
-                      className="block text-[11px] text-[var(--text-secondary)]"
-                    >
-                      Jumlah (kg)
-                    </label>
-                    <input
-                      id="preorder-qty-input"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      inputMode="decimal"
-                      value={preOrderQtyInput}
-                      onChange={(e) => setPreOrderQtyInput(e.target.value)}
-                      className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-3">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      fullWidth
-                      onClick={handleAddPreOrderProduct}
-                    >
-                      Tambah
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </section>
-
-          {/* Kartu 2: Data penerima */}
-          <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">
-              Data penerima
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="recipient-name"
-                  className="block text-xs text-[var(--text-secondary)]"
-                >
-                  Nama penerima
-                </label>
-                <input
-                  id="recipient-name"
-                  type="text"
-                  required
-                  placeholder="Pak Made Santosa"
-                  value={recipientName}
-                  onChange={(e) => setRecipientName(e.target.value)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="recipient-phone"
-                  className="block text-xs text-[var(--text-secondary)]"
-                >
-                  Nomor HP penerima
-                </label>
-                <input
-                  id="recipient-phone"
-                  type="tel"
-                  required
-                  placeholder="081200000001"
-                  value={recipientPhone}
-                  aria-invalid={Boolean(phoneTouched && recipientPhoneError)}
-                  onChange={(e) => {
-                    setPhoneTouched(true)
-                    setRecipientPhone(e.target.value)
-                  }}
-                  onBlur={() => setPhoneTouched(true)}
-                  className={[
-                    'w-full rounded-[var(--radius-md)] border bg-[var(--bg-surface)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]',
-                    phoneTouched && recipientPhoneError
-                      ? 'border-[var(--border-warning)]'
-                      : 'border-[var(--border-default)]',
-                  ].join(' ')}
-                />
-                {phoneTouched && recipientPhoneError ? (
-                  <p
-                    role="alert"
-                    className="text-[11px] leading-snug text-[var(--text-primary)] font-medium"
+        {/* Grid 2 Kolom (7/12 kiri, 5/12 kanan) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Kolom Kiri: Item Pesanan + Data Penerima */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* Kartu 1: Item pesanan */}
+            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-bold text-[#141A21]">
+                  Item pesanan
+                </h2>
+                {isPreOrder && cartItems.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddProductRow((prev) => !prev)}
+                    className="text-xs font-semibold text-[#004E5E] hover:underline underline-offset-2"
                   >
-                    {recipientPhoneError}
-                  </p>
+                    {showAddProductRow
+                      ? 'Tutup pemilih produk'
+                      : '+ Tambah produk ke pengajuan'}
+                  </button>
                 ) : null}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="delivery-location"
-                className="block text-xs text-[var(--text-secondary)]"
-              >
-                Lokasi pengiriman
-              </label>
-              <select
-                id="delivery-location"
-                required
-                disabled={loadingInit || locations.length === 0}
-                value={deliveryLocationId}
-                onChange={handleLocationChange}
-                className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)] disabled:opacity-50"
-              >
-                {locations.map((loc) => (
-                  <option key={loc.location_id} value={loc.location_id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="checkout-delivery-date"
-                className="block text-xs text-[var(--text-secondary)]"
-              >
-                {isPreOrder ? 'Tanggal kirim yang diminta' : 'Tanggal kirim'}
-              </label>
-              <input
-                id="checkout-delivery-date"
-                type="date"
-                required
-                min={todayStr || undefined}
-                value={selectedDeliveryDate}
-                onChange={(e) => setSelectedDeliveryDate(e.target.value)}
-                className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-primary)]"
-              />
-              <p className="text-xs text-[var(--text-secondary)]">
-                {isPreOrder
-                  ? 'Jadwal akhir ditentukan setelah negosiasi.'
-                  : 'Tanggal kirim mengikuti lead time kategori produk; tanggal yang terlalu dekat akan ditolak dengan penjelasan.'}
-              </p>
-            </div>
-          </section>
-        </div>
-
-        {/* Kolom Kanan: Ringkasan, Info Simulasi, Pratinjau WA (PRE_ORDER), Tombol Submit */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Kartu Ringkasan */}
-          <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">
-              Ringkasan
-            </h2>
-
-            {itemSubtotals.length === 0 ? (
-              <div className="flex items-center justify-between text-sm text-[var(--text-secondary)]">
-                <span>Belum ada item dipilih</span>
-                <span>Rp0</span>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {itemSubtotals.map((item) => (
-                  <div
-                    key={item.catalog_key}
-                    className="flex items-center justify-between gap-3 text-sm"
+              {cartItems.length === 0 && !isPreOrder ? (
+                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center space-y-3">
+                  <p className="text-sm text-[#44474B]">
+                    Keranjang belanja masih kosong.
+                  </p>
+                  <Link
+                    to="/pembeli/katalog"
+                    className="inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#EFF1F4] px-4 py-2 text-xs font-semibold text-[#141A21] transition-colors"
                   >
-                    <span className="text-[var(--text-secondary)]">
-                      Subtotal {formatWeight(item.qty_kg)}{' '}
-                      {formatShortProductLabel(item)}
-                    </span>
-                    <span className="font-medium text-[var(--text-primary)] tabular-nums">
-                      {formatRupiah(item.subtotal)}
-                    </span>
+                    Kembali ke E-Katalog
+                  </Link>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F1F5F9]">
+                  {cartItems.map((item) => {
+                    const displayTitle = formatCatalogDisplayTitle(item)
+                    const latestProd = catalogById.get(
+                      item.product_id || item.catalog_key
+                    )
+                    const availStock = Number(
+                      latestProd?.available_stock_kg ?? item.available_kg ?? 0
+                    )
+                    const isFlashSaleInPreOrder =
+                      isPreOrder &&
+                      (item.category || '').toUpperCase() === 'FLASH_SALE'
+
+                    return (
+                      <div
+                        key={item.catalog_key}
+                        className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <CheckoutItemThumb item={item} />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#141A21] truncate">
+                              {displayTitle}
+                            </p>
+                            <p className="mt-0.5 font-mono text-xs text-[#64748B] tabular-nums">
+                              {formatRupiah(item.price_per_kg)} / kg
+                              {isPreOrder
+                                ? ` · Stok saat ini ${formatWeight(availStock)}`
+                                : ''}
+                            </p>
+                            {isFlashSaleInPreOrder ? (
+                              <p className="mt-0.5 text-[11px] font-medium text-[#AE2D3F]">
+                                Pre-Order hanya untuk produk Premium; hapus item
+                                ini untuk melanjutkan pengajuan.
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 shrink-0">
+                          <div className="inline-flex items-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-1 py-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQty(
+                                  item.catalog_key,
+                                  Math.max(0.5, roundKgValue(item.qty_kg - 1))
+                                )
+                              }
+                              aria-label={`Kurangi ${displayTitle}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#44474B] hover:bg-white hover:text-[#141A21] transition-colors"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+
+                            <input
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              inputMode="decimal"
+                              aria-label={`Jumlah kg ${displayTitle}`}
+                              value={item.qty_kg}
+                              onChange={(e) => {
+                                const parsed = roundKgValue(e.target.value)
+                                if (parsed > 0) {
+                                  updateQty(item.catalog_key, parsed)
+                                }
+                              }}
+                              className="w-12 bg-transparent text-center font-mono text-sm font-bold text-[#141A21] focus:outline-none tabular-nums"
+                            />
+                            <span className="pr-1.5 font-mono text-xs font-semibold text-[#44474B]">
+                              kg
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQty(
+                                  item.catalog_key,
+                                  roundKgValue(item.qty_kg + 1)
+                                )
+                              }
+                              aria-label={`Tambah ${displayTitle}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#44474B] hover:bg-white hover:text-[#141A21] transition-colors"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.catalog_key)}
+                            aria-label={`Hapus ${displayTitle}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#64748B] hover:border-[#AE2D3F] hover:bg-[#FDF2F4] hover:text-[#AE2D3F] transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* Panel Tambah Produk khusus Mode PRE_ORDER */}
+              {isAddProductPanelVisible ? (
+                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
+                  <p className="text-xs font-semibold text-[#141A21]">
+                    + Tambah produk ke pengajuan (khusus kategori Premium)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-6 space-y-1">
+                      <label
+                        htmlFor="preorder-product-select"
+                        className="block text-[11px] font-medium text-[#64748B]"
+                      >
+                        Produk Premium
+                      </label>
+                      <select
+                        id="preorder-product-select"
+                        value={preOrderProductId}
+                        onChange={(e) => setPreOrderProductId(e.target.value)}
+                        className="w-full h-10 rounded-xl border border-[#D8DCE2] bg-white px-3 text-xs sm:text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
+                      >
+                        {preOrderSelectableProducts.map((prod) => (
+                          <option key={prod.product_id} value={prod.product_id}>
+                            {formatCatalogDisplayTitle(prod)} (
+                            {formatRupiah(prod.price_per_kg)}/kg · stok{' '}
+                            {formatWeight(prod.available_stock_kg)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-3 space-y-1">
+                      <label
+                        htmlFor="preorder-qty-input"
+                        className="block text-[11px] font-medium text-[#64748B]"
+                      >
+                        Jumlah (kg)
+                      </label>
+                      <input
+                        id="preorder-qty-input"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={preOrderQtyInput}
+                        onChange={(e) => setPreOrderQtyInput(e.target.value)}
+                        className="w-full h-10 rounded-xl border border-[#D8DCE2] bg-white px-3 font-mono text-xs sm:text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <button
+                        type="button"
+                        onClick={handleAddPreOrderProduct}
+                        className="w-full h-10 rounded-xl bg-[#004E5E] hover:bg-[#003A46] text-xs font-semibold text-white transition-colors"
+                      >
+                        Tambah
+                      </button>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              ) : null}
+            </section>
 
-            {/* Kotak Sorotan Total */}
-            <div className="mt-4 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] px-4 py-3.5 flex items-center justify-between gap-3">
-              <span className="text-sm font-bold text-[var(--text-primary)]">
-                {isPreOrder ? 'Perkiraan (belum final)' : 'Total'}
-              </span>
-              <span className="text-xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-                {formatRupiah(grandTotal)}
-              </span>
-            </div>
-          </section>
-
-          {/* Bar Info Pembayaran Disimulasikan */}
-          <SimulatedPaymentBar />
-
-          {/* Khusus PRE_ORDER: Kartu Pratinjau Pesan WhatsApp (Monokrom Murni) */}
-          {isPreOrder ? (
-            <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                Pratinjau pesan WhatsApp
+            {/* Kartu 2: Data penerima (Grid 2 kolom + Lokasi & Tanggal) */}
+            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <h2 className="text-[15px] font-bold text-[#141A21]">
+                Data penerima
               </h2>
 
-              <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)]">
-                {whatsappPreviewText}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Nama usaha / pembeli */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="buyer-business-name"
+                    className="block text-xs font-medium text-[#44474B]"
+                  >
+                    Nama usaha / pembeli
+                  </label>
+                  <input
+                    id="buyer-business-name"
+                    type="text"
+                    readOnly
+                    value={selectedLocation?.name || ''}
+                    placeholder="Pilih lokasi pengiriman"
+                    className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-sm text-[#141A21] focus:outline-none cursor-default"
+                  />
+                </div>
+
+                {/* Jenis pembeli */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="buyer-business-type"
+                    className="block text-xs font-medium text-[#44474B]"
+                  >
+                    Jenis pembeli
+                  </label>
+                  <input
+                    id="buyer-business-type"
+                    type="text"
+                    readOnly
+                    value={buyerTypeDisplay}
+                    className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-sm text-[#141A21] focus:outline-none cursor-default"
+                  />
+                </div>
+
+                {/* Nama penerima */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="recipient-name"
+                    className="block text-xs font-medium text-[#44474B]"
+                  >
+                    Nama penerima
+                  </label>
+                  <input
+                    id="recipient-name"
+                    type="text"
+                    required
+                    placeholder="Pak Made Santosa"
+                    value={recipientName}
+                    onChange={(e) => setRecipientName(e.target.value)}
+                    className="w-full h-11 rounded-xl border border-[#D8DCE2] bg-white px-3.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] transition-colors"
+                  />
+                </div>
+
+                {/* Nomor HP penerima */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="recipient-phone"
+                    className="block text-xs font-medium text-[#44474B]"
+                  >
+                    Nomor HP penerima
+                  </label>
+                  <input
+                    id="recipient-phone"
+                    type="tel"
+                    required
+                    placeholder="081200000001"
+                    value={recipientPhone}
+                    aria-invalid={Boolean(phoneTouched && recipientPhoneError)}
+                    onChange={(e) => {
+                      setPhoneTouched(true)
+                      setRecipientPhone(e.target.value)
+                    }}
+                    onBlur={() => setPhoneTouched(true)}
+                    className={[
+                      'w-full h-11 rounded-xl border bg-white px-3.5 font-mono text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none transition-colors',
+                      phoneTouched && recipientPhoneError
+                        ? 'border-[#AE2D3F] ring-1 ring-[#AE2D3F]/20 focus:border-[#AE2D3F]'
+                        : 'border-[#D8DCE2] focus:border-[#004E5E]',
+                    ].join(' ')}
+                  />
+                  {phoneTouched && recipientPhoneError ? (
+                    <p
+                      role="alert"
+                      className="text-[11.5px] leading-snug text-[#AE2D3F] font-medium"
+                    >
+                      {recipientPhoneError}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                Pesan terisi otomatis. Setelah menekan &quot;Kirim
-                Pengajuan&quot;, WhatsApp terbuka dan pengajuan tercatat
-                menunggu negosiasi.
-              </p>
-            </section>
-          ) : null}
+              {/* Lokasi pengiriman */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="delivery-location"
+                  className="block text-xs font-medium text-[#44474B]"
+                >
+                  Lokasi pengiriman
+                </label>
+                <select
+                  id="delivery-location"
+                  required
+                  disabled={loadingInit || locations.length === 0}
+                  value={deliveryLocationId}
+                  onChange={handleLocationChange}
+                  className="w-full h-11 rounded-xl border border-[#D8DCE2] bg-white px-3.5 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-50 transition-colors"
+                >
+                  {locations.map((loc) => (
+                    <option key={loc.location_id} value={loc.location_id}>
+                      {loc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* Tombol Primer Lebar Penuh */}
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            loading={submitting}
-            disabled={loadingInit || cartItems.length === 0}
-          >
-            {isPreOrder ? 'Kirim Pengajuan' : 'Buat Pesanan'}
-          </Button>
+              {/* Tanggal kirim / Tanggal kirim yang diminta */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="checkout-delivery-date"
+                  className="block text-xs font-medium text-[#44474B]"
+                >
+                  {isPreOrder ? 'Tanggal kirim yang diminta' : 'Tanggal kirim'}
+                </label>
+                <BerrySlateDatePicker
+                  id="checkout-delivery-date"
+                  value={selectedDeliveryDate}
+                  minDate={todayStr}
+                  recommendedMinDate={recommendedMinDate}
+                  footerHint={calendarFooterHint}
+                  onChange={setSelectedDeliveryDate}
+                />
+                <p className="text-xs leading-relaxed text-[#64748B]">
+                  {isPreOrder
+                    ? 'Jadwal akhir ditentukan setelah negosiasi.'
+                    : 'Tanggal kirim mengikuti lead time kategori produk; tanggal yang terlalu dekat akan ditolak dengan penjelasan.'}
+                </p>
+              </div>
+            </section>
+          </div>
+
+          {/* Kolom Kanan: Ringkasan, Pembayaran Disimulasikan, Info Pre-Order, Aksi */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Kartu Ringkasan */}
+            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              <h2 className="text-[15px] font-bold text-[#141A21]">
+                Ringkasan
+              </h2>
+
+              {itemSubtotals.length === 0 ? (
+                <div className="flex items-center justify-between text-xs sm:text-sm text-[#64748B]">
+                  <span>Belum ada item dipilih</span>
+                  <span className="font-mono tabular-nums">Rp0</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {!isPreOrder ? (
+                    <p className="text-xs text-[#64748B]">Subtotal</p>
+                  ) : null}
+                  {itemSubtotals.map((item) => (
+                    <div
+                      key={item.catalog_key}
+                      className="flex items-center justify-between gap-3 text-[13px]"
+                    >
+                      <span
+                        className={
+                          isPreOrder
+                            ? 'text-[#44474B]'
+                            : 'font-medium text-[#141A21]'
+                        }
+                      >
+                        {isPreOrder
+                          ? `Subtotal ${formatWeight(item.qty_kg)} ${formatShortProductLabel(item)}`
+                          : formatCatalogDisplayTitle(item)}
+                      </span>
+                      <span className="font-mono font-medium text-[#141A21] tabular-nums shrink-0">
+                        {formatRupiah(item.subtotal)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Kotak Sorotan Total */}
+              <div className="rounded-xl bg-[#F1F5F9] px-4 py-3.5 flex items-center justify-between gap-3">
+                <span className="text-sm font-bold text-[#141A21]">
+                  {isPreOrder ? 'Perkiraan (belum final)' : 'Total'}
+                </span>
+                <span className="font-mono text-xl font-bold tracking-tight text-[#141A21] tabular-nums">
+                  {formatRupiah(grandTotal)}
+                </span>
+              </div>
+            </section>
+
+            {/* Kartu Pembayaran Disimulasikan */}
+            <SimulatedPaymentBar />
+
+            {/* Khusus PRE_ORDER: Kartu Info Setelah Pengajuan Dikirim */}
+            {isPreOrder ? (
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <h2 className="text-[15px] font-bold text-[#141A21]">
+                  Setelah pengajuan dikirim
+                </h2>
+                <p className="text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
+                  Harga dan jumlah akan dinegosiasikan. Pengelola hub
+                  menghubungi Anda lewat WhatsApp; pantau statusnya di Pesanan
+                  Saya.
+                </p>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowWaPreview((prev) => !prev)}
+                    className="text-xs font-semibold text-[#004E5E] hover:underline underline-offset-2"
+                  >
+                    {showWaPreview
+                      ? 'Sembunyikan pratinjau pesan WhatsApp'
+                      : 'Lihat pratinjau pesan WhatsApp'}
+                  </button>
+                  {showWaPreview ? (
+                    <div className="mt-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs leading-relaxed text-[#44474B]">
+                      {whatsappPreviewText}
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Baris Tombol Aksi Kanan Bawah */}
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <Link
+                to="/pembeli/katalog"
+                className="inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-5 py-2.5 text-[13px] font-semibold text-[#141A21] transition-colors"
+              >
+                Kembali ke Katalog
+              </Link>
+
+              <button
+                type="submit"
+                disabled={submitting || loadingInit || cartItems.length === 0}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-6 py-2.5 text-[13px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AE2D3F]"
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : null}
+                <span>{submitButtonLabel}</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
       </form>
+
+      {/* Modal Overlay Sukses Bergaya Berry Slate setelah Buat Pesanan / Kirim Pengajuan */}
+      {successOrderModal ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="order-success-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 backdrop-blur-[2px] p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-7 text-center shadow-2xl">
+            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#E0F4F8] text-[#004E5E] ring-8 ring-[#E0F4F8]/50 animate-pulse">
+              <Check className="w-7 h-7" strokeWidth={2.75} />
+            </div>
+
+            <h2
+              id="order-success-modal-title"
+              className="mt-4 font-display text-[26px] font-bold leading-tight text-[#141A21]"
+            >
+              {successOrderModal.isPreOrder
+                ? 'Pengajuan Pre-Order Terkirim!'
+                : 'Pesanan Berhasil Dibuat!'}
+            </h2>
+
+            {successOrderModal.orderId ? (
+              <p className="mt-2 inline-flex items-center rounded-full bg-[#E0F4F8] px-3 py-1 font-mono text-xs font-semibold text-[#004E5E] tabular-nums">
+                {successOrderModal.orderId}
+              </p>
+            ) : null}
+
+            <p className="mt-2.5 text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
+              {successOrderModal.isPreOrder
+                ? 'Pengelola hub akan segera menghubungi Anda via WhatsApp. Mengalihkan ke Pesanan Saya...'
+                : 'Pesanan Anda sedang diproses oleh hub. Mengalihkan ke Pesanan Saya...'}
+            </p>
+
+            <button
+              type="button"
+              onClick={handleNavigateToOrdersNow}
+              className="mt-5 w-full inline-flex items-center justify-center rounded-xl bg-[#004E5E] hover:bg-[#003A46] py-2.5 px-4 text-sm font-semibold text-white transition-colors"
+            >
+              Lihat Pesanan Saya
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   )
 }

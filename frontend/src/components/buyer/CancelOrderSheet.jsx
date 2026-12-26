@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { formatWeight } from '../../utils/formatters'
-import Button from '../ui/Button'
-import { formatShortProductLabel } from './buyerHelpers'
+import { formatCatalogDisplayTitle } from './buyerHelpers'
 
 const MAX_CANCEL_REASON_LENGTH = 500
 
@@ -17,15 +16,16 @@ function buildCompactItemsLabel(order) {
         item.actual_qty_kg !== null && item.actual_qty_kg !== undefined
           ? item.actual_qty_kg
           : item.qty_kg
-      return `${formatWeight(billableKg)} ${formatShortProductLabel(item)}`
+      const title = formatCatalogDisplayTitle(item).replace(/^Stroberi\s+/i, '')
+      return `${title} · ${formatWeight(billableKg)}`
     })
     .join(', ')
 }
 
 /**
- * Dialog/Bottom Sheet Batalkan Pesanan untuk seluruh ukuran layar:
+ * Modal / Bottom Sheet Batalkan Pesanan bertema Berry Slate:
  * - Mobile (< md): bottom sheet
- * - Tablet & Desktop (>= md): modal terpusat
+ * - Tablet & Desktop (>= md): modal putih terpusat max-w-lg sesuai desain Figma
  */
 export default function CancelOrderSheet({
   order,
@@ -53,8 +53,6 @@ export default function CancelOrderSheet({
   }
 
   const itemsLabel = buildCompactItemsLabel(order)
-  const destinationName =
-    order.delivery_location_name || order.buyer_name || 'tujuan pengiriman'
 
   const handleSubmit = (event) => {
     event.preventDefault()
@@ -69,7 +67,7 @@ export default function CancelOrderSheet({
     <>
       {/* Bottom Sheet Mobile (< md) */}
       <div
-        className="fixed inset-0 z-50 flex items-end bg-[var(--text-primary)]/45 md:hidden"
+        className="fixed inset-0 z-50 flex items-end bg-[#0F172A]/50 backdrop-blur-[1px] md:hidden"
         onClick={() => {
           if (!loading) {
             onClose()
@@ -80,27 +78,26 @@ export default function CancelOrderSheet({
         aria-labelledby="cancel-order-sheet-title"
       >
         <div
-          className="w-full max-h-[90vh] overflow-y-auto rounded-t-3xl bg-[var(--bg-surface)] px-5 pt-3 pb-6"
+          className="w-full max-h-[90vh] overflow-y-auto rounded-t-3xl bg-white px-5 pt-3 pb-6 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
-          {/* Drag handle monokrom */}
           <div
             aria-hidden="true"
-            className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border-default)]"
+            className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#CBD5E1]"
           />
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <h2
                 id="cancel-order-sheet-title"
-                className="text-xl font-bold tracking-tight text-[var(--text-primary)] leading-snug"
+                className="font-display text-2xl font-bold tracking-tight text-[#141A21] leading-snug"
               >
-                Batalkan pesanan {order.order_id}?
+                Batalkan pesanan{' '}
+                <span className="font-mono">{order.order_id}</span>?
               </h2>
-              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                {itemsLabel} untuk {destinationName} akan dibatalkan dan stok
-                teralokasi akan dikembalikan ke hub. Tindakan ini tidak bisa
-                dikembalikan.
+              <p className="text-sm leading-relaxed text-[#44474B]">
+                {itemsLabel}. Pesanan yang sudah dibatalkan tidak bisa
+                diaktifkan lagi.
               </p>
             </div>
 
@@ -108,11 +105,11 @@ export default function CancelOrderSheet({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="cancel-order-reason-input"
-                  className="block text-xs font-medium text-[var(--text-secondary)]"
+                  className="block text-xs font-semibold text-[#141A21]"
                 >
-                  Alasan pembatalan (opsional)
+                  Alasan (opsional, maks. {MAX_CANCEL_REASON_LENGTH} karakter)
                 </label>
-                <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
                   {reason.length}/{MAX_CANCEL_REASON_LENGTH}
                 </span>
               </div>
@@ -123,32 +120,33 @@ export default function CancelOrderSheet({
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 disabled={loading}
-                placeholder="Mis. acara ditunda atau jumlah pesanan salah"
-                className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--text-primary)] disabled:opacity-50 resize-none"
+                placeholder="Contoh: acara ditunda."
+                className="w-full rounded-xl border border-[#D8DCE2] bg-white px-3.5 py-2.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] disabled:opacity-50 resize-none"
               />
             </div>
 
+            <div className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-xs leading-relaxed font-medium text-[#92400E]">
+              Sistem tidak mengembalikan uang. Pengembalian dana diurus di luar
+              sistem.
+            </div>
+
             <div className="space-y-2.5 pt-1">
-              <Button
+              <button
                 type="submit"
-                variant="primary"
-                fullWidth
-                loading={loading}
                 disabled={loading}
-                className="rounded-xl py-3 text-sm font-semibold"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-3 text-sm font-semibold text-white transition-colors disabled:opacity-55"
               >
-                Ya, Batalkan Pesanan
-              </Button>
-              <Button
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                <span>Batalkan Pesanan</span>
+              </button>
+              <button
                 type="button"
-                variant="secondary"
-                fullWidth
                 disabled={loading}
                 onClick={onClose}
-                className="rounded-xl py-3 text-sm font-semibold"
+                className="w-full inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] py-3 text-sm font-semibold text-[#141A21] transition-colors disabled:opacity-55"
               >
                 Kembali
-              </Button>
+              </button>
             </div>
           </form>
         </div>
@@ -156,7 +154,7 @@ export default function CancelOrderSheet({
 
       {/* Modal Terpusat Tablet & Desktop (>= md) */}
       <div
-        className="hidden md:flex fixed inset-0 z-50 items-center justify-center bg-[var(--text-primary)]/45 p-4"
+        className="hidden md:flex fixed inset-0 z-50 items-center justify-center bg-[#0F172A]/50 backdrop-blur-[1px] p-4"
         onClick={() => {
           if (!loading) {
             onClose()
@@ -167,51 +165,33 @@ export default function CancelOrderSheet({
         aria-labelledby="cancel-order-modal-title"
       >
         <div
-          className="w-full max-w-md rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] overflow-hidden"
+          className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-7 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--border-default)] px-5 py-4">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-secondary)]">
-                Konfirmasi Pembatalan
-              </p>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-2">
               <h2
                 id="cancel-order-modal-title"
-                className="mt-0.5 text-lg font-bold text-[var(--text-primary)]"
+                className="font-display text-[26px] font-bold leading-tight text-[#141A21]"
               >
-                Batalkan {order.order_id}?
+                Batalkan pesanan{' '}
+                <span className="font-mono text-[22px]">{order.order_id}</span>?
               </h2>
+              <p className="text-sm leading-relaxed text-[#44474B]">
+                {itemsLabel}. Pesanan yang sudah dibatalkan tidak bisa
+                diaktifkan lagi.
+              </p>
             </div>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={onClose}
-              aria-label="Tutup dialog pembatalan pesanan"
-              className="rounded-[var(--radius-md)] border border-[var(--border-default)] p-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-5 space-y-4">
-            <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
-              {itemsLabel} untuk{' '}
-              <span className="font-medium text-[var(--text-primary)]">
-                {destinationName}
-              </span>{' '}
-              akan dibatalkan dan stok teralokasi akan dikembalikan ke stok
-              tersedia. Tindakan ini tidak bisa dikembalikan.
-            </p>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="cancel-order-reason-desktop"
-                  className="block text-xs font-medium text-[var(--text-secondary)]"
+                  className="block text-xs font-semibold text-[#141A21]"
                 >
-                  Alasan pembatalan (opsional)
+                  Alasan (opsional, maks. {MAX_CANCEL_REASON_LENGTH} karakter)
                 </label>
-                <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
                   {reason.length}/{MAX_CANCEL_REASON_LENGTH}
                 </span>
               </div>
@@ -222,30 +202,33 @@ export default function CancelOrderSheet({
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 disabled={loading}
-                placeholder="Mis. acara ditunda atau jumlah pesanan salah"
-                className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:border-[var(--text-primary)] disabled:opacity-50 resize-none"
+                placeholder="Contoh: acara ditunda."
+                className="w-full rounded-xl border border-[#D8DCE2] bg-white px-3.5 py-2.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] disabled:opacity-50 resize-none"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--border-default)]">
-              <Button
+            <div className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-medium text-[#92400E]">
+              Sistem tidak mengembalikan uang. Pengembalian dana diurus di luar
+              sistem.
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
                 type="button"
-                variant="secondary"
-                size="sm"
                 disabled={loading}
                 onClick={onClose}
+                className="inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-5 py-2.5 text-sm font-semibold text-[#141A21] transition-colors disabled:opacity-55"
               >
                 Kembali
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
-                variant="primary"
-                size="sm"
-                loading={loading}
                 disabled={loading}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-55"
               >
-                Ya, Batalkan Pesanan
-              </Button>
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                <span>Batalkan Pesanan</span>
+              </button>
             </div>
           </form>
         </div>
