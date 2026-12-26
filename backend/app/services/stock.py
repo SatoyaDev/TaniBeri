@@ -66,3 +66,8 @@ def weighted_price(batches: Sequence[Batch], column: str) -> int:
     value = sum((kg(b.available_kg) * getattr(b, column) for b in batches), Decimal("0"))
     floor = max(b.floor_price_per_kg for b in batches)
     return max(round_half_up(value / total), floor)
+
+
+def effective_kg(cargo) -> Decimal:
+    """Berat muatan perjalanan: hasil timbang terakhir bila ada, selain itu rencana (BR-19)."""
+    return kg(cargo.actual_qty_kg if cargo.actual_qty_kg is not None else cargo.qty_kg)

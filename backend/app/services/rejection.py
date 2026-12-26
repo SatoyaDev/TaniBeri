@@ -112,6 +112,8 @@ def _shifted(draft: _Draft, reason: str):
     earliest = planning.earliest_departure(draft.day, draft.now)
     later = "pagi" in reason.lower() or current - step < earliest
     target = max(current + step if later else current - step, earliest)
+    if target.time() < load_domain_config().planning.earliest_departure_time:
+        return None  # bergeser melewati tengah malam
     result = draft.plan([draft.rec.vehicle_id], departure_at=target)
     if not result or target == current:
         return None
@@ -253,8 +255,12 @@ def _save(db: Session, rec_id: str, reason: str, choice: agent.Choice | None) ->
         planning.add_note(
             rec,
             "AI",
-            "Tidak ada alternatif otomatis untuk alasan ini. Muatan ditahan sampai "
-            'pengelola menekan "Susun Ulang".',
+            (
+                "Tidak ada alternatif otomatis untuk alasan ini."
+                if draft.complete
+                else "Isi rencana sudah berubah sejak draf dibuat."
+            )
+            + ' Muatan ditahan sampai pengelola menekan "Susun Ulang".',
             now,
         )
     db.flush()

@@ -66,7 +66,7 @@ from app.repositories import trip as trip_repo
 from app.services.backfill import shortage
 from app.services.cold_storage import capacity_warning
 from app.services.shelf_state import current_remaining
-from app.services.stock import kg
+from app.services.stock import effective_kg, kg
 from app.services.weather import get_weather
 
 # Jejak tool: (nama, ringkasan, durasi ms[, status]).
@@ -163,6 +163,16 @@ def _batch_candidates(db: Session, now: datetime, ambient: float) -> dict[Key, C
     return found
 
 
+def _merge(lots: list[routing.Lot]) -> list[routing.Lot]:
+    """Dua item pesanan dari batch yang sama diangkut sebagai satu muatan."""
+    found: dict[str, routing.Lot] = {}
+    for lot in lots:
+        held = found.get(lot.batch_id)
+        qty = lot.qty_kg + (held.qty_kg if held else 0)
+        found[lot.batch_id] = routing.Lot(lot.batch_id, qty, lot.remaining_hours)
+    return list(found.values())
+
+
 def _order_candidates(db: Session) -> dict[Key, Candidate]:
     cfg = load_domain_config().orders
     hub = _location_id(LocationType.HUB)
@@ -197,6 +207,7 @@ def _order_candidates(db: Session) -> dict[Key, Candidate]:
         if problem and order.delivery_date < clock.now().date():
             # Pre-order belum penuh tidak diisi lagi (backfill); keputusan ada di pengelola.
             problem = f"Tanggal kirim sudah lewat; hubungi pembeli. {problem}"
+        hub_lots, cold_lots = _merge(hub_lots), _merge(cold_lots)
         key = ("ORDER", order.order_id)
         if problem:
             blocked = routing.Unassigned("ORDER", order.order_id, problem)
@@ -285,7 +296,13 @@ def _context(db: Session, day: date, now: datetime, ambient: float, cs: ColdStor
 def _vehicles(db: Session, day: date) -> list[routing.VehicleSpec]:
     """Armada tersedia yang belum dipakai rencana disetujui pada tanggal itu."""
     busy = {
-        rec.vehicle_id for rec in trip_repo.list_all(db, trip_date=day) if rec.status in _COMMITTED
+        rec.vehicle_id
+        for rec in trip_repo.list_all(db)
+        if (rec.status in _COMMITTED and rec.trip_date == day)
+        or (  # masih di jalan sampai hari itu (lintas tengah malam)
+            rec.status == RecommendationStatus.BERJALAN
+            and rec.trip_date < day <= clock.to_wita(rec.estimated_return_time).date()
+        )
     }
     return [
         routing.VehicleSpec(
@@ -472,7 +489,7 @@ def booked_cold_kg(db: Session, plans: list[TripRecommendation]) -> Decimal:
                     and row.cargo_type == CargoType.KE_COLD_STORAGE
                     and row.batch.current_location != BatchLocation.COLD_STORAGE
                 ):
-                    booked += kg(row.qty_kg)
+                    booked += effective_kg(row)
     return booked
 
 
@@ -626,7 +643,11 @@ def request_auto_plan(db: Session, trigger: str) -> None:
         if rec.status in _COMMITTED:
             planned |= set(_stored_cargo(db, rec))
         elif rec.holds_cargo:
-            held |= set(_stored_cargo(db, rec))
+            cargo = set(_stored_cargo(db, rec))
+            if cargo & set(candidates):
+                held |= cargo
+            else:  # semua sudah dibatalkan, terjual, atau diambil rencana lain
+                rec.holds_cargo = False
 
     drafts: dict[date, list[tuple[TripRecommendation, dict[Key, Lots]]]] = {}
     stale: list[tuple[TripRecommendation, dict[Key, Lots]]] = []
@@ -689,6 +710,8 @@ def request_auto_plan(db: Session, trigger: str) -> None:
                 == {(u.item_type, u.item_id, u.reason) for u in (plan.unassigned if plan else ())}
                 and clock.to_wita(rec.departure_time) >= now
                 and any(v.vehicle_id == rec.vehicle_id for v in _vehicles(db, day))
+                # Armada yang lebih baik (mis. bertermal) bisa saja sudah bebas lagi.
+                and (plan is None or plan.vehicle_id in (None, rec.vehicle_id))
             )
             if unchanged:
                 capacity.booked += cold_kg

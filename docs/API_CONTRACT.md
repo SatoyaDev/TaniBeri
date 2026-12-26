@@ -28,11 +28,11 @@ Cari tanda `[UBAH S7]`, `[UBAH audit S6–S7]`, dan `[UBAH batal]` untuk rincian
 ### Ketersediaan endpoint di backend saat ini
 
 - **Sudah ada:** `health`, semua `batches`, `environment`, `simulate`, `vehicles`, `delivery-locations`, `demo/reset`, `catalog`, `orders` (termasuk `cancel`), `farmer-statements`, `impact-summary`, `GET /api/ai/recommendations`, `generate`, `approve`, `reject`, `dispatch`, `GET /api/operations`.
-- **LLM (S8b):** agen *tool calling* pada `generate` dan `reject`, penjelasan rencana dan `routing_recommendation.summary` di latar belakang. Perlu env `GEMINI_API_KEY` dan `GEMINI_MODEL`; tanpa itu atau bila gagal, jalur aturan (`is_fallback_mode: true`). Bentuk respons tidak berubah.
+- **LLM:** agen *tool calling* pada `generate` dan `reject`, penjelasan rencana dan `routing_recommendation.summary` di latar belakang. Perlu env `GEMINI_API_KEY` dan `GEMINI_MODEL`; tanpa itu atau bila gagal, jalur aturan (`is_fallback_mode: true`). Bentuk respons tidak berubah.
 
 ### Untuk yang menjalankan backend
 
-Ada migrasi baru `e52a9c7d3b10`. Jalankan `alembic upgrade head` **sebelum** menjalankan kode ini pada database yang sudah ada.
+Ada migrasi baru `e52a9c7d3b10` dan `a7c3e19b4d02` (kolom `holds_cargo`, di API bernama `cargo_held`). Jalankan `alembic upgrade head` **sebelum** menjalankan kode ini pada database yang sudah ada.
 
 ---
 
@@ -818,6 +818,8 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
 **`POST /api/ai/recommendations/{id}/approve`** — hanya `MENUNGGU_PERSETUJUAN`/`DIREVISI_AI`. `200`: `status: "DISETUJUI"`. Efek di §4.2. Diperiksa ulang lebih dulu; bila gagal `400` diakhiri `"Susun ulang rencana ini."` (jam berangkat lewat, muatan berubah, armada tidak tersedia, melebihi kapasitas armada, kapasitas cold storage tidak cukup). `404`; `400` (`"Rencana ini sudah disetujui."` / `"Rencana ini sudah ditolak."`).
 
 **`POST /api/ai/recommendations/{id}/reject`** — `{ "reason": "Biaya terlalu mahal" }` (1–300 karakter, kosong `422`). Hanya `MENUNGGU_PERSETUJUAN`/`DIREVISI_AI`. `200`: rencana revisi `DIREVISI_AI` (stop/armada/metrik dapat berubah); `discussion_history` +2 entri (`HUB`, `AI`). Dengan LLM, agen yang sama mencari revisi yang mengangkut semua muatan dan berbeda dari rencana lama (`is_fallback_mode: false`). **Wajib ada cadangan deterministik** jika LLM gagal: biaya mahal → armada lebih murah; jadwal tidak cocok → geser jam berangkat; urutan kurang sesuai → urutan terbaik berikutnya; kapasitas/jenis kendaraan → armada lebih besar; `is_fallback_mode: true`. Jadwal digeser sebesar `dispatch_preparation_minutes` (lebih awal; lebih lambat bila sudah paling awal atau alasan menyebut "pagi"). Revisi harus mengangkut semua muatan yang sama. Tanpa alternatif, atau alasan tidak dikenali: `DITOLAK` dengan penjelasan dan `cargo_held: true`; muatannya tidak direncanakan otomatis sampai "Susun Ulang". Rencana `DISETUJUI` ke atas: `400` `"Rencana yang sudah disetujui tidak bisa ditolak."`
+
+**Timbang ulang muatan rencana:** `trip_stop_cargo_id` harus baris **muat** dari rencana yang masih aktif, selain itu `400`. Berat baru disalin ke baris bongkar pasangannya dan dipakai untuk kapasitas cold storage. Muatan batch yang susut menjadi 0 kg tidak mengubah status batch saat perjalanan.
 
 **`POST /api/ai/recommendations/{id}/dispatch`** — tanpa isi. Hanya `DISETUJUI`. **Mode ketat (BR-15).** `200`: `status: "BERJALAN"`, `dispatched_at = clock.now()`, ETA dihitung ulang, stop 1 `SELESAI`. `400`: bukan `DISETUJUI` (`"Rencana belum disetujui."`); masih ada pesanan muatan hub yang belum siap (`"Masih ada pesanan muatan hub yang belum berstatus Siap Dikirim: ORD-20261219-02."`); armada masih di perjalanan lain (`"Armada VEH-02 masih dalam perjalanan lain."`). ETA dan `estimated_return_time` digeser sebesar `clock.now() - departure_time`; `departure_time` tetap jadwal semula.
 

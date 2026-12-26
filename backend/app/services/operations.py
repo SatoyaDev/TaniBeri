@@ -9,6 +9,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.models import TripRecommendation
 from app.models.enums import (
     BatchLocation,
@@ -107,4 +108,4 @@ def list_tasks(
         for task in _tasks(db, rec)
         if delivery_status is None or task.delivery_status == delivery_status
     ]
-    return sorted(found, key=lambda t: (t.trip_date, t.eta.replace(tzinfo=None), t.order_id))
+    return sorted(found, key=lambda t: (t.trip_date, clock.to_wita(t.eta), t.order_id))

@@ -76,7 +76,13 @@ def _requested(db: Session, data: GenerateIn) -> list[planning.Key]:
     return keys
 
 
-def _day(db: Session, data: GenerateIn, old: TripRecommendation | None, today: date) -> date:
+def _day(
+    db: Session,
+    data: GenerateIn,
+    old: TripRecommendation | None,
+    today: date,
+    taken: dict[planning.Key, str],
+) -> date:
     if data.trip_date:
         if data.trip_date < today:
             raise DomainRuleError("trip_date tidak boleh sebelum hari ini.")
@@ -86,7 +92,7 @@ def _day(db: Session, data: GenerateIn, old: TripRecommendation | None, today: d
     dates = [
         db.get(Order, key[1]).delivery_date
         for key in planning.candidates_now(db, clock.now())
-        if key[0] == "ORDER"
+        if key[0] == "ORDER" and key not in taken
     ]
     return min((d for d in dates if d and d >= today), default=today)
 
@@ -107,7 +113,7 @@ def _inputs(db: Session, data: GenerateIn, now: datetime) -> _Inputs:
     for key in requested:
         if key in active:
             raise DomainRuleError(f"{key[1]} sudah termasuk dalam rencana {active[key]}.")
-    day = _day(db, data, old, now.date())
+    day = _day(db, data, old, now.date(), active)
     candidates = {k: c for k, c in planning.candidates_now(db, now).items() if k not in active}
     if requested:
         missing = [k[1] for k in requested if k not in candidates]

@@ -24,7 +24,7 @@ from app.schemas.recommendation import RecommendationOut
 from app.services import planning, recommendation_view
 from app.services.errors import NotFoundError
 from app.services.locking import serialized
-from app.services.stock import kg
+from app.services.stock import effective_kg, kg
 
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
 
@@ -55,7 +55,7 @@ def _check(db: Session, rec: TripRecommendation) -> None:
     cs = master_repo.cold_storage(db)
     incoming = sum(
         (
-            kg(c.qty_kg)
+            effective_kg(c)
             for stop in trip_repo.stops_of(db, rec.recommendation_id)
             for c in trip_repo.cargos_of(db, stop.id)
             if c.action == CargoAction.LOAD and c.cargo_type == CargoType.KE_COLD_STORAGE
