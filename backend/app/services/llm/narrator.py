@@ -108,7 +108,9 @@ def _kg(cargo) -> float:
 def _plan_facts(db: Session, rec: TripRecommendation) -> _Pending:
     view = recommendation_view.to_out(db, rec)
     metrics = view.metrics
+    loaded = sum(_kg(c) for s in view.stops for c in s.loads)
     facts = {
+        "total_muatan_kg": round(loaded, 2),
         "tanggal": view.trip_date.isoformat(),
         "armada": view.vehicle.vehicle_id,
         "berangkat": f"{view.departure_time:%d/%m %H.%M}",
@@ -178,30 +180,35 @@ def _next(db: Session, done: set[tuple[str, str]]) -> _Pending | None:
 
 
 def _ask(llm: adapter.LlmClient, item: _Pending) -> tuple[str, str | None, str | None]:
-    """(teks, rute pilihan, galat)."""
+    """(teks, rute pilihan, galat). Teks yang ditolak diberi satu kesempatan ditulis ulang."""
     text = json.dumps(item.facts, ensure_ascii=False)
     history = [{"type": "user_input", "content": [{"type": "text", "text": text}]}]
     batch = item.kind == "BATCH"
-    try:
-        turn = llm.turn(
-            _BATCH_SYSTEM if batch else _PLAN_SYSTEM,
-            history,
-            [_SUBMIT] if batch else [],
-            float(adapter.limits()["timeout_seconds"]),
-        )
-    except adapter.LlmError as exc:
-        return "", None, f"Panggilan LLM gagal ({exc})."
-    if batch:
-        args = next((c.arguments for c in turn.calls if c.name == "submit_summary"), {})
-        summary, route = args.get("summary"), args.get("recommended_route")
-        answer = summary.strip() if isinstance(summary, str) else ""
-        if route not in item.ties:
-            return "", None, "Rute pilihan LLM di luar kandidat yang diizinkan."
-    else:
-        answer, route = turn.text.strip(), None
-    if not guard.is_grounded(answer, [item.facts]):
-        return "", None, "Teks LLM kosong atau memuat angka di luar data."
-    return answer, route, None
+    for _ in range(2):
+        try:
+            turn = llm.turn(
+                _BATCH_SYSTEM if batch else _PLAN_SYSTEM,
+                history,
+                [_SUBMIT] if batch else [],
+                float(adapter.limits()["timeout_seconds"]),
+            )
+        except adapter.LlmError as exc:
+            return "", None, f"Panggilan LLM gagal ({exc})."
+        if batch:
+            args = next((c.arguments for c in turn.calls if c.name == "submit_summary"), {})
+            summary, route = args.get("summary"), args.get("recommended_route")
+            answer = summary.strip() if isinstance(summary, str) else ""
+            if route not in item.ties:
+                return "", None, "Rute pilihan LLM di luar kandidat yang diizinkan."
+        else:
+            answer, route = turn.text, None
+        answer = guard.clean(answer)
+        if guard.is_grounded(answer, [item.facts]):
+            return answer, route, None
+        logger.warning("Teks LLM untuk %s ditolak: %s", item.item_id, answer[:300])
+        note = f"{guard.REWRITE} Teks sebelumnya: {answer[:300]}"
+        history = [*history, {"type": "user_input", "content": [{"type": "text", "text": note}]}]
+    return "", None, "Teks LLM kosong atau memuat angka di luar data."
 
 
 @serialized

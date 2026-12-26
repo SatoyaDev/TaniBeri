@@ -368,3 +368,53 @@ def test_penjelasan_dibuang_bila_rencana_berubah() -> None:
     assert agent.explanation_for(same, plan, day) == "Tanpa peringatan."
     changed = agent.Choice({}, "Tanpa peringatan.", described=described | {"vehicle_id": "VEH-01"})
     assert agent.explanation_for(changed, plan, day) is None
+
+
+# --- penjelasan ditolak: diberi satu kesempatan menulis ulang ---------------
+
+
+def test_agen_menulis_ulang_penjelasan_yang_ditolak(demo, use) -> None:
+    use(
+        call("plan_route"),
+        submit("Hemat Rp12.345."),
+        lambda history: call(
+            "submit_plan", plan_id="P1", explanation="Urutan ini memenuhi tenggat."
+        ),
+    )
+    body = generate(demo)
+    assert body["ai_explanation"] == "Urutan ini memenuhi tenggat."
+    assert [t["status"] for t in body["tool_calls"]] == ["OK", "ERROR", "OK"]
+
+
+def test_tulis_ulang_tetap_salah_rencana_tetap_dipakai(demo, use) -> None:
+    fake = use(
+        call("plan_route", vehicle_id="VEH-03"),
+        submit("Hemat Rp12.345."),
+        call("submit_plan", plan_id="P1", explanation="Hemat Rp99.999."),
+    )
+    body = generate(demo)
+    assert body["vehicle"]["vehicle_id"] == "VEH-03" and body["is_fallback_mode"] is False
+    assert body["ai_explanation"].startswith("Rute dihitung otomatis")
+    assert len(fake.seen) == 3
+
+
+def test_kode_internal_dibersihkan_bukan_ditolak(demo, use) -> None:
+    use(call("plan_route"), submit("Rencana P1 mendahulukan Hotel (LOC-PBL-01)."))
+    text = generate(demo)["ai_explanation"]
+    assert text.startswith("Rencana ini mendahulukan Hotel")
+    assert "LOC-" not in text and "P1" not in text
+
+
+def test_penjelasan_latar_belakang_diulang_sekali(demo, db_session, use) -> None:
+    fake = use(say("Total muatan 999 kg."), say("Armada bertermal menjaga mutu."), say("Aman."))
+    narrator.sweep(db_session)
+    body = plan(demo, "REC-AI-101")
+    assert body["ai_explanation"] == "Armada bertermal menjaga mutu."
+    assert body["is_fallback_mode"] is False
+    assert "999" in fake.seen[1]  # model diberi tahu teks mana yang ditolak
+
+
+def test_total_muatan_ikut_dikirim(demo, db_session, use) -> None:
+    use(say("Total muatan 58 kg."), say("Aman."))
+    narrator.sweep(db_session)
+    assert plan(demo, "REC-AI-101")["ai_explanation"] == "Total muatan 58 kg."

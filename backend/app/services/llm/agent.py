@@ -10,6 +10,7 @@ telepon tidak dikirim.
 """
 
 import json
+import logging
 import re
 import time
 from collections.abc import Callable
@@ -24,6 +25,8 @@ from app.domain.pricing import format_rupiah
 from app.models.enums import ToolCallStatus
 from app.services import planning
 from app.services.llm import adapter, guard
+
+logger = logging.getLogger(__name__)
 
 SYSTEM = (
     "Kamu asisten perencana pengiriman stroberi untuk pengelola hub di Bedugul. Pakai tool: "
@@ -162,6 +165,7 @@ class _Session:
         self.plans: dict[str, tuple[dict, routing.Plan]] = {}
         self.seen: list[object] = []
         self.done: Choice | None = None
+        self.pending: Choice | None = None  # pilihan sah yang penjelasannya ditolak
 
     def run(self, name: str, args: dict[str, Any]) -> tuple[Any, str]:
         """(hasil untuk model, ringkasan untuk jejak)."""
@@ -239,7 +243,13 @@ class _Session:
         problem = self.accept(plan)
         if problem:
             raise ToolError(problem)
-        explanation = _string(args, "explanation")
+        explanation = guard.clean(_string(args, "explanation"))
+        if not guard.is_grounded(explanation, self.seen):
+            logger.warning("Penjelasan agen ditolak: %s", explanation[:300])
+            retried, self.pending = self.pending is not None, Choice(options)
+            if retried:
+                self.done = self.pending
+            raise ToolError(guard.REWRITE)
         self.done = Choice(options, explanation, described=describe(plan, self.day))
         return {"diterima": True}, f"Rencana {plan_id} dipilih."
 
@@ -300,16 +310,8 @@ def run(
         if session.done:
             break
 
-    choice = session.done or Choice()
-    if choice.options is not None and not guard.is_grounded(choice.explanation, session.seen):
-        choice.explanation = ""
-        name, _, duration, _status = logs[-1]
-        logs[-1] = (
-            name,
-            "Rencana dipilih; penjelasan ditolak karena memuat angka di luar hasil tool.",
-            duration,
-            ToolCallStatus.ERROR,
-        )
+    # Pilihan tetap dipakai walau giliran habis sebelum penjelasannya diperbaiki.
+    choice = session.done or session.pending or Choice()
     choice.logs = logs
     return choice
 
