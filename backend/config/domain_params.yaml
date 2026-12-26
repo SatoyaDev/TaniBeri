@@ -98,8 +98,10 @@ pricing:
 # 3. PESANAN & LOGISTIK (S6, S7)
 # ---------------------------------------------------------------------------
 orders:
-  # Jam antar default untuk proyeksi umur layak jual dan pickup_deadline (BR-23, BR-25).
+  # Jam antar default untuk proyeksi umur layak jual (BR-23).
   default_delivery_time: {value: "09:00", unit: "HH:MM WITA", source: "", status: "dummy"}
+  # Batas paling lambat pesanan tiba: pickup_deadline dan peringatan terlambat rute (BR-25).
+  route_delivery_deadline: {value: "17:00", unit: "HH:MM WITA", source: "Keputusan Parama 26 Des: antar sore", status: "dummy"}
   # Lead time per kategori produk (BR-17). Pesanan campuran memakai nilai terbesar.
   min_lead_time_days:
     PREMIUM: {value: 2, unit: "days", source: "Keputusan tim (H+2)", status: "dummy"}
@@ -184,7 +186,8 @@ simulation:
 external_services:
   # max_slot_gap_hours: slot prakiraan lebih jauh dari ini dari jam aplikasi -> data statis.
   bmkg: {timeout_seconds: 5, max_retries: 2, max_slot_gap_hours: 3}
-  llm: {timeout_seconds: 20, max_retries: 1}
+  # max_agent_turns: giliran model per permintaan; agent_total_budget_seconds: batas waktu total.
+  llm: {timeout_seconds: 20, max_retries: 1, max_agent_turns: 5, agent_total_budget_seconds: 45}
 
 bmkg_fallback:
   region: "Kecamatan Baturiti (Bedugul), Tabanan, Bali"

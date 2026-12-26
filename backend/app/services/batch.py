@@ -30,6 +30,7 @@ from app.schemas.batch import BatchCreateIn, BatchOut, PriceUpdateIn
 from app.services import routing_recommendation
 from app.services.batch_view import to_out
 from app.services.errors import InputError, NotFoundError
+from app.services.llm import adapter as llm
 from app.services.locking import serialized
 from app.services.shelf_state import new_schedule, reprice
 from app.services.weather import get_weather
@@ -133,7 +134,8 @@ def create_batch(db: Session, data: BatchCreateIn) -> BatchOut:
         now,
         batch_repo.booked_for_cold_storage(db),
     )
-    batch.routing_recommendation = routing_recommendation.to_json(result, now)
+    status = "MENUNGGU" if llm.get_llm() else "FALLBACK"
+    batch.routing_recommendation = routing_recommendation.to_json(result, now, status)
     db.add(batch)
     db.commit()
     return views(db, [batch])[0]
