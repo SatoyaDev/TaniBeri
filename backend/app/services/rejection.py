@@ -29,7 +29,7 @@ from app.repositories import trip as trip_repo
 from app.schemas.recommendation import RecommendationOut
 from app.services import planning, recommendation_view
 from app.services.approval import require_plan
-from app.services.llm import adapter, agent, guard
+from app.services.llm import adapter, agent
 from app.services.locking import serialized
 
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
@@ -197,7 +197,8 @@ def _consult(db: Session, rec_id: str, reason: str) -> agent.Choice | None:
         return "Rencana itu sama dengan yang ditolak." if found == current else None
 
     task = (
-        f"Pengelola menolak rencana {day.isoformat()} ({before}). Alasannya: {reason}. "
+        f"Pengelola menolak rencana {day.isoformat()} ({before}). "
+        f"Alasannya: <permintaan>{reason}</permintaan>. "
         "Cari revisi yang menjawab alasan itu."
     )
     return agent.run(llm, task, scenario, day, accept)
@@ -223,8 +224,8 @@ def _save(db: Session, rec_id: str, reason: str, choice: agent.Choice | None) ->
         plan = scenario.plan(**options)
         if draft.changes(plan) is None:
             by_agent = True
-            grounded = guard.is_grounded(choice.explanation, [agent.describe(plan, draft.day)])
-            message = choice.explanation if grounded else "Rencana direvisi sesuai alasan."
+            explained = agent.explanation_for(choice, plan, draft.day)
+            message = explained or "Rencana direvisi sesuai alasan."
             outcome = (plan, choice.logs), message
     if outcome is None:
         topic = _topic(reason)

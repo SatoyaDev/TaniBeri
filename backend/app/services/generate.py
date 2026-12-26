@@ -28,7 +28,7 @@ from app.repositories import trip as trip_repo
 from app.schemas.recommendation import GenerateIn, RecommendationOut
 from app.services import planning, recommendation_view
 from app.services.errors import NotFoundError
-from app.services.llm import adapter, agent, guard
+from app.services.llm import adapter, agent
 from app.services.locking import serialized
 
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
@@ -171,7 +171,7 @@ def _consult(db: Session, data: GenerateIn) -> agent.Choice | None:
 
     task = f"Susun rencana pengiriman untuk {day.isoformat()}."
     if data.instruction:
-        task += f" Permintaan pengelola: {data.instruction}"
+        task += f" Permintaan pengelola: <permintaan>{data.instruction}</permintaan>"
     return agent.run(llm, task, scenario, day, accept)
 
 
@@ -217,7 +217,8 @@ def _save(db: Session, data: GenerateIn, choice: agent.Choice | None) -> Recomme
     if data.instruction:
         planning.add_note(rec, "HUB", data.instruction, now)
         if not agent_plan:
-            note = "Instruksi dicatat, belum ditafsirkan (mode tanpa LLM)."
+            why = "mode tanpa LLM" if choice is None else "asisten AI gagal; rencana standar"
+            note = f"Instruksi dicatat, belum ditafsirkan ({why})."
             planning.add_note(rec, "AI", note, now)
     db.add(rec)
     cold = any(
@@ -231,8 +232,7 @@ def _save(db: Session, data: GenerateIn, choice: agent.Choice | None) -> Recomme
     planning.write_plan(db, rec, plan, logs, cold, now)
     if agent_plan:
         rec.is_fallback_mode = False
-        if guard.is_grounded(choice.explanation, [agent.describe(plan, day)]):
-            rec.ai_explanation = choice.explanation
+        rec.ai_explanation = agent.explanation_for(choice, plan, day) or rec.ai_explanation
     used = set(planning.stored_cargo(db, rec))
     for other in trip_repo.list_all(db):
         if other.holds_cargo and set(planning.stored_cargo(db, other)) <= used:

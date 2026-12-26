@@ -91,4 +91,8 @@ def get_llm() -> LlmClient | None:
     key, model = settings.gemini_api_key.strip(), settings.gemini_model.strip()
     if not (key and model):
         return None
-    return _client(key, model, int(limits()["max_retries"]))
+    try:
+        return _client(key, model, int(limits()["max_retries"]))
+    except Exception as exc:  # salah konfigurasi tidak boleh menggagalkan request
+        logger.warning("Klien Gemini gagal disiapkan: %s", type(exc).__name__)
+        return None

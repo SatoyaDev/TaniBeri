@@ -83,17 +83,19 @@ def _batch_facts(db: Session, batch: Batch) -> _Pending:
         clock.now(),
         batch_repo.booked_for_cold_storage(db),
     )
-    ties = tuple(r.value for r in result.tie_candidates)
+    options = batch.routing_recommendation["options"]
+    feasible = {o["route"] for o in options if o["feasible"]}
+    ties = tuple(r.value for r in result.tie_candidates if r.value in feasible)  # BR-24
     facts = {
         "grade": batch.grade.value,
         "kematangan": batch.maturity_level.value,
         "berat_kg": float(batch.available_kg),
-        "opsi": batch.routing_recommendation["options"],
+        "opsi": options,
         "kandidat_seri": list(ties),
         "margin_bersih": {
-            o.route.value: format_rupiah(o.estimated_net_margin_per_kg)
-            for o in result.options
-            if o.estimated_net_margin_per_kg is not None
+            o["route"]: format_rupiah(o["estimated_net_margin_per_kg"])
+            for o in options
+            if o["estimated_net_margin_per_kg"] is not None
         },
     }
     return _Pending("BATCH", batch.batch_id, facts, ties)
@@ -191,7 +193,10 @@ def _ask(llm: adapter.LlmClient, item: _Pending) -> tuple[str, str | None, str |
         return "", None, f"Panggilan LLM gagal ({exc})."
     if batch:
         args = next((c.arguments for c in turn.calls if c.name == "submit_summary"), {})
-        answer, route = str(args.get("summary", "")).strip(), args.get("recommended_route")
+        summary, route = args.get("summary"), args.get("recommended_route")
+        answer = summary.strip() if isinstance(summary, str) else ""
+        if route not in item.ties:
+            return "", None, "Rute pilihan LLM di luar kandidat yang diizinkan."
     else:
         answer, route = turn.text.strip(), None
     if not guard.is_grounded(answer, [item.facts]):
@@ -207,6 +212,8 @@ def _save_batch(db: Session, item: _Pending, text: str, route: str | None, error
         batch is None
         or batch.status != BatchStatus.MENUNGGU_KEPUTUSAN_ALOKASI
         or stored.get("analysis_status") != "MENUNGGU"
+        # Data berubah selama menunggu model (mis. demo/reset membuat batch ber-ID sama).
+        or (item.facts and item.facts["opsi"] != stored.get("options"))
     ):
         db.rollback()
         return
@@ -214,9 +221,7 @@ def _save_batch(db: Session, item: _Pending, text: str, route: str | None, error
         stored["analysis_status"] = "FALLBACK"
     else:
         stored["analysis_status"], stored["summary"] = "SELESAI", text
-        feasible = {o["route"] for o in stored["options"] if o["feasible"]}
-        if route in item.ties and route in feasible:  # BR-24
-            stored["recommended_route"] = route
+        stored["recommended_route"] = route
     batch.routing_recommendation = stored
     db.commit()
 
@@ -247,6 +252,23 @@ def _save_plan(db: Session, item: _Pending, text: str, error: str | None, durati
     db.commit()
 
 
+def _handle(db: Session, llm: adapter.LlmClient, item: _Pending) -> None:
+    started = time.monotonic()
+    if item.kind == "BATCH" and not item.ties:  # tidak ada rute layak untuk dipilih
+        _save_batch(db, item, "", None, "Tidak ada rute layak.")
+        return
+    try:
+        text, route, error = _ask(llm, item)
+    except Exception as exc:  # satu item rusak tidak boleh menyumbat antrean
+        logger.exception("Penjelasan %s gagal diproses.", item.item_id)
+        text, route, error = "", None, f"Gagal diproses ({type(exc).__name__})."
+    duration = round((time.monotonic() - started) * 1000)
+    if item.kind == "BATCH":
+        _save_batch(db, item, text, route, error)
+    else:
+        _save_plan(db, item, text, error, duration)
+
+
 def sweep(db: Session) -> None:
     """Mengerjakan semua yang tertunda, satu per satu."""
     llm = adapter.get_llm()
@@ -255,13 +277,7 @@ def sweep(db: Session) -> None:
     done: set[tuple[str, str]] = set()
     while item := _next(db, done):
         done.add((item.kind, item.item_id))
-        started = time.monotonic()
-        text, route, error = _ask(llm, item)
-        duration = round((time.monotonic() - started) * 1000)
-        if item.kind == "BATCH":
-            _save_batch(db, item, text, route, error)
-        else:
-            _save_plan(db, item, text, error, duration)
+        _handle(db, llm, item)
 
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="narrator")

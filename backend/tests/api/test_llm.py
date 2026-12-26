@@ -193,16 +193,12 @@ def test_ringkasan_alokasi(seeded, db_session, use) -> None:
     batch = new_batch(seeded)
     assert batch["routing_recommendation"]["analysis_status"] == "MENUNGGU"
     original = batch["routing_recommendation"]["recommended_route"]
-    infeasible = [
-        o["route"] for o in batch["routing_recommendation"]["options"] if not o["feasible"]
-    ]
-    pick = infeasible[0] if infeasible else "EKSPOR"
-    use(call("submit_summary", recommended_route=pick, summary="Simpan dingin agar tahan lama."))
+    use(call("submit_summary", recommended_route=original, summary="Simpan dingin agar awet."))
     narrator.sweep(db_session)
     result = stored(seeded, batch["batch_id"])
     assert result["analysis_status"] == "SELESAI"
-    assert result["summary"] == "Simpan dingin agar tahan lama."
-    assert result["recommended_route"] == original  # BR-24: di luar kandidat seri ditolak
+    assert result["summary"] == "Simpan dingin agar awet."
+    assert result["recommended_route"] == original
 
 
 def test_ringkasan_alokasi_gagal_menjadi_fallback(seeded, db_session, use) -> None:
@@ -273,3 +269,89 @@ def test_adapter_membungkus_galat_sdk() -> None:
     client = adapter.GeminiClient("kunci-uji", "model-uji", 0, http_client=http)
     with pytest.raises(adapter.LlmError):
         client.turn("s", [], [], 5)
+
+
+# --- tindak lanjut tinjauan S8b --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        call("options"),
+        call("plan_route", vehicle_id=["VEH-01"]),
+        call("plan_route", priority_location_ids=[["LOC-PBL-01"]]),
+        call("submit_plan", plan_id=["P1"], explanation="x"),
+    ],
+)
+def test_argumen_tool_rusak_tidak_menjadi_500(demo, use, bad) -> None:
+    use(bad, call("plan_route"), submit("Rencana standar."))
+    body = generate(demo)
+    assert body["tool_calls"][0]["status"] == "ERROR" and body["is_fallback_mode"] is False
+
+
+def test_penjelasan_kosong_tidak_menjadi_tulisan_none(demo, use) -> None:
+    use(call("plan_route"), submit(None))
+    assert generate(demo)["ai_explanation"].startswith("Rute dihitung otomatis")
+
+
+def test_penjelasan_berdasarkan_hasil_tool_lain_tidak_dibuang(demo, use) -> None:
+    text = "Armada terbesar berkapasitas 150 kg tidak diperlukan."
+    use(call("list_vehicles"), call("plan_route"), submit(text))
+    assert generate(demo)["ai_explanation"] == text
+
+
+def test_catatan_instruksi_saat_agen_gagal(demo, use) -> None:
+    use(adapter.LlmError("mati"))
+    body = generate(demo, instruction="apa saja")
+    assert "tanpa LLM" not in body["discussion_history"][-1]["message"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"recommended_route": "EKSPOR", "summary": "Pilih ekspor."},
+        {"recommended_route": "COLD_STORAGE", "summary": None},
+    ],
+)
+def test_ringkasan_tidak_sah_menjadi_fallback(seeded, db_session, use, answer) -> None:
+    use()
+    batch = new_batch(seeded)
+    use(call("submit_summary", **answer))
+    narrator.sweep(db_session)
+    result = stored(seeded, batch["batch_id"])
+    assert result["analysis_status"] == "FALLBACK"
+    assert result["summary"] == batch["routing_recommendation"]["summary"]
+
+
+def test_satu_item_rusak_tidak_menyumbat_antrean(seeded, db_session, use, monkeypatch) -> None:
+    use()
+    batch = new_batch(seeded)
+    monkeypatch.setattr(narrator, "_ask", lambda *a: 1 / 0)
+    narrator.sweep(db_session)
+    assert stored(seeded, batch["batch_id"])["analysis_status"] == "FALLBACK"
+
+
+def test_gagal_menyiapkan_klien_tidak_menggagalkan(monkeypatch) -> None:
+    monkeypatch.undo()
+    settings = adapter.get_settings()
+    monkeypatch.setattr(settings, "gemini_api_key", "k")
+    monkeypatch.setattr(settings, "gemini_model", "m")
+    monkeypatch.setattr(adapter, "_client", lambda *a: 1 / 0)
+    assert adapter.get_llm() is None
+
+
+@pytest.mark.parametrize(
+    ("text", "facts", "ok"),
+    [
+        ("Biaya Rp5,000.", {}, False),
+        ("Total Rp40,000.", {"kg": 40}, False),
+        ("Margin Rp5.000 per kg.", {"m": "Rp-5.000"}, False),
+        ("Rugi Rp-5.000 per kg.", {"m": "Rp-5.000"}, True),
+        ("Tanggal 2026-12-19, VEH-03.", {"d": "2026-12-19", "v": "VEH-03"}, True),
+        ("0 muatan tertinggal.", {}, True),
+        ("Sisa umur 125 jam.", {"jam": 124.6}, True),
+        ("Lewat loc-pbl-01.", {}, False),
+    ],
+)
+def test_pagar_angka_tambahan(text, facts, ok) -> None:
+    assert guard.is_grounded(text, [facts]) is ok
