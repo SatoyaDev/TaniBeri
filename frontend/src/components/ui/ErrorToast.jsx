@@ -2,7 +2,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 
 /**
- * Notifikasi toast global monokrom untuk pesan error {"detail": "..."}
+ * Notifikasi toast global Berry Slate untuk pesan error {"detail": "..."}
  * maupun konfirmasi aksi berhasil.
  */
 export default function ErrorToast() {
@@ -26,25 +26,27 @@ export default function ErrorToast() {
             key={toast.id}
             role={isError ? 'alert' : 'status'}
             className={[
-              'flex items-start gap-3 rounded-[var(--radius-lg)] px-4 py-3 text-sm shadow-sm',
+              'flex items-start gap-3 rounded-xl px-4 py-3 text-sm shadow-lg',
               isError
-                ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border border-[var(--btn-primary-bg)]'
-                : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-default)]',
+                ? 'bg-[var(--berry)] text-white border border-[var(--berry-hover)]'
+                : isSuccess
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--teal)]/35'
+                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border)]',
             ].join(' ')}
           >
             <span className="mt-0.5 shrink-0">
               {isError ? (
-                <AlertCircle className="w-4 h-4" />
+                <AlertCircle className="w-4 h-4 text-white" />
               ) : isSuccess ? (
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4 text-[var(--teal)]" />
               ) : (
-                <Info className="w-4 h-4" />
+                <Info className="w-4 h-4 text-[var(--teal)]" />
               )}
             </span>
 
             <div className="flex-1 leading-snug">
               {isError ? (
-                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80 mb-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide opacity-85 mb-0.5">
                   Aksi Ditolak
                 </p>
               ) : null}

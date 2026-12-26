@@ -1,22 +1,42 @@
 @import "tailwindcss";
 
 :root {
-  /* Warna monokrom wireframe — mudah diganti saat pewarnaan final */
-  --bg-page: #FFFFFF;
+  /* Tipografi Berry Slate (Figma High-Fidelity) */
+  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Afacad Flux', 'Instrument Sans', sans-serif;
+  --font-mono: 'Chivo Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Palet Utama Berry Slate */
+  --berry: #AE2D3F;
+  --berry-dark: #A5283A;
+  --berry-hover: #932333;
+  --berry-soft: #FDEAE9;
+
+  --teal: #004E5E;
+  --teal-dark: #001F27;
+  --teal-hover: #003A46;
+  --info-bg: #DBF5FF;
+
+  --bg-page: #EFF1F4;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F5F5F5;
-  --border-default: #D4D4D4;
-  --border-dashed: #A3A3A3;
-  --text-primary: #171717;
-  --text-secondary: #525252;
-  --btn-primary-bg: #171717;
+  --border: #D8DCE2;
+  --track: #E6E9EE;
+
+  --text-primary: #141A21;
+  --text-secondary: #44474B;
+
+  /* Alias token semantik untuk kompatibilitas halaman Gelombang 2-4 */
+  --bg-subtle: #F4F6F8;
+  --border-default: var(--border);
+  --border-dashed: #B8C0CC;
+  --btn-primary-bg: var(--berry);
   --btn-primary-text: #FFFFFF;
-  --badge-bg: #F5F5F5;
-  --badge-text: #525252;
-  --bg-warning-subtle: #F5F5F5;
-  --border-warning: #737373;
-  --progress-track: #E5E5E5;
-  --progress-fill: #262626;
+  --badge-bg: #EFF1F4;
+  --badge-text: var(--text-secondary);
+  --bg-warning-subtle: var(--berry-soft);
+  --border-warning: rgba(174, 45, 63, 0.3);
+  --progress-track: var(--track);
+  --progress-fill: var(--teal);
 
   /* Radius semantik */
   --radius-sm: 6px;
@@ -30,16 +50,7 @@
   body {
     background-color: var(--bg-page);
     color: var(--text-primary);
-    font-family:
-      'Inter',
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      Roboto,
-      Oxygen,
-      Ubuntu,
-      Cantarell,
-      sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -48,4 +59,74 @@
   a[href] {
     cursor: pointer;
   }
+}
+
+/* Utilitas tipografi Berry Slate */
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Slider suhu cold storage bertema Teal (#004E5E) */
+.berry-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--teal) 0%,
+    var(--teal) var(--slider-percent, 13.3%),
+    var(--track) var(--slider-percent, 13.3%),
+    var(--track) 100%
+  );
+  outline: none;
+}
+
+.berry-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--teal);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 31, 39, 0.35);
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.berry-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  background: var(--teal-hover);
+}
+
+.berry-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--teal);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 31, 39, 0.35);
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.berry-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+.berry-slider:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
