@@ -223,6 +223,8 @@ def test_ringkasan_alokasi_gagal_menjadi_fallback(seeded, db_session, use) -> No
         ("Berangkat 08.15.", False),
         ("Ada 2 titik.", True),
         ("", False),
+        ("Prioritas lokasi LOC-PBL-01.", False),
+        ("Rencana P2 dipilih.", False),
     ],
 )
 def test_pagar_angka(text, ok) -> None:

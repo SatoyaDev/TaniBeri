@@ -44,7 +44,8 @@ _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIR
 _PLAN_SYSTEM = (
     "Jelaskan rencana pengiriman stroberi ini kepada pengelola hub dalam Bahasa Indonesia, "
     "maksimal tiga kalimat tanpa daftar: alasan urutan dan hal yang perlu diperhatikan. "
-    "Kutip hanya angka yang ada di data; jangan menghitung sendiri."
+    "Kutip hanya angka yang ada di data; jangan menghitung sendiri. Jangan menulis kode lokasi "
+    "(LOC-...) atau label internal."
 )
 _BATCH_SYSTEM = (
     "Bantu pengelola hub memilih rute setoran stroberi. Pilih satu rute HANYA dari "
@@ -98,6 +99,10 @@ def _batch_facts(db: Session, batch: Batch) -> _Pending:
     return _Pending("BATCH", batch.batch_id, facts, ties)
 
 
+def _kg(cargo) -> float:
+    return float(cargo.qty_kg if cargo.actual_qty_kg is None else cargo.actual_qty_kg)
+
+
 def _plan_facts(db: Session, rec: TripRecommendation) -> _Pending:
     view = recommendation_view.to_out(db, rec)
     metrics = view.metrics
@@ -110,8 +115,20 @@ def _plan_facts(db: Session, rec: TripRecommendation) -> _Pending:
             {
                 "nama": s.location_name,
                 "tiba": f"{s.eta:%d/%m %H.%M}",
-                "muat": [{"batch": c.batch_id, "kg": float(c.qty_kg)} for c in s.loads],
-                "bongkar": [{"batch": c.batch_id, "kg": float(c.qty_kg)} for c in s.unloads],
+                "muat": [
+                    {
+                        "batch": c.batch_id,
+                        "kg": _kg(c),
+                    }
+                    for c in s.loads
+                ],
+                "bongkar": [
+                    {
+                        "batch": c.batch_id,
+                        "kg": _kg(c),
+                    }
+                    for c in s.unloads
+                ],
             }
             for s in view.stops
         ],
