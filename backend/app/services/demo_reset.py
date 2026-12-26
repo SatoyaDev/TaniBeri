@@ -20,7 +20,7 @@ from app.services.planning import request_auto_plan
 
 @serialized
 def reset_demo(db: Session) -> None:
-    """Satu transaksi: ``seed`` yang melakukan commit."""
+    """Dua transaksi: ``seed`` commit sendiri, lalu draf rencana disusun dan di-commit."""
     for table in reversed(Base.metadata.sorted_tables):
         db.execute(delete(table))
     db.expunge_all()

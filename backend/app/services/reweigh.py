@@ -34,7 +34,7 @@ from app.services.batch import require_batch, views
 from app.services.errors import NotFoundError
 from app.services.locking import serialized
 from app.services.planning import request_auto_plan
-from app.services.stock import kg
+from app.services.stock import effective_kg, kg
 
 
 def log_out(log: BatchWeightLog) -> WeightLogOut:
@@ -60,6 +60,13 @@ def _links(db: Session, batch: Batch, data: ReweighIn) -> tuple[Order | None, Tr
         cargo = db.get(TripStopCargo, data.trip_stop_cargo_id)
         if cargo is None:
             raise NotFoundError("Muatan tidak ditemukan.")
+        rec = cargo.trip_stop.trip_recommendation
+        if cargo.action != CargoAction.LOAD:
+            raise DomainRuleError("Pilih baris muat, bukan baris bongkar.")
+        if rec.status == RecommendationStatus.SELESAI or (
+            rec.status == RecommendationStatus.DITOLAK and not rec.holds_cargo
+        ):
+            raise DomainRuleError("Muatan itu dari rencana yang sudah tidak aktif.")
         if (
             cargo.batch_id != batch.batch_id
             or cargo.order_id != data.order_id
@@ -156,6 +163,19 @@ def _apply_to_order(
     return " ".join(messages), cut_items[0] if len(set(cut_items)) == 1 else None
 
 
+def _set_weight(db: Session, load: TripStopCargo, weight: Decimal) -> None:
+    """Menulis berat baru ke baris muat dan baris bongkar pasangannya."""
+    load.actual_qty_kg = weight
+    for stop in trip_repo.stops_of(db, load.trip_stop.trip_recommendation_id):
+        for row in trip_repo.cargos_of(db, stop.id):
+            if (
+                row.action == CargoAction.UNLOAD
+                and row.batch_id == load.batch_id
+                and row.order_id == load.order_id
+            ):
+                row.actual_qty_kg = weight
+
+
 @serialized
 def reweigh(db: Session, batch_id: str, data: ReweighIn) -> ReweighOut:
     batch = require_batch(db, batch_id, for_update=True)
@@ -180,16 +200,11 @@ def reweigh(db: Session, batch_id: str, data: ReweighIn) -> ReweighOut:
         if expected != kg(cargo_kg):
             raise DomainRuleError("Berat tercatat tidak sama dengan berat muatan.")
     if cargo is None:
-        cargo = next(
-            (
-                row
-                for rec, row in planned
-                if rec.status != RecommendationStatus.SELESAI
-                and kg(row.actual_qty_kg if row.actual_qty_kg is not None else row.qty_kg)
-                == expected
-            ),
-            None,
-        )
+        live = [row for rec, row in planned if rec.status != RecommendationStatus.SELESAI]
+        cargo = next((row for row in live if effective_kg(row) == expected), None)
+        if cargo is None and data.order_id is None:
+            # Muatan batch = seluruh stok bebasnya, jadi susut sebagian ikut mengurangi muatan.
+            cargo = next((row for row in live if effective_kg(row) >= expected - actual), None)
     shrink = expected - actual
     now = clock.now()
     warnings = []
@@ -210,7 +225,7 @@ def reweigh(db: Session, batch_id: str, data: ReweighIn) -> ReweighOut:
         used = kg(batch.cold_storage.capacity_used_kg)
         batch.cold_storage.capacity_used_kg = max(used - shrink, Decimal("0.00"))
     if cargo is not None:
-        cargo.actual_qty_kg = actual
+        _set_weight(db, cargo, effective_kg(cargo) - shrink)
     log = BatchWeightLog(
         batch_id=batch_id,
         order_id=data.order_id,

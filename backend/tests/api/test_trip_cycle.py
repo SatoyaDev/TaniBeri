@@ -14,7 +14,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.models import ColdStorage, Vehicle
+from app.models import Batch, ColdStorage, Order, TripRecommendation, Vehicle
+from app.models.enums import DeliveryStatus
+from app.services import planning
 from tests.api.conftest import SIM_NOW, assert_br19
 
 REC = "REC-AI-101"
@@ -384,3 +386,104 @@ def test_reject_kapasitas_memilih_armada_lebih_besar(seeded: TestClient) -> None
     reason = "Kapasitas kendaraan tidak sesuai"
     body = post(seeded, f"{BASE}/{REC}/reject", {"reason": reason})
     assert body["status"] == "DIREVISI_AI" and body["vehicle"]["vehicle_id"] == "VEH-03"
+
+
+# --- tindak lanjut tinjauan S8a --------------------------------------------
+
+
+def rows(plan: dict, kind: str, batch_id: str) -> list[dict]:
+    return [c for s in plan["stops"] for c in s[kind] if c["batch_id"] == batch_id]
+
+
+def weigh(client: TestClient, expected: float, actual: float, status: int = 201, **extra):
+    body = {
+        "expected_kg": expected,
+        "actual_kg": actual,
+        "recorded_location": "HUB",
+        "reason": "RUSAK_SORTIR",
+    }
+    return post(client, "/api/batches/BATCH-BDG-002/reweigh", body | extra, status)
+
+
+def test_timbang_ulang_dipakai_sampai_bongkar_cold_storage(
+    seeded: TestClient, db_session: Session
+) -> None:
+    before = capacity(db_session)
+    post(seeded, f"{BASE}/{REC}/approve")
+    weigh(seeded, 25, 20)
+    assert rows(plans(seeded)[REC], "unloads", "BATCH-BDG-002")[0]["actual_qty_kg"] == 20
+    ready(seeded)
+    post(seeded, f"{BASE}/{REC}/dispatch")
+    advance(seeded, 1)
+    assert capacity(db_session) == before + 20
+
+
+def test_timbang_ulang_sebagian_mengurangi_muatan(seeded: TestClient) -> None:
+    post(seeded, f"{BASE}/{REC}/approve")
+    weigh(seeded, 20, 18)
+    assert rows(plans(seeded)[REC], "loads", "BATCH-BDG-002")[0]["actual_qty_kg"] == 23
+
+
+def test_timbang_ulang_menolak_baris_bongkar(seeded: TestClient) -> None:
+    unload = rows(plans(seeded)[REC], "unloads", "BATCH-BDG-002")[0]["cargo_id"]
+    weigh(seeded, 25, 20, 400, trip_stop_cargo_id=unload)
+
+
+def test_timbang_ulang_menolak_muatan_rencana_selesai(seeded: TestClient) -> None:
+    body = dispatched(seeded)
+    load = rows(body, "loads", "BATCH-BDG-002")[0]["cargo_id"]
+    advance(seeded, 8)
+    weigh(seeded, 25, 20, 400, trip_stop_cargo_id=load, recorded_location="COLD_STORAGE")
+
+
+def test_muatan_susut_habis_tidak_hidup_lagi(seeded: TestClient) -> None:
+    post(seeded, f"{BASE}/{REC}/approve")
+    weigh(seeded, 25, 0)
+    ready(seeded)
+    post(seeded, f"{BASE}/{REC}/dispatch")
+    advance(seeded, 2)
+    assert batch(seeded, 2)["status"] == "HABIS_TERJUAL"
+
+
+def test_kapasitas_dipesan_memakai_berat_timbang(seeded: TestClient, db_session: Session) -> None:
+    post(seeded, f"{BASE}/{REC}/approve")
+    weigh(seeded, 25, 10)
+    plan = db_session.get(TripRecommendation, REC)
+    assert planning.booked_cold_kg(db_session, [plan]) == 10
+
+
+def test_draf_pindah_ke_armada_bertermal_yang_bebas_lagi(
+    seeded: TestClient, db_session: Session
+) -> None:
+    for vehicle_id, free in (("VEH-02", False), ("VEH-03", False)):
+        db_session.get(Vehicle, vehicle_id).is_available = free
+    db_session.commit()
+    post(seeded, "/api/simulate/temperature", {"storage_temp_c": 3.0})
+    assert plans(seeded)[REC]["vehicle"]["vehicle_id"] == "VEH-01"
+    db_session.get(Vehicle, "VEH-02").is_available = True
+    db_session.commit()
+    post(seeded, "/api/simulate/temperature", {"storage_temp_c": 2.0})
+    assert plans(seeded)[REC]["vehicle"]["vehicle_id"] == "VEH-02"
+
+
+def test_armada_yang_masih_jalan_tidak_dipakai_hari_itu(
+    seeded: TestClient, db_session: Session
+) -> None:
+    dispatched(seeded)
+    plan = db_session.get(TripRecommendation, REC)
+    plan.estimated_return_time = SIM_NOW + timedelta(days=1)
+    db_session.commit()
+    tomorrow = (SIM_NOW + timedelta(days=1)).date()
+    free = {v.vehicle_id for v in planning.available_vehicles(db_session, tomorrow)}
+    assert "VEH-02" not in free and "VEH-01" in free
+
+
+def test_muatan_ditahan_yang_sudah_hilang_dilepas(seeded: TestClient, db_session: Session) -> None:
+    post(seeded, f"{BASE}/{REC}/reject", {"reason": UNKNOWN_REASON})
+    for number in (2, 3, 4):
+        db_session.get(Batch, f"BATCH-BDG-{number:03d}").trip_recommendation_id = "REC-AI-101"
+    for order_id in (HUB_ORDER, COLD_ORDER):
+        db_session.get(Order, order_id).delivery_status = DeliveryStatus.DIBATALKAN
+    db_session.commit()
+    post(seeded, "/api/simulate/temperature", {"storage_temp_c": 3.0})
+    assert plans(seeded)[REC]["cargo_held"] is False

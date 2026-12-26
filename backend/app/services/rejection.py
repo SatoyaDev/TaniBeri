@@ -93,6 +93,8 @@ def _shifted(draft: _Draft, reason: str):
     earliest = planning.earliest_departure(draft.day, draft.now)
     later = "pagi" in reason.lower() or current - step < earliest
     target = max(current + step if later else current - step, earliest)
+    if target.time() < load_domain_config().planning.earliest_departure_time:
+        return None  # bergeser melewati tengah malam
     result = draft.plan([draft.rec.vehicle_id], departure_at=target)
     if not result or target == current:
         return None
@@ -136,7 +138,8 @@ def reject(db: Session, rec_id: str, reason: str) -> RecommendationOut:
         raise DomainRuleError("Rencana yang sudah disetujui tidak bisa ditolak.")
     now = clock.now()
     topic = _topic(reason)
-    outcome = _ACTIONS[topic](_Draft(db, rec, now), reason) if topic else None
+    draft = _Draft(db, rec, now)
+    outcome = _ACTIONS[topic](draft, reason) if topic else None
     planning.add_note(rec, "HUB", reason, now)
     rec.updated_at = now
     if outcome:
@@ -154,8 +157,12 @@ def reject(db: Session, rec_id: str, reason: str) -> RecommendationOut:
         planning.add_note(
             rec,
             "AI",
-            "Tidak ada alternatif otomatis untuk alasan ini. Muatan ditahan sampai "
-            'pengelola menekan "Susun Ulang".',
+            (
+                "Tidak ada alternatif otomatis untuk alasan ini."
+                if draft.complete
+                else "Isi rencana sudah berubah sejak draf dibuat."
+            )
+            + ' Muatan ditahan sampai pengelola menekan "Susun Ulang".',
             now,
         )
     db.flush()

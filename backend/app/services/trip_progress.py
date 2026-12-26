@@ -8,7 +8,8 @@ Stop selesai saat ``jam >= eta``; efeknya per muatan (kontrak §4.2):
 * serah ekspor: batch ``DISERAHKAN_KE_ARMADA_EKSPOR``;
 * hub terakhir: rencana ``SELESAI``.
 
-Lokasi batch hanya berubah bila batch ikut seluruhnya (``trip_recommendation_id``).
+Lokasi batch hanya berubah bila batch ikut seluruhnya (``trip_recommendation_id``). Muatan batch
+yang susut habis (0 kg) tidak mengubah status batch, agar tidak muncul lagi di katalog.
 """
 
 from datetime import datetime
@@ -35,7 +36,7 @@ from app.repositories import trip as trip_repo
 from app.services.backfill import backfill_preorders
 from app.services.locking import serialized
 from app.services.shelf_state import reprice
-from app.services.stock import kg
+from app.services.stock import effective_kg, kg
 
 _MOVING_STATUS = {
     CargoType.KE_COLD_STORAGE: BatchStatus.DALAM_PENGIRIMAN_KE_COLD_STORAGE,
@@ -43,20 +44,18 @@ _MOVING_STATUS = {
 }
 
 
-def _weight(cargo: TripStopCargo) -> Decimal:
-    return kg(cargo.actual_qty_kg if cargo.actual_qty_kg is not None else cargo.qty_kg)
-
-
 def _load(db: Session, rec: TripRecommendation, cargo: TripStopCargo, at: datetime) -> None:
     batch = batch_repo.get(db, cargo.batch_id, for_update=True)
     if cargo.cargo_type == CargoType.DARI_COLD_STORAGE_KE_PEMBELI:
         cs = master_repo.cold_storage(db)
-        cs.capacity_used_kg = max(kg(cs.capacity_used_kg) - _weight(cargo), Decimal("0.00"))
+        cs.capacity_used_kg = max(kg(cs.capacity_used_kg) - effective_kg(cargo), Decimal("0.00"))
     if cargo.order_id:
         order = order_repo.get(db, cargo.order_id)
         if order.delivery_status != DeliveryStatus.SEDANG_DIKIRIM:
             order.delivery_status = DeliveryStatus.SEDANG_DIKIRIM
             order.dispatched_at = order.updated_at = at
+    elif effective_kg(cargo) == 0:
+        return
     else:
         batch.status = _MOVING_STATUS[cargo.cargo_type]
     if batch.trip_recommendation_id == rec.recommendation_id:
@@ -67,9 +66,11 @@ def _load(db: Session, rec: TripRecommendation, cargo: TripStopCargo, at: dateti
 def _unload(db: Session, rec: TripRecommendation, cargo: TripStopCargo, at: datetime) -> bool:
     """Mengembalikan ``True`` bila ada stok baru di cold storage (perlu *backfill*)."""
     batch = batch_repo.get(db, cargo.batch_id, for_update=True)
+    if not cargo.order_id and effective_kg(cargo) == 0:
+        return False
     if cargo.cargo_type == CargoType.KE_COLD_STORAGE:
         cs = master_repo.cold_storage(db)
-        cs.capacity_used_kg = kg(cs.capacity_used_kg) + _weight(cargo)
+        cs.capacity_used_kg = kg(cs.capacity_used_kg) + effective_kg(cargo)
         batch.cold_storage = cs
         batch.current_location = BatchLocation.COLD_STORAGE
         batch.status = BatchStatus.TERSEDIA_DI_KATALOG
