@@ -29,16 +29,16 @@ export default function SimulatedPaymentBar({
     <section
       aria-label="Informasi simulasi pembayaran"
       className={[
-        'rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-1 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
+        'rounded-[12px] md:rounded-2xl border border-[#D8DCE2] md:border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2 md:space-y-1 md:shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <h2 className="text-[15px] font-bold text-[#141A21]">
+      <h2 className="text-[12px] md:text-[15px] font-semibold md:font-bold text-[#141A21]">
         Pembayaran disimulasikan
       </h2>
-      <p className="text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
+      <p className="text-[12px] md:text-[13px] leading-relaxed text-[#44474B]">
         Tidak ada transaksi uang sungguhan.
       </p>
     </section>

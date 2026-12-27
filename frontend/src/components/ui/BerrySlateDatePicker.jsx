@@ -138,8 +138,10 @@ export default function BerrySlateDatePicker({
   const formattedDisplay = value ? formatWitaDate(value) : 'Pilih tanggal kirim'
   const positionClasses =
     popoverPosition === 'bottom'
-      ? 'left-0 top-full mt-2'
-      : 'left-0 sm:left-auto sm:right-0 bottom-full mb-2'
+      ? 'left-0 top-full mt-2 w-full sm:w-[300px]'
+      : popoverPosition === 'bottom-mobile'
+        ? 'left-0 top-full mt-2 w-full sm:w-[300px] sm:left-auto sm:right-0 sm:top-auto sm:bottom-full sm:mt-0 sm:mb-2'
+        : 'left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-[300px]'
 
   return (
     <div ref={containerRef} className="relative">
@@ -168,7 +170,7 @@ export default function BerrySlateDatePicker({
           role="dialog"
           aria-label="Pilih tanggal pengiriman"
           className={[
-            'absolute z-40 w-[300px] rounded-2xl border border-[#D8DCE2] bg-white p-4 shadow-[0_12px_32px_rgba(15,23,42,0.16)]',
+            'absolute z-40 rounded-2xl border border-[#D8DCE2] bg-white p-4 shadow-[0_12px_32px_rgba(15,23,42,0.16)]',
             positionClasses,
           ].join(' ')}
         >

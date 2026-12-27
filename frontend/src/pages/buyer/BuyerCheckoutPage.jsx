@@ -3,11 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   Check,
-  ChevronLeft,
   Loader2,
   Minus,
   Plus,
-  Trash2,
 } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
@@ -30,6 +28,7 @@ import BerrySlateDatePicker from '../../components/ui/BerrySlateDatePicker'
 import {
   DEFAULT_LOCATION_CONTACTS,
   formatCatalogDisplayTitle,
+  formatMobileCatalogTitle,
   formatShortDayMonth,
   formatShortProductLabel,
   inferBuyerType,
@@ -65,6 +64,17 @@ function aggregateOrderItems(items) {
   }))
 }
 
+const PRE_ORDER_STEP_KG = 5
+
+/**
+ * Menghitung jumlah awal Pre-Order (> stok tersedia) dalam kelipatan 5 kg
+ * (mis. stok 25 kg -> 30 kg sesuai desain Figma 2036:6906 & 2157:324).
+ */
+function getDefaultPreOrderQty(availableStockKg) {
+  const avail = Math.max(0, Number(availableStockKg || 0))
+  return roundKgValue(Math.max(PRE_ORDER_STEP_KG, Math.floor(avail / PRE_ORDER_STEP_KG) * PRE_ORDER_STEP_KG + PRE_ORDER_STEP_KG))
+}
+
 function buildPreOrderItemFromCatalog(product, qtyKg) {
   const productKey = product.product_id || product.catalog_key
   return {
@@ -85,9 +95,8 @@ function buildPreOrderItemFromCatalog(product, qtyKg) {
 
 /**
  * Halaman Checkout Pembeli (REGULER & PRE_ORDER) bertema Berry Slate.
- * Disinkronkan dengan frame Figma 2036:6784 (Checkout Reguler) & 2036:6906 (Checkout Pre-Order).
- * Tanpa tombol toggle Pre-Order di halaman Checkout; Pre-Order diakses lewat section/tombol
- * di bawah Katalog atau otomatis dari Keranjang Saya saat jumlah Premium melebihi stok.
+ * Disinkronkan dengan frame Figma 2036:6784 / 2157:235 (Checkout Reguler)
+ * dan revisi Nana 2036:6906 / 2157:324 (Checkout Pre-Order radio Grade A/B + stepper).
  */
 export default function BuyerCheckoutPage() {
   const [searchParams] = useSearchParams()
@@ -104,9 +113,6 @@ export default function BuyerCheckoutPage() {
     selectedCartItems,
     selectedDeliveryDate,
     setSelectedDeliveryDate,
-    addItem,
-    updateQty,
-    removeItem,
     syncCatalogPricesAndStock,
     clearSelectedItems,
   } = useCart()
@@ -132,15 +138,16 @@ export default function BuyerCheckoutPage() {
   const [loadingInit, setLoadingInit] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
-  // State khusus item Pre-Order saat dibuka langsung dari tombol Pre-Order di Katalog
-  const [preOrderDraftItems, setPreOrderDraftItems] = useState([])
+  // State pilihan produk & jumlah khusus mode PRE_ORDER (radio Premium Grade A / Grade B)
+  const [selectedPreOrderProductId, setSelectedPreOrderProductId] =
+    useState(prefillProductParam || 'CAT-PREM-A')
+  const [preOrderQtyKg, setPreOrderQtyKg] = useState(30)
   const preOrderSeededRef = useRef(false)
   const dateManuallyPickedRef = useRef(false)
-
-  // Pemilih tambah produk khusus mode PRE_ORDER
-  const [showAddProductRow, setShowAddProductRow] = useState(false)
-  const [preOrderProductId, setPreOrderProductId] = useState('CAT-PREM-A')
-  const [preOrderQtyInput, setPreOrderQtyInput] = useState('50')
+  const selectedCartItemsRef = useRef(selectedCartItems)
+  useEffect(() => {
+    selectedCartItemsRef.current = selectedCartItems
+  }, [selectedCartItems])
 
   // State Modal Sukses pasca submit pesanan
   const [successOrderModal, setSuccessOrderModal] = useState(null)
@@ -212,22 +219,50 @@ export default function BuyerCheckoutPage() {
         setCatalogProducts(catalogList)
         syncCatalogPricesAndStock(catalogList)
 
-        if (isPreOrder && !cameFromCart && !preOrderSeededRef.current) {
-          const premiumList = catalogList.filter(
-            (p) => p.preorder_allowed ?? p.tier === 'PREMIUM'
-          )
+        if (isPreOrder && !preOrderSeededRef.current) {
+          const premiumList = catalogList
+            .filter((p) => p.preorder_allowed ?? p.tier === 'PREMIUM')
+            .sort((a, b) =>
+              String(a.grade || a.product_id).localeCompare(
+                String(b.grade || b.product_id)
+              )
+            )
+          const cartOverStockPremium = cameFromCart
+            ? selectedCartItemsRef.current.find((item) => {
+                const isPrem =
+                  (item.category || '').toUpperCase() === 'PREMIUM'
+                if (!isPrem) {
+                  return false
+                }
+                const match = premiumList.find(
+                  (p) => p.product_id === (item.product_id || item.catalog_key)
+                )
+                const avail = Number(
+                  match?.available_stock_kg ?? item.available_kg ?? 0
+                )
+                return Number(item.qty_kg) > avail
+              })
+            : null
+
+          const preferredId =
+            cartOverStockPremium?.product_id ||
+            cartOverStockPremium?.catalog_key ||
+            prefillProductParam
           const preferred =
-            premiumList.find((p) => p.product_id === prefillProductParam) ||
+            premiumList.find((p) => p.product_id === preferredId) ||
             premiumList[0]
+
           if (preferred) {
             preOrderSeededRef.current = true
             const avail = Number(preferred.available_stock_kg || 0)
-            const defaultPreOrderKg = Math.max(50, Math.ceil(avail + 10))
-            setPreOrderProductId(preferred.product_id)
-            setPreOrderQtyInput(String(defaultPreOrderKg))
-            setPreOrderDraftItems([
-              buildPreOrderItemFromCatalog(preferred, defaultPreOrderKg),
-            ])
+            const defaultPreOrderKg = getDefaultPreOrderQty(avail)
+            const initialQty =
+              cartOverStockPremium &&
+              Number(cartOverStockPremium.qty_kg) > avail
+                ? roundKgValue(cartOverStockPremium.qty_kg)
+                : defaultPreOrderKg
+            setSelectedPreOrderProductId(preferred.product_id)
+            setPreOrderQtyKg(initialQty)
           }
         }
       } catch (error) {
@@ -262,23 +297,44 @@ export default function BuyerCheckoutPage() {
     return map
   }, [catalogProducts])
 
-  // Produk Premium untuk pengajuan Pre-Order (BR-16)
+  // Produk Premium untuk pengajuan Pre-Order (BR-16), diurutkan Grade A lalu Grade B
   const preOrderSelectableProducts = useMemo(
     () =>
-      catalogProducts.filter(
-        (p) => p.preorder_allowed ?? p.tier === 'PREMIUM'
-      ),
+      catalogProducts
+        .filter((p) => p.preorder_allowed ?? p.tier === 'PREMIUM')
+        .sort((a, b) =>
+          String(a.grade || a.product_id).localeCompare(
+            String(b.grade || b.product_id)
+          )
+        ),
     [catalogProducts]
   )
 
-  // Saat masuk mode PRE_ORDER langsung dari tombol di bawah Katalog (bukan dari Keranjang),
-  // gunakan draft item Pre-Order terpisah agar tidak tercampur Flash Sale di keranjang reguler.
-  const useCartBackedItems = !isPreOrder || cameFromCart
-
-  const activeItems = useMemo(
-    () => (useCartBackedItems ? selectedCartItems : preOrderDraftItems),
-    [useCartBackedItems, selectedCartItems, preOrderDraftItems]
+  const selectedPreOrderProduct = useMemo(
+    () =>
+      preOrderSelectableProducts.find(
+        (p) => p.product_id === selectedPreOrderProductId
+      ) ||
+      preOrderSelectableProducts[0] ||
+      null,
+    [preOrderSelectableProducts, selectedPreOrderProductId]
   )
+
+  const selectedPreOrderAvailStock = Number(
+    selectedPreOrderProduct?.available_stock_kg ?? 0
+  )
+
+  const activeItems = useMemo(() => {
+    if (!isPreOrder) {
+      return selectedCartItems
+    }
+    if (!selectedPreOrderProduct) {
+      return []
+    }
+    return [
+      buildPreOrderItemFromCatalog(selectedPreOrderProduct, preOrderQtyKg),
+    ]
+  }, [isPreOrder, selectedCartItems, selectedPreOrderProduct, preOrderQtyKg])
 
   // Lead time terpanjang dari item aktif untuk kalender & validasi (BR-17)
   const maxLeadDays = useMemo(() => {
@@ -500,72 +556,34 @@ export default function BuyerCheckoutPage() {
     }
   }
 
-  const handleUpdatePreOrderItemQty = (catalogKey, nextQty) => {
-    const validQty = roundKgValue(nextQty)
-    if (validQty <= 0) {
+  const handleSelectPreOrderProduct = (product) => {
+    if (!product) {
       return
     }
-    if (useCartBackedItems) {
-      updateQty(catalogKey, validQty)
-      return
-    }
-    setPreOrderDraftItems((prev) =>
-      prev.map((item) =>
-        item.catalog_key === catalogKey ? { ...item, qty_kg: validQty } : item
-      )
-    )
+    const nextAvail = Number(product.available_stock_kg ?? 0)
+    setSelectedPreOrderProductId(product.product_id)
+    setPreOrderQtyKg((prevQty) => {
+      const current = Number(prevQty || 0)
+      if (current > nextAvail) {
+        return roundKgValue(current)
+      }
+      return getDefaultPreOrderQty(nextAvail)
+    })
   }
 
-  const handleRemovePreOrderItem = (catalogKey) => {
-    if (useCartBackedItems) {
-      removeItem(catalogKey)
-      return
-    }
-    setPreOrderDraftItems((prev) =>
-      prev.filter((item) => item.catalog_key !== catalogKey)
-    )
+  const handleStepPreOrderQty = (deltaKg) => {
+    setPreOrderQtyKg((prevQty) => {
+      const next = roundKgValue(Number(prevQty || 0) + deltaKg)
+      if (next <= selectedPreOrderAvailStock) {
+        return prevQty
+      }
+      return next
+    })
   }
 
-  const handleAddPreOrderProduct = () => {
-    const prod = catalogById.get(preOrderProductId)
-    if (!prod || (prod.tier || '').toUpperCase() !== 'PREMIUM') {
-      showToast('Pilih produk Premium yang ingin diajukan.', 'error')
-      return
-    }
-    const qty = roundKgValue(preOrderQtyInput)
-    if (qty <= 0) {
-      showToast('Masukkan jumlah berat (kg) lebih dari 0.', 'error')
-      return
-    }
-
-    if (useCartBackedItems) {
-      addItem(prod, qty)
-    } else {
-      setPreOrderDraftItems((prev) => {
-        const existingIndex = prev.findIndex(
-          (item) => (item.product_id || item.catalog_key) === prod.product_id
-        )
-        if (existingIndex >= 0) {
-          return prev.map((item, idx) =>
-            idx === existingIndex
-              ? {
-                  ...item,
-                  qty_kg: roundKgValue(item.qty_kg + qty),
-                }
-              : item
-          )
-        }
-        return [...prev, buildPreOrderItemFromCatalog(prod, qty)]
-      })
-    }
-
-    showToast(
-      `${formatWeight(qty)} ${formatCatalogDisplayTitle(
-        prod
-      )} ditambahkan ke pengajuan Pre-Order.`,
-      'success'
-    )
-  }
+  const canDecrementPreOrderQty =
+    roundKgValue(Number(preOrderQtyKg || 0) - PRE_ORDER_STEP_KG) >
+    selectedPreOrderAvailStock
 
   const handleNavigateToOrdersNow = () => {
     if (redirectTimerRef.current) {
@@ -641,10 +659,8 @@ export default function BuyerCheckoutPage() {
         recipient_phone: recipientPhone.trim(),
       })
 
-      if (useCartBackedItems) {
+      if (!isPreOrder || cameFromCart) {
         clearSelectedItems(activeItems.map((item) => item.catalog_key))
-      } else {
-        setPreOrderDraftItems([])
       }
 
       await triggerRefresh()
@@ -664,9 +680,6 @@ export default function BuyerCheckoutPage() {
     }
   }
 
-  const isAddProductPanelVisible =
-    isPreOrder && (activeItems.length === 0 || showAddProductRow)
-
   const submitButtonLabel = submitting
     ? isPreOrder
       ? 'Mengirim pengajuan...'
@@ -675,54 +688,24 @@ export default function BuyerCheckoutPage() {
       ? 'Kirim Pengajuan'
       : 'Buat Pesanan'
 
-  const handleBackNavigation = () => {
-    if (cameFromCart || !isPreOrder) {
-      navigate('/pembeli/keranjang')
-      return
-    }
-    navigate('/pembeli/katalog')
-  }
-
   return (
     <>
       <form
         onSubmit={handleSubmitOrder}
-        className="space-y-5 pb-28 md:pb-0"
+        className="space-y-[14px] md:space-y-5"
       >
-        {/* Header Mobile (< md) */}
-        <header className="md:hidden sticky top-0 z-20 border-b border-[#D8DCE2] bg-white px-4 py-3 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleBackNavigation}
-            aria-label="Kembali"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#D8DCE2] bg-white text-[#141A21] hover:bg-[#EFF1F4] shrink-0"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0 leading-tight">
-            <h1 className="font-display text-lg font-bold tracking-tight text-[#141A21] truncate">
-              {isPreOrder
-                ? 'Pre-Order: Ajukan ke Pengelola'
-                : 'Checkout Pesanan'}
-            </h1>
-            <p className="text-xs text-[#64748B] truncate">
-              {isPreOrder ? 'Negosiasi via WhatsApp' : 'Pesanan reguler'}
-            </p>
-          </div>
-        </header>
-
-        {/* Header Desktop (>= md) — tanpa tombol toggle Pre-Order */}
-        <header className="hidden md:block space-y-1">
+        {/* Header & Breadcrumb (tampil di mobile & desktop sesuai Figma 2157:235 & 2157:324) */}
+        <header className="space-y-2 md:space-y-1">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-[13px] leading-[19px]"
+            className="flex items-center gap-1.5 text-[12px] md:text-[13px] leading-normal md:leading-[19px]"
           >
             <Link
               to="/pembeli/keranjang"
               className={
                 isPreOrder
                   ? 'text-[#44474B] hover:text-[#141A21] hover:underline'
-                  : 'font-semibold text-[#44474B] hover:text-[#141A21] hover:underline'
+                  : 'md:font-semibold text-[#44474B] hover:text-[#141A21] hover:underline'
               }
             >
               Keranjang
@@ -730,35 +713,27 @@ export default function BuyerCheckoutPage() {
             <span aria-hidden="true" className="text-[#44474B]">
               ›
             </span>
-            <span className="font-medium text-[#141A21]">
-              {isPreOrder ? 'Checkout' : 'Check Out'}
+            <span className="text-[#44474B] md:font-medium md:text-[#141A21]">
+              <span className="md:hidden">Check Out</span>
+              <span className="hidden md:inline">
+                {isPreOrder ? 'Checkout' : 'Check Out'}
+              </span>
             </span>
           </nav>
 
-          <h1 className="font-display font-semibold text-[34px] leading-[40px] tracking-[-0.5px] text-[#141A21]">
+          <h1 className="font-display font-semibold text-[26px] md:text-[34px] leading-tight md:leading-[40px] tracking-[-0.015em] md:tracking-[-0.5px] text-[#141A21]">
             {isPreOrder
               ? 'Pre-Order: Ajukan ke Pengelola'
               : 'Checkout Pesanan'}
           </h1>
         </header>
 
-        <div className="px-4 md:px-0 space-y-4">
+        <div className="space-y-[14px] md:space-y-4">
           {/* Sub-judul Item pesanan di atas grid 2 kolom (sesuai Figma 2036:6784 & 2036:6906) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[18px] font-semibold leading-[22px] text-[#141A21]">
+            <h2 className="text-[16px] md:text-[18px] font-semibold leading-[22px] text-[#141A21]">
               Item pesanan
             </h2>
-            {isPreOrder && activeItems.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setShowAddProductRow((prev) => !prev)}
-                className="text-xs font-semibold text-[#004E5E] hover:underline underline-offset-2"
-              >
-                {showAddProductRow
-                  ? 'Tutup pemilih produk'
-                  : '+ Tambah produk Premium'}
-              </button>
-            ) : null}
           </div>
 
           {checkoutValidationError ? (
@@ -774,11 +749,175 @@ export default function BuyerCheckoutPage() {
             </div>
           ) : null}
 
-          {/* Grid 2 Kolom (7/12 kiri, 5/12 kanan) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Grid 2 Kolom (7/12 kiri, 5/12 kanan di desktop; 1 kolom stack di mobile) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[14px] md:gap-6 items-start">
             {/* Kolom Kiri: Kartu Item Pesanan + Kartu Data Penerima */}
-            <div className="lg:col-span-7 space-y-4">
-              {activeItems.length === 0 && !isPreOrder ? (
+            <div className="lg:col-span-7 space-y-[14px] md:space-y-4">
+              {isPreOrder ? (
+                /* Kartu Item Pesanan Mode PRE_ORDER (revisi Figma 2036:6954 & 2157:351) */
+                <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-2.5 md:space-y-4">
+                  {/* Label + 2 Kartu Radio Pilihan Grade A & Grade B */}
+                  <div className="space-y-1.5 md:space-y-2">
+                    <p className="text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]">
+                      Pilih produk
+                    </p>
+
+                    {preOrderSelectableProducts.length === 0 ? (
+                      <div className="grid grid-cols-2 gap-2 md:gap-3 animate-pulse">
+                        <div className="h-[58px] rounded-[8px] bg-[#EFF1F4]" />
+                        <div className="h-[58px] rounded-[8px] bg-[#EFF1F4]" />
+                      </div>
+                    ) : (
+                      <div
+                        role="radiogroup"
+                        aria-label="Pilih produk Premium"
+                        className="grid grid-cols-2 gap-2 md:gap-3"
+                      >
+                        {preOrderSelectableProducts.map((prod) => {
+                          const isSelected =
+                            selectedPreOrderProduct?.product_id ===
+                            prod.product_id
+                          return (
+                            <button
+                              key={prod.product_id}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              onClick={() => handleSelectPreOrderProduct(prod)}
+                              className={[
+                                'flex items-center gap-2 md:gap-2.5 rounded-[8px] border p-2.5 md:px-[14px] md:py-[10px] text-left transition-colors',
+                                isSelected
+                                  ? 'border-[#004E5E] bg-[#E4F0F4]'
+                                  : 'border-[#D8DCE2] bg-white hover:border-[#94A3B8]',
+                              ].join(' ')}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={[
+                                  'inline-flex h-4 w-4 rounded-full shrink-0 transition-colors',
+                                  isSelected
+                                    ? 'border-[5px] border-[#004E5E] bg-white'
+                                    : 'border-[1.5px] border-[#CBD5E1] bg-white',
+                                ].join(' ')}
+                              />
+                              <span className="min-w-0 flex flex-col gap-0.5">
+                                <span className="text-[13px] font-semibold leading-snug md:leading-[22px] text-[#141A21] truncate">
+                                  {formatMobileCatalogTitle(prod)}
+                                </span>
+                                <span className="text-[12px] font-normal leading-snug md:leading-[19px] text-[#44474B] tabular-nums">
+                                  {formatRupiah(prod.price_per_kg)} / kg
+                                </span>
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Baris Produk Terpilih + Stepper Jumlah */}
+                  {selectedPreOrderProduct ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2.5 md:gap-4 pt-0 md:pt-1">
+                        <div className="flex items-center gap-2.5 md:gap-4 min-w-0 flex-1">
+                          <div className="w-[44px] h-[44px] md:w-[56px] md:h-[56px] rounded-[8px] md:rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
+                            <img
+                              src={getCatalogProductImage(
+                                selectedPreOrderProduct
+                              )}
+                              alt={formatCatalogDisplayTitle(
+                                selectedPreOrderProduct
+                              )}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-[13px] md:text-[15px] font-semibold leading-snug md:leading-[22px] text-[#141A21] truncate">
+                              <span className="md:hidden">
+                                {formatMobileCatalogTitle(
+                                  selectedPreOrderProduct
+                                )}
+                              </span>
+                              <span className="hidden md:inline">
+                                {formatCatalogDisplayTitle(
+                                  selectedPreOrderProduct
+                                )}
+                              </span>
+                            </p>
+                            <p className="text-[12px] md:text-[13px] leading-snug md:leading-[19px] text-[#44474B] tabular-nums">
+                              {formatRupiah(
+                                selectedPreOrderProduct.price_per_kg
+                              )}{' '}
+                              / kg
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1 md:gap-2 rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] md:bg-[#EFF1F4] p-1 md:px-[9px] md:py-[5px] shrink-0">
+                          <button
+                            type="button"
+                            disabled={!canDecrementPreOrderQty}
+                            onClick={() =>
+                              handleStepPreOrderQty(-PRE_ORDER_STEP_KG)
+                            }
+                            aria-label={`Kurangi jumlah ${formatCatalogDisplayTitle(
+                              selectedPreOrderProduct
+                            )}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="inline-flex items-center justify-center min-w-[48px]">
+                            <input
+                              type="number"
+                              min={Math.max(
+                                1,
+                                Math.floor(selectedPreOrderAvailStock) + 1
+                              )}
+                              step="0.01"
+                              inputMode="decimal"
+                              aria-label={`Jumlah kg ${formatCatalogDisplayTitle(
+                                selectedPreOrderProduct
+                              )}`}
+                              value={preOrderQtyKg}
+                              onChange={(e) => {
+                                const parsed = roundKgValue(e.target.value)
+                                if (parsed > 0) {
+                                  setPreOrderQtyKg(parsed)
+                                }
+                              }}
+                              className="w-10 bg-transparent text-center font-mono text-[13px] font-medium md:font-semibold text-[#141A21] focus:outline-none tabular-nums"
+                            />
+                            <span className="font-mono text-[13px] font-medium md:font-semibold text-[#141A21]">
+                              kg
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleStepPreOrderQty(PRE_ORDER_STEP_KG)
+                            }
+                            aria-label={`Tambah jumlah ${formatCatalogDisplayTitle(
+                              selectedPreOrderProduct
+                            )}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-[12px] md:text-[13px] leading-snug md:leading-[19px] text-[#44474B]">
+                        Stok {formatWeight(selectedPreOrderAvailStock)}{' '}
+                        tersedia. Pre-order untuk jumlah di atas stok.
+                      </p>
+                    </>
+                  ) : null}
+                </section>
+              ) : activeItems.length === 0 ? (
                 <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-6 text-center space-y-3">
                   <p className="text-sm text-[#44474B]">
                     Belum ada produk dipilih dari Keranjang Saya.
@@ -799,32 +938,19 @@ export default function BuyerCheckoutPage() {
                   </div>
                 </section>
               ) : (
-                <div className="space-y-4">
+                <div className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 space-y-2.5 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:space-y-4">
                   {activeItems.map((item) => {
                     const displayTitle = formatCatalogDisplayTitle(item)
+                    const mobileTitle = formatMobileCatalogTitle(item)
                     const productImage = getCatalogProductImage(item)
-                    const latestProd = catalogById.get(
-                      item.product_id || item.catalog_key
-                    )
-                    const availStock = Number(
-                      latestProd?.available_stock_kg ?? item.available_kg ?? 0
-                    )
-                    const isFlashInPreOrder =
-                      isPreOrder &&
-                      (item.category || '').toUpperCase() === 'FLASH_SALE'
 
                     return (
                       <section
                         key={item.catalog_key}
-                        className={[
-                          'rounded-[12px] border bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
-                          isFlashInPreOrder
-                            ? 'border-[#AE2D3F]/45'
-                            : 'border-[#D8DCE2]',
-                        ].join(' ')}
+                        className="flex items-center justify-between gap-2.5 md:rounded-[12px] md:border md:border-[#D8DCE2] md:bg-white md:p-5 lg:p-6 md:gap-4"
                       >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div className="w-[56px] h-[56px] rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
+                        <div className="flex items-center gap-2.5 md:gap-4 min-w-0 flex-1">
+                          <div className="w-[44px] h-[44px] md:w-[56px] md:h-[56px] rounded-[8px] md:rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
                             <img
                               src={productImage}
                               alt={displayTitle}
@@ -833,173 +959,39 @@ export default function BuyerCheckoutPage() {
                           </div>
 
                           <div className="min-w-0 space-y-0.5">
-                            <p className="text-[15px] font-semibold leading-[22px] text-[#141A21] truncate">
-                              {displayTitle}
+                            <p className="text-[13px] md:text-[15px] font-semibold leading-snug md:leading-[22px] text-[#141A21] truncate">
+                              <span className="md:hidden">{mobileTitle}</span>
+                              <span className="hidden md:inline">
+                                {displayTitle}
+                              </span>
                             </p>
-                            <p className="text-[13px] leading-[19px] text-[#44474B] tabular-nums">
+                            <p className="text-[12px] md:text-[13px] leading-snug md:leading-[19px] text-[#44474B] tabular-nums">
                               {formatRupiah(item.price_per_kg)} / kg
-                              {isPreOrder
-                                ? ` · Stok katalog ${formatWeight(availStock)}`
-                                : ''}
                             </p>
-                            {isFlashInPreOrder ? (
-                              <p className="text-[11.5px] font-medium text-[#AE2D3F]">
-                                Pre-Order khusus produk Premium; hapus item ini.
-                              </p>
-                            ) : null}
                           </div>
                         </div>
 
-                        {isPreOrder ? (
-                          <div className="flex items-center justify-end gap-2 shrink-0">
-                            <div className="inline-flex items-center rounded-[8px] border border-[#D8DCE2] bg-[#EFF1F4] px-1.5 py-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleUpdatePreOrderItemQty(
-                                    item.catalog_key,
-                                    Math.max(1, roundKgValue(item.qty_kg - 5))
-                                  )
-                                }
-                                aria-label={`Kurangi ${displayTitle}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <input
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                inputMode="decimal"
-                                aria-label={`Jumlah kg ${displayTitle}`}
-                                value={item.qty_kg}
-                                onChange={(e) => {
-                                  const parsed = roundKgValue(e.target.value)
-                                  if (parsed > 0) {
-                                    handleUpdatePreOrderItemQty(
-                                      item.catalog_key,
-                                      parsed
-                                    )
-                                  }
-                                }}
-                                className="w-12 bg-transparent text-center font-mono text-[14px] font-semibold text-[#141A21] focus:outline-none tabular-nums"
-                              />
-                              <span className="pr-1 font-mono text-[13px] font-semibold text-[#141A21]">
-                                kg
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleUpdatePreOrderItemQty(
-                                    item.catalog_key,
-                                    roundKgValue(item.qty_kg + 5)
-                                  )
-                                }
-                                aria-label={`Tambah ${displayTitle}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-
-                            {activeItems.length > 1 || isFlashInPreOrder ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleRemovePreOrderItem(item.catalog_key)
-                                }
-                                aria-label={`Hapus ${displayTitle}`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#44474B] hover:bg-[#FDF2F4] hover:text-[#AE2D3F] transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="text-[15px] font-semibold leading-[22px] text-[#141A21] tabular-nums shrink-0 self-end sm:self-center">
-                            {formatWeight(item.qty_kg)}
-                          </span>
-                        )}
+                        <span className="text-[13px] md:text-[15px] font-semibold leading-snug md:leading-[22px] text-[#141A21] tabular-nums shrink-0">
+                          {formatWeight(item.qty_kg)}
+                        </span>
                       </section>
                     )
                   })}
                 </div>
               )}
 
-              {/* Panel Tambah Produk khusus Mode PRE_ORDER (Multi-Item Premium) */}
-              {isAddProductPanelVisible ? (
-                <section className="rounded-[12px] border border-dashed border-[#B8C0CC] bg-white p-5 space-y-3">
-                  <p className="text-xs font-semibold text-[#141A21]">
-                    + Tambah produk ke pengajuan (khusus kategori Premium)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                    <div className="sm:col-span-6 space-y-1">
-                      <label
-                        htmlFor="preorder-product-select"
-                        className="block text-[11px] font-medium text-[#44474B]"
-                      >
-                        Produk Premium
-                      </label>
-                      <select
-                        id="preorder-product-select"
-                        value={preOrderProductId}
-                        onChange={(e) => setPreOrderProductId(e.target.value)}
-                        className="w-full h-10 rounded-[8px] border border-[#D8DCE2] bg-white px-3 text-xs sm:text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
-                      >
-                        {preOrderSelectableProducts.map((prod) => (
-                          <option key={prod.product_id} value={prod.product_id}>
-                            {formatCatalogDisplayTitle(prod)} (
-                            {formatRupiah(prod.price_per_kg)}/kg · stok{' '}
-                            {formatWeight(prod.available_stock_kg)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-3 space-y-1">
-                      <label
-                        htmlFor="preorder-qty-input"
-                        className="block text-[11px] font-medium text-[#44474B]"
-                      >
-                        Jumlah (kg)
-                      </label>
-                      <input
-                        id="preorder-qty-input"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        inputMode="decimal"
-                        value={preOrderQtyInput}
-                        onChange={(e) => setPreOrderQtyInput(e.target.value)}
-                        className="w-full h-10 rounded-[8px] border border-[#D8DCE2] bg-white px-3 font-mono text-xs sm:text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-3">
-                      <button
-                        type="button"
-                        onClick={handleAddPreOrderProduct}
-                        className="w-full h-10 rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] text-xs font-semibold text-white transition-colors"
-                      >
-                        Tambah
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              {/* Kartu Data penerima (Grid 2 kolom + Lokasi & Tanggal) */}
-              <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-5 sm:p-6 space-y-4">
+              {/* Kartu Data penerima (Grid 2 kolom di >= sm, 1 kolom di mobile) */}
+              <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-2.5 md:space-y-4">
                 <h2 className="text-[15px] font-semibold leading-[22px] text-[#141A21]">
                   Data penerima
                 </h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-4">
                   {/* Nama usaha / pembeli */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1 md:space-y-1.5">
                     <label
                       htmlFor="buyer-business-name"
-                      className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                      className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                     >
                       Nama usaha / pembeli
                     </label>
@@ -1009,15 +1001,15 @@ export default function BuyerCheckoutPage() {
                       readOnly
                       value={selectedLocation?.name || ''}
                       placeholder="Pilih lokasi pengiriman"
-                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3.5 text-[14px] text-[#141A21] focus:outline-none cursor-default"
+                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3 md:px-3.5 text-[14px] text-[#141A21] focus:outline-none cursor-default"
                     />
                   </div>
 
                   {/* Jenis pembeli */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1 md:space-y-1.5">
                     <label
                       htmlFor="buyer-business-type"
-                      className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                      className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                     >
                       Jenis pembeli
                     </label>
@@ -1026,15 +1018,15 @@ export default function BuyerCheckoutPage() {
                       type="text"
                       readOnly
                       value={buyerTypeDisplay}
-                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3.5 text-[14px] text-[#141A21] focus:outline-none cursor-default"
+                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3 md:px-3.5 text-[14px] text-[#141A21] focus:outline-none cursor-default"
                     />
                   </div>
 
                   {/* Nama penerima */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1 md:space-y-1.5">
                     <label
                       htmlFor="recipient-name"
-                      className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                      className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                     >
                       Nama penerima
                     </label>
@@ -1045,15 +1037,15 @@ export default function BuyerCheckoutPage() {
                       placeholder="Pak Made Santosa"
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
-                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3.5 text-[14px] text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] transition-colors"
+                      className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3 md:px-3.5 text-[14px] text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] transition-colors"
                     />
                   </div>
 
                   {/* Nomor HP penerima */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1 md:space-y-1.5">
                     <label
                       htmlFor="recipient-phone"
-                      className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                      className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                     >
                       Nomor HP penerima
                     </label>
@@ -1070,7 +1062,7 @@ export default function BuyerCheckoutPage() {
                       }}
                       onBlur={() => setPhoneTouched(true)}
                       className={[
-                        'w-full h-11 rounded-[8px] border bg-white px-3.5 font-mono text-[14px] text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none transition-colors',
+                        'w-full h-11 rounded-[8px] border bg-white px-3 md:px-3.5 font-mono text-[14px] text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none transition-colors',
                         phoneTouched && recipientPhoneError
                           ? 'border-[#AE2D3F] ring-1 ring-[#AE2D3F]/20 focus:border-[#AE2D3F]'
                           : 'border-[#D8DCE2] focus:border-[#004E5E]',
@@ -1088,10 +1080,10 @@ export default function BuyerCheckoutPage() {
                 </div>
 
                 {/* Lokasi pengiriman */}
-                <div className="space-y-1.5">
+                <div className="space-y-1 md:space-y-1.5">
                   <label
                     htmlFor="delivery-location"
-                    className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                    className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                   >
                     Lokasi pengiriman
                   </label>
@@ -1101,7 +1093,7 @@ export default function BuyerCheckoutPage() {
                     disabled={loadingInit || locations.length === 0}
                     value={deliveryLocationId}
                     onChange={handleLocationChange}
-                    className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3.5 text-[14px] text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-50 transition-colors"
+                    className="w-full h-11 rounded-[8px] border border-[#D8DCE2] bg-white px-3 md:px-3.5 text-[14px] text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-50 transition-colors"
                   >
                     {locations.map((loc) => (
                       <option key={loc.location_id} value={loc.location_id}>
@@ -1112,10 +1104,10 @@ export default function BuyerCheckoutPage() {
                 </div>
 
                 {/* Tanggal kirim / Tanggal kirim yang diminta */}
-                <div className="space-y-1.5">
+                <div className="space-y-1 md:space-y-1.5">
                   <label
                     htmlFor="checkout-delivery-date"
-                    className="block text-[12px] font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
+                    className="block text-[12px] font-normal md:font-medium leading-[16px] tracking-[0.1px] text-[#44474B]"
                   >
                     {isPreOrder
                       ? 'Tanggal kirim yang diminta'
@@ -1127,9 +1119,11 @@ export default function BuyerCheckoutPage() {
                     minDate={todayStr}
                     recommendedMinDate={recommendedMinDate}
                     footerHint={calendarFooterHint}
+                    popoverPosition="bottom-mobile"
+                    triggerClassName="rounded-[8px]"
                     onChange={handleDateChange}
                   />
-                  <p className="text-[13px] leading-[19px] text-[#44474B]">
+                  <p className="text-[12px] md:text-[13px] leading-[17px] md:leading-[19px] text-[#44474B]">
                     {isPreOrder
                       ? 'Jadwal akhir ditentukan setelah negosiasi.'
                       : 'Tanggal kirim mengikuti lead time kategori produk; tanggal yang terlalu dekat akan ditolak dengan penjelasan.'}
@@ -1139,40 +1133,49 @@ export default function BuyerCheckoutPage() {
             </div>
 
             {/* Kolom Kanan: Ringkasan, Pembayaran Disimulasikan, Info Pre-Order, Aksi */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="lg:col-span-5 space-y-[14px] md:space-y-4">
               {/* Kartu Ringkasan */}
-              <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-5 sm:p-6 space-y-4">
+              <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-2.5 md:space-y-4">
                 <h2 className="text-[15px] font-semibold leading-[22px] text-[#141A21]">
                   Ringkasan
                 </h2>
 
                 {itemSubtotals.length === 0 ? (
-                  <div className="flex items-center justify-between text-[14px] text-[#44474B]">
+                  <div className="flex items-center justify-between text-[13px] md:text-[14px] text-[#44474B]">
                     <span>Belum ada item dipilih</span>
                     <span className="tabular-nums">Rp0</span>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {!isPreOrder ? (
-                      <p className="text-[14px] leading-[21px] text-[#44474B]">
+                      <p className="hidden md:block text-[14px] leading-[21px] text-[#44474B]">
                         Subtotal
                       </p>
                     ) : null}
                     {itemSubtotals.map((item) => (
                       <div
                         key={item.catalog_key}
-                        className="flex items-center justify-between gap-3 text-[14px] leading-[21px]"
+                        className="flex items-center justify-between gap-3 text-[13px] md:text-[14px] leading-snug md:leading-[21px]"
                       >
                         <span
                           className={
                             isPreOrder
                               ? 'text-[#44474B]'
-                              : 'font-semibold text-[#44474B]'
+                              : 'text-[#44474B] md:font-semibold'
                           }
                         >
-                          {isPreOrder
-                            ? `Subtotal ${formatWeight(item.qty_kg)} ${formatShortProductLabel(item)}`
-                            : formatCatalogDisplayTitle(item)}
+                          {isPreOrder ? (
+                            `Subtotal ${formatWeight(item.qty_kg)} ${formatShortProductLabel(item)}`
+                          ) : (
+                            <>
+                              <span className="md:hidden">
+                                {formatMobileCatalogTitle(item)}
+                              </span>
+                              <span className="hidden md:inline">
+                                {formatCatalogDisplayTitle(item)}
+                              </span>
+                            </>
+                          )}
                         </span>
                         <span className="text-[#141A21] tabular-nums shrink-0">
                           {formatRupiah(item.subtotal)}
@@ -1183,11 +1186,11 @@ export default function BuyerCheckoutPage() {
                 )}
 
                 {/* Kotak Sorotan Total */}
-                <div className="rounded-[12px] bg-[#EFF1F4] p-4 flex items-center justify-between gap-3">
-                  <span className="text-[15px] font-semibold leading-[22px] text-[#141A21]">
+                <div className="rounded-[8px] md:rounded-[12px] bg-[#F5F6F8] md:bg-[#EFF1F4] p-3 md:p-4 flex items-center justify-between gap-3">
+                  <span className="text-[13px] md:text-[15px] font-semibold leading-[22px] text-[#141A21]">
                     {isPreOrder ? 'Perkiraan (belum final)' : 'Total'}
                   </span>
-                  <span className="font-display text-[24px] font-semibold leading-[30px] tracking-[-0.25px] text-[#141A21] tabular-nums">
+                  <span className="font-display text-[22px] md:text-[24px] font-semibold leading-none md:leading-[30px] tracking-[-0.25px] text-[#141A21] tabular-nums">
                     {formatRupiah(grandTotal)}
                   </span>
                 </div>
@@ -1198,7 +1201,7 @@ export default function BuyerCheckoutPage() {
 
               {/* Khusus PRE_ORDER: Kartu Info Setelah Pengajuan Dikirim */}
               {isPreOrder ? (
-                <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-5 sm:p-6 space-y-2">
+                <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-2">
                   <h2 className="text-[15px] font-semibold leading-[22px] text-[#141A21]">
                     Setelah pengajuan dikirim
                   </h2>
@@ -1209,6 +1212,32 @@ export default function BuyerCheckoutPage() {
                   </p>
                 </section>
               ) : null}
+
+              {/* Tombol Aksi Mobile Inline (TIDAK sticky sesuai Figma 2157:320-323 & 2157:403-406) */}
+              <div className="md:hidden space-y-[14px]">
+                <button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    loadingInit ||
+                    activeItems.length === 0 ||
+                    Boolean(checkoutValidationError)
+                  }
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] py-[14px] text-[13px] font-semibold leading-none text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+                >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : null}
+                  <span>{submitButtonLabel}</span>
+                </button>
+
+                <Link
+                  to="/pembeli/katalog"
+                  className="w-full inline-flex items-center justify-center rounded-[8px] border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] py-[13px] text-[13px] font-semibold leading-none text-[#141A21] transition-colors"
+                >
+                  Kembali ke Katalog
+                </Link>
+              </div>
 
               {/* Baris Tombol Aksi Kanan Bawah (Desktop >= md) */}
               <div className="hidden md:flex items-center justify-end gap-4 pt-2">
@@ -1237,23 +1266,6 @@ export default function BuyerCheckoutPage() {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Sticky Bottom CTA Mobile (< md) */}
-        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-[#D8DCE2] bg-white px-4 py-3.5 md:hidden">
-          <button
-            type="submit"
-            disabled={
-              submitting ||
-              loadingInit ||
-              activeItems.length === 0 ||
-              Boolean(checkoutValidationError)
-            }
-            className="w-full inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] py-3 text-sm font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
-          >
-            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            <span>{submitButtonLabel}</span>
-          </button>
         </div>
       </form>
 

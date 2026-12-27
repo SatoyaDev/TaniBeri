@@ -267,11 +267,11 @@ export default function BuyerCatalogPage() {
 
   return (
     <>
-      <div className="space-y-7">
+      <div className="space-y-[14px] md:space-y-7">
         {/* Header Halaman + Pemilih Tanggal Kirim Ringkas */}
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="font-display font-semibold text-[32px] sm:text-[34px] leading-[1.15] tracking-[-0.015em] text-[#141A21]">
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-[14px] md:gap-4">
+          <div className="space-y-2 md:space-y-1">
+            <h1 className="font-display font-semibold text-[26px] md:text-[34px] leading-tight md:leading-[1.15] tracking-[-0.015em] text-[#141A21]">
               E-Katalog Stroberi Bedugul
             </h1>
             <p className="text-[13px] leading-[19px] text-[#44474B] max-w-xl">
@@ -281,7 +281,7 @@ export default function BuyerCatalogPage() {
             </p>
           </div>
 
-          <div className="relative inline-flex items-center self-start md:self-auto rounded-[8px] border border-[#CCD1D9] bg-white px-3.5 py-2.5 text-[13px] text-[#1A1F26] hover:border-[#94A3B8] focus-within:border-[#004E5E] transition-colors">
+          <div className="relative inline-flex items-center self-end md:self-auto rounded-[8px] border border-[#CCD1D9] bg-white px-3.5 py-2.5 text-[13px] text-[#1A1F26] hover:border-[#94A3B8] focus-within:border-[#004E5E] transition-colors">
             <span className="pointer-events-none select-none whitespace-nowrap">
               Tanggal kirim:{' '}
               <span className="font-medium">
@@ -329,26 +329,26 @@ export default function BuyerCatalogPage() {
           </div>
         ) : null}
 
-        {/* Grid 4 Kartu Produk Berry Slate */}
+        {/* Grid 4 Kartu Produk Berry Slate (2 kolom di mobile sesuai Figma 2157:75) */}
         {loadingCatalog && products.length === 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-[10px] md:gap-4">
             {[1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}
-                className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 space-y-3 animate-pulse"
+                className="rounded-[12px] border border-[#D8DCE2] bg-white p-2 md:p-4 space-y-2 md:space-y-3 animate-pulse"
               >
-                <div className="w-full aspect-[16/10] rounded-[12px] bg-[#EFF1F4]" />
+                <div className="w-full aspect-[156/103] md:aspect-[16/10] rounded-[8px] md:rounded-[12px] bg-[#EFF1F4]" />
                 <div className="h-5 w-16 rounded bg-[#EFF1F4]" />
                 <div className="h-4 w-4/5 rounded bg-[#EFF1F4]" />
                 <div className="h-6 w-2/3 rounded bg-[#EFF1F4]" />
-                <div className="h-10 w-full rounded-[8px] bg-[#EFF1F4]" />
+                <div className="h-9 md:h-10 w-full rounded-[8px] bg-[#EFF1F4]" />
               </div>
             ))}
           </div>
         ) : (
           <section
             aria-label="Daftar produk stroberi"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-[10px] md:gap-4"
           >
             {products.map((product) => {
               const availKg = Number(product.available_stock_kg || 0)
@@ -369,11 +369,11 @@ export default function BuyerCatalogPage() {
               return (
                 <article
                   key={product.product_id}
-                  className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-4 hover:border-[#B8C0CC] transition-colors"
+                  className="rounded-[12px] border border-[#D8DCE2] bg-white p-2 md:p-4 flex flex-col justify-between gap-2 md:gap-4 hover:border-[#B8C0CC] transition-colors"
                 >
                   <div>
                     {/* Foto Stroberi Lokal */}
-                    <div className="w-full aspect-[16/10] rounded-[12px] overflow-hidden bg-[#E6E9EE]">
+                    <div className="w-full aspect-[156/103] md:aspect-[16/10] rounded-[8px] md:rounded-[12px] overflow-hidden bg-[#E6E9EE]">
                       <img
                         src={productImage}
                         alt={displayTitle}
@@ -382,13 +382,13 @@ export default function BuyerCatalogPage() {
                     </div>
 
                     {/* Pill Kategori */}
-                    <div className="mt-4">
+                    <div className="mt-1.5 md:mt-4">
                       <span
                         className={[
-                          'inline-flex items-center rounded-[4px] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
+                          'inline-flex items-center rounded-[4px] px-2 py-[3px] md:py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
                           isPremium
-                            ? 'bg-[#E4F0F4] text-[#2E4152]'
-                            : 'bg-[#FFEDEC] text-[#680018]',
+                            ? 'bg-[#E7F4F8] md:bg-[#E4F0F4] text-[#2E4152]'
+                            : 'bg-[#FDECEE] md:bg-[#FFEDEC] text-[#680018]',
                         ].join(' ')}
                       >
                         {isPremium ? 'Premium' : 'Flash sale'}
@@ -396,23 +396,23 @@ export default function BuyerCatalogPage() {
                     </div>
 
                     {/* Nama Produk & Harga */}
-                    <h2 className="mt-1.5 text-[15px] font-semibold leading-[22px] text-[#141A21]">
+                    <h2 className="mt-1.5 text-[13px] md:text-[15px] font-semibold leading-[16px] md:leading-[22px] min-h-[32px] md:min-h-0 text-[#141A21]">
                       {displayTitle}
                     </h2>
-                    <p className="mt-0.5 font-display text-[20px] font-semibold leading-[27.5px] text-[#141A21] tabular-nums">
+                    <p className="mt-1 md:mt-0.5 font-display text-[19px] md:text-[20px] font-semibold leading-tight md:leading-[27.5px] text-[#141A21] tabular-nums">
                       {formatRupiah(product.price_per_kg)} / kg
                     </p>
 
-                    {/* Divider + Stok & Kesegaran */}
-                    <div className="mt-2 pt-1.5 border-t border-[#D8DCE2]">
+                    {/* Stok & Kesegaran (2 baris vertikal tanpa garis di mobile; sejajar + divider di desktop) */}
+                    <div className="mt-1.5 md:mt-2 md:pt-1.5 md:border-t md:border-[#D8DCE2] min-h-[32px] md:min-h-0">
                       {isOutOfStock ? (
-                        <p className="text-[13px] font-semibold text-[#AE2D3F] leading-[19px]">
+                        <p className="text-[12px] md:text-[13px] font-semibold text-[#AE2D3F] leading-[16px] md:leading-[19px]">
                           {useAutoDeliveryDate && !leadTimeUnmet
                             ? 'Stok habis'
                             : 'Stok habis untuk tanggal ini'}
                         </p>
                       ) : (
-                        <div className="flex items-center justify-between gap-2 text-[13px] leading-[19px]">
+                        <div className="flex flex-col gap-0.5 md:flex-row md:items-center md:justify-between md:gap-2 text-[12px] md:text-[13px] leading-[15px] md:leading-[19px]">
                           <span className="text-[#44474B] tabular-nums">
                             Stok {formatWeight(availKg)}
                           </span>
@@ -428,21 +428,21 @@ export default function BuyerCatalogPage() {
                       )}
                     </div>
 
-                    {/* Deskripsi Singkat */}
-                    <p className="mt-1.5 text-[13px] leading-[19px] text-[#44474B] min-h-[2.75rem]">
+                    {/* Deskripsi Singkat (hanya tampil di >= md; di mobile disembunyikan sesuai Figma 2157:75) */}
+                    <p className="hidden md:block mt-1.5 text-[13px] leading-[19px] text-[#44474B] min-h-[2.75rem]">
                       {getCardDescription(product)}
                     </p>
                   </div>
 
                   {/* CTA Penuh */}
-                  <div className="pt-1">
+                  <div className="pt-0.5 md:pt-1">
                     {isOutOfStock ? (
                       canPreOrder ? (
                         <Link
                           to={`/pembeli/checkout?mode=PRE_ORDER&product=${encodeURIComponent(
                             product.product_id
                           )}`}
-                          className="w-full h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors"
+                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors text-center"
                         >
                           Ajukan Pre-Order
                         </Link>
@@ -450,7 +450,7 @@ export default function BuyerCatalogPage() {
                         <button
                           type="button"
                           disabled
-                          className="w-full h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EFF1F4] border border-[#D8DCE2] px-4 text-[12px] font-semibold tracking-[0.1px] text-[#94A3B8] cursor-not-allowed"
+                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EBEDF0] md:bg-[#EFF1F4] md:border md:border-[#D8DCE2] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-[#44474B] md:text-[#94A3B8] cursor-not-allowed"
                         >
                           Stok habis
                         </button>
@@ -459,7 +459,7 @@ export default function BuyerCatalogPage() {
                       <button
                         type="button"
                         onClick={() => handleAddToCart(product)}
-                        className="w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] px-4 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AE2D3F]"
+                        className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center gap-1 md:gap-1.5 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] px-2 md:px-4 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AE2D3F]"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Keranjang</span>
@@ -473,8 +473,8 @@ export default function BuyerCatalogPage() {
         )}
 
         {/* Banner Bawah Pre-Order */}
-        <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
+        <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+          <div className="space-y-1.5 sm:space-y-1">
             <h2 className="text-[15px] sm:text-[16px] font-semibold text-[#141A21]">
               Butuh jumlah besar atau stok tidak cukup?
             </h2>
@@ -486,7 +486,7 @@ export default function BuyerCatalogPage() {
 
           <Link
             to="/pembeli/checkout?mode=PRE_ORDER"
-            className="inline-flex items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] h-[40px] px-6 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] py-[14px] sm:py-0 sm:h-[40px] px-4 sm:px-6 text-[13px] sm:text-[12px] font-semibold tracking-[0.1px] text-white transition-colors shrink-0"
           >
             Ajukan Pre-Order
           </Link>
