@@ -13,7 +13,9 @@ TARGET = Path(__file__).resolve().parents[2] / "docs" / "openapi.json"
 
 
 def main() -> None:
-    text = json.dumps(app.openapi(), indent=2, ensure_ascii=False) + "\n"
+    spec = app.openapi()
+    spec["info"]["title"] = "ColdChain OS API"  # tidak ikut APP_NAME di .env laptop
+    text = json.dumps(spec, indent=2, ensure_ascii=False) + "\n"
     TARGET.write_text(text, encoding="utf-8", newline="\n")
     print(f"Tersimpan: {TARGET}")
 

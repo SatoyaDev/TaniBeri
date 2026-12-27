@@ -31,7 +31,7 @@ Untuk mengganti data lama dengan data seed terbaru, panggil `POST /api/demo/rese
 1. `GET /api/health` → `database: ok`.
 2. `GET /api/environment` → lihat `is_fallback_static`. `false` berarti BMKG terjangkau dari server.
 3. `GET /api/health` lagi → `bmkg` mengikuti hasil percobaan terakhir.
-4. Bila memakai Gemini: `llm` tidak lagi `unavailable`. Uji panggilan asli di laptop dengan `uv run python -m scripts.llm_smoke` (dari `backend/`).
+4. Bila memakai Gemini: `llm` menjadi `ok`. Itu hanya berarti key terisi, bukan bahwa panggilan berhasil atau `GEMINI_MODEL` benar. Uji panggilan asli di laptop dengan `uv run python -m scripts.llm_smoke` (dari `backend/`).
 
 ## Frontend
 Dari folder `frontend/`: `npm ci`, lalu `npm run build`; hasil statis ada di `dist/`. Set `VITE_API_BASE_URL` ke alamat backend **saat build**, biarkan `VITE_USE_MOCK` kosong, dan tambahkan origin frontend ke `CORS_ORIGINS` backend. Aplikasi memakai React Router, jadi penyedia harus mengarahkan semua path ke `index.html`.

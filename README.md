@@ -22,7 +22,8 @@ Development. **Seluruh data dan parameter domain masih data contoh (dummy).**
 ### Batas peran AI
 
 Angka rute dan biaya hanya berasal dari `backend/app/domain/routing.py`. LLM tidak boleh
-mengubahnya; penjelasan yang memuat angka di luar hasil perhitungan ditolak. Agen tidak
+mengubahnya; penjelasan yang memuat angka di luar data sistem (selain pembulatan dan bilangan
+hitung kecil) ditolak. Agen tidak
 menyetujui rencana atau memberangkatkan truk sendiri. Proyek ini **tidak** melatih model
 machine learning sendiri.
 
@@ -84,12 +85,12 @@ uv run python -m app.seed     # hanya untuk database kosong
 uv run uvicorn app.main:app --port 8000 --workers 1
 ```
 
-Di PowerShell, perintahnya sama. Jalankan dengan **satu worker**: jam simulasi disimpan di memori.
+Perintah di atas juga berjalan di PowerShell. Jalankan dengan **satu worker**: jam simulasi disimpan di memori.
 
 **2. Frontend** (terminal kedua):
 
 ```bash
-cd coldchain-os/frontend
+cd coldchain-os/frontend      # dari folder tempat git clone dijalankan
 npm ci
 npm run dev
 ```
@@ -100,7 +101,7 @@ interaktif di `http://localhost:8000/docs`.
 **Tes dan pemeriksaan:**
 
 ```bash
-cd backend
+cd backend                    # mulai dari folder root repo
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
@@ -120,9 +121,10 @@ Jam aplikasi adalah jam simulasi, mulai 19 Desember 2026 12.00 WITA.
 4. Kembali ke **Rencana** dan tekan **Berangkat**.
 5. Buka **Mode Demo**, tekan **+4 jam** dua kali sampai truk kembali.
 6. **Masuk sebagai Pembeli**, buka **Pesanan Saya**, tekan **Konfirmasi Diterima**.
-7. Lihat **Kas & Dampak**: biaya logistik dan nota petani terisi.
+7. Lihat **Kas & Dampak**: biaya logistik per kg terisi (sebelumnya kosong) dan nota petani
+   bertambah.
 
-Alur yang sama diuji otomatis lewat API di `backend/tests/api/test_e2e_demo.py`.
+Alur utama yang serupa diuji otomatis lewat API di `backend/tests/api/test_e2e_demo.py`.
 
 Contoh panggilan API:
 
@@ -130,6 +132,8 @@ Contoh panggilan API:
 curl http://localhost:8000/api/ai/recommendations
 curl -X POST http://localhost:8000/api/demo/reset    # menghapus lalu mengisi ulang data
 ```
+
+Di Windows PowerShell 5.1, ketik `curl.exe`, bukan `curl`.
 
 Spesifikasi lengkap: [kontrak API](docs/API_CONTRACT.md) dan [openapi.json](docs/openapi.json).
 Panduan deploy: [docs/DEPLOY.md](docs/DEPLOY.md).

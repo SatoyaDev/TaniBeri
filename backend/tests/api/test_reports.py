@@ -33,3 +33,4 @@ def test_tanpa_penjualan_nilai_null(client: TestClient) -> None:
     assert body["sold_kg"] == 0
     assert body["avg_farmer_price_per_kg"] is None
     assert body["kas_per_kg_potential"] is None
+    assert body["logistics_cost_per_kg"] is None

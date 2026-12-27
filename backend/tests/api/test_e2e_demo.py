@@ -5,6 +5,8 @@ setujui, tandai siap, berangkatkan, maju waktu, konfirmasi terima, laporan dampa
 LLM diblokir (lihat ``conftest``), jadi yang diuji adalah jalur aturan.
 """
 
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -12,6 +14,13 @@ from fastapi.testclient import TestClient
 from tests.api.conftest import batch_payload
 
 BASE = "/api/ai/recommendations"
+# BR-10: tidak satu pun boleh muncul di katalog pembeli.
+SECRET_FIELDS = {
+    "floor_price_per_kg",
+    "upper_bound_price_per_kg",
+    "production_cost_per_kg",
+    "farmer_margin_per_kg",
+}
 
 
 def call(client: TestClient, method: str, path: str, body: Any = None, status: int = 200) -> Any:
@@ -35,14 +44,18 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     batch = call(client, "POST", "/api/batches", batch_payload(), status=201)
     assert batch["routing_decision_status"] == "MENUNGGU_KEPUTUSAN"
     decisions = {"decisions": [{"batch_id": batch["batch_id"], "route": "COLD_STORAGE"}]}
-    call(client, "POST", "/api/batches/routing-decisions", decisions)
+    decided = call(client, "POST", "/api/batches/routing-decisions", decisions)[0]
+    assert decided["storage_route"] == "COLD_STORAGE"
+    assert decided["routing_decision_status"] != "MENUNGGU_KEPUTUSAN"
 
     # Katalog tidak membocorkan harga dasar (BR-10); pembeli memesan.
     catalog = call(client, "GET", "/api/catalog")
-    assert catalog and all("floor_price_per_kg" not in item for item in catalog)
+    assert catalog and not any(SECRET_FIELDS & item.keys() for item in catalog)
     product = next(i for i in catalog if i["tier"] == "PREMIUM" and i["available_stock_kg"] >= 2)
     locations = call(client, "GET", "/api/delivery-locations")
     location = next(x["location_id"] for x in locations if x["location_type"] == "PEMBELI")
+    now = call(client, "GET", "/api/environment")["simulated_now"]
+    delivery = (date.fromisoformat(now[:10]) + timedelta(days=2)).isoformat()  # H+2 (BR-17)
     new_order = call(
         client,
         "POST",
@@ -53,18 +66,23 @@ def test_alur_demo_utuh(client: TestClient) -> None:
             "recipient_name": "Penerima Uji",
             "recipient_phone": "081200000999",
             "delivery_location_id": location,
-            "delivery_date": "2026-12-21",  # H+2 untuk PREMIUM (BR-17)
+            "delivery_date": delivery,
             "items": [{"product_id": product["product_id"], "qty_kg": 2.0}],
         },
         status=201,
     )
     assert new_order["delivery_status"] == "SEDANG_DISIAPKAN"
 
+    # Batch yang baru diputuskan masuk draf otomatis (BR-25). Pesanan H+2 di atas belum
+    # punya draf karena tanggalnya masih di luar jangkauan perencanaan.
+    drafts = call(client, "GET", BASE)
+    assert any(batch["batch_id"] in p["batch_ids"] for p in drafts)
+
     # Sebelum ada trip selesai, biaya per kg belum bisa dihitung (bukan Rp0).
     assert call(client, "GET", "/api/impact-summary")["logistics_cost_per_kg"] is None
 
     # Manusia menolak; sistem merevisi; manusia menyetujui (BR-05).
-    # Rencana hari ini dari seed; pesanan H+2 di atas punya draf sendiri (BR-25).
+    # Rencana hari ini dari seed (kontrak §7).
     first = find_plan(client, "REC-AI-101")
     revised = call(
         client,
@@ -78,32 +96,44 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     approved = call(client, "POST", f"{BASE}/{plan_id}/approve")
     assert approved["status"] == "DISETUJUI"
 
-    outbound = [
-        o["order_id"]
-        for o in call(client, "GET", "/api/orders")
-        if o["trip_recommendation_id"] == plan_id and o["delivery_leg"] == "OUTBOUND"
-    ]
-    assert outbound
-    for order_id in outbound:
-        call(
+    # "Muatan HUB" = pesanan yang punya baris muat di stop HUB (BR-15).
+    hub_orders = sorted({c["order_id"] for c in approved["stops"][0]["loads"] if c["order_id"]})
+    assert hub_orders
+    for order_id in hub_orders:
+        ready = call(
             client,
             "PATCH",
             f"/api/orders/{order_id}/status",
             {"delivery_status": "SIAP_DIKIRIM"},
         )
+        assert ready["delivery_status"] == "SIAP_DIKIRIM"
     assert call(client, "POST", f"{BASE}/{plan_id}/dispatch")["status"] == "BERJALAN"
+    for order_id in hub_orders:
+        assert find_order(client, order_id)["delivery_status"] == "SEDANG_DIKIRIM"
+    before = call(client, "GET", "/api/impact-summary")
 
-    # Jam simulasi maju sampai truk kembali, lalu pembeli mengonfirmasi terima.
+    # Jam simulasi maju sampai truk kembali. Pesanan tidak selesai sendiri: pembeli
+    # yang mengonfirmasi terima.
     call(client, "POST", "/api/simulate/advance-time", {"hours": 8})
     done = find_plan(client, plan_id)
     assert done["status"] == "SELESAI"
-    for order_id in outbound:
-        assert find_order(client, order_id)["arrived_at"] is not None
+    received_kg = Decimal("0")
+    for order_id in hub_orders:
+        arrived = find_order(client, order_id)
+        assert arrived["delivery_status"] == "SEDANG_DIKIRIM" and arrived["arrived_at"]
         received = call(client, "POST", f"/api/orders/{order_id}/confirm-receipt", {})
         assert received["delivery_status"] == "SELESAI"
+        received_kg += sum(
+            Decimal(str(row["qty_kg"])) for item in received["items"] for row in item["allocations"]
+        )
 
     summary = call(client, "GET", "/api/impact-summary")
     cost = summary["kas_kelompok_tani"]["logistics_cost_total"]
-    assert cost == done["metrics"]["total_cost"]
-    assert summary["logistics_cost_per_kg"] is not None
-    assert call(client, "GET", "/api/farmer-statements")
+    assert cost == done["metrics"]["total_cost"] > 0
+    sold = Decimal(str(summary["sold_kg"]))
+    assert received_kg > 0 and sold == Decimal(str(before["sold_kg"])) + received_kg
+    per_kg = (Decimal(cost) / sold).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    assert summary["logistics_cost_per_kg"] == per_kg
+    statements = call(client, "GET", "/api/farmer-statements")
+    payable = sum(s["farmer_payable_amount"] for s in statements)
+    assert payable == summary["farmer_payable_total"] > before["farmer_payable_total"]
