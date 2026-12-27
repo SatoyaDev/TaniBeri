@@ -6,8 +6,8 @@ Penjualan offline tidak mencatat harga sehingga tidak masuk nilai uang.
 * ``hak petani = sum ROUND_HALF_UP(kg_terjual x floor batch)`` per baris batch.
 * ``surplus bruto = pendapatan - hak petani``; ``kas bersih = surplus - biaya trip SELESAI``.
 * ``susut% = susut / setoran x 100``; ``susut terhindar = setoran x (baseline - susut%) / 100``.
-* ``biaya logistik per kg = biaya trip SELESAI / kg terjual``; ``null`` bila belum ada kg
-  terjual atau belum ada trip SELESAI (biaya belum diketahui, bukan Rp0).
+* ``biaya logistik per kg = biaya trip SELESAI / kg yang dimuat trip itu`` (berat timbang ulang
+  bila ada); ``null`` bila belum ada trip SELESAI (biaya belum diketahui, bukan Rp0).
 * ``harga baseline`` = rata-rata baseline per grade, ditimbang kg terjual (kg setoran bila
   belum ada penjualan).
 """
@@ -20,8 +20,8 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.params import load_domain_params
 from app.domain.pricing import round_half_up
-from app.models import Batch
-from app.models.enums import DeliveryStatus, RecommendationStatus
+from app.models import Batch, TripRecommendation
+from app.models.enums import CargoAction, DeliveryStatus, RecommendationStatus
 from app.repositories import batch as batch_repo
 from app.repositories import order as order_repo
 from app.repositories import trip as trip_repo
@@ -52,6 +52,17 @@ def _line(batch: Batch, sold: Decimal) -> StatementLineOut:
         sold_kg=sold,
         floor_price_per_kg=batch.floor_price_per_kg,
         amount=round_half_up(sold * batch.floor_price_per_kg),
+    )
+
+
+def _carried(db: Session, trips: list[TripRecommendation]) -> Decimal:
+    """Kg yang dimuat trip: tiap muatan dihitung sekali, pada baris ``LOAD``."""
+    return _total(
+        c.qty_kg if c.actual_qty_kg is None else c.actual_qty_kg
+        for trip in trips
+        for stop in trip_repo.stops_of(db, trip.recommendation_id)
+        for c in trip_repo.cargos_of(db, stop.id)
+        if c.action == CargoAction.LOAD
     )
 
 
@@ -93,6 +104,7 @@ def impact_summary(db: Session) -> ImpactSummaryOut:
     )
     trips = trip_repo.list_all(db, status=RecommendationStatus.SELESAI)
     logistics = sum(t.total_cost for t in trips)
+    carried = _carried(db, trips)
     savings = [
         t.savings_vs_separate_trips_percent
         for t in trips
@@ -139,7 +151,7 @@ def impact_summary(db: Session) -> ImpactSummaryOut:
         farmer_price_uplift_percent=(
             round((average / baseline_price - 1) * 100, 1) if average else None
         ),
-        logistics_cost_per_kg=round_half_up(logistics / sold) if sold and trips else None,
+        logistics_cost_per_kg=round_half_up(logistics / carried) if carried else None,
         savings_vs_separate_trips_percent=(
             round_half_up(Decimal(sum(savings)) / len(savings)) if savings else None
         ),

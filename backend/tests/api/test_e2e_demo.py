@@ -117,6 +117,12 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     call(client, "POST", "/api/simulate/advance-time", {"hours": 8})
     done = find_plan(client, plan_id)
     assert done["status"] == "SELESAI"
+    # Biaya per kg dibagi kg yang diangkut trip, jadi sudah benar sebelum pembeli
+    # mengonfirmasi dan sama dengan angka di rencana (BR-14, BR-27).
+    unconfirmed = call(client, "GET", "/api/impact-summary")
+    assert unconfirmed["sold_kg"] == before["sold_kg"]
+    assert unconfirmed["logistics_cost_per_kg"] == done["metrics"]["cost_per_kg"]
+
     received_kg = Decimal("0")
     for order_id in hub_orders:
         arrived = find_order(client, order_id)
@@ -132,7 +138,12 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     assert cost == done["metrics"]["total_cost"] > 0
     sold = Decimal(str(summary["sold_kg"]))
     assert received_kg > 0 and sold == Decimal(str(before["sold_kg"])) + received_kg
-    per_kg = (Decimal(cost) / sold).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    carried = sum(
+        Decimal(str(c["qty_kg"] if c["actual_qty_kg"] is None else c["actual_qty_kg"]))
+        for stop in done["stops"]
+        for c in stop["loads"]
+    )
+    per_kg = (Decimal(cost) / carried).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     assert summary["logistics_cost_per_kg"] == per_kg
     statements = call(client, "GET", "/api/farmer-statements")
     payable = sum(s["farmer_payable_amount"] for s in statements)
