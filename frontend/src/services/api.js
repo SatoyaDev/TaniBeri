@@ -102,7 +102,7 @@ const CATALOG_TEMPLATES = [
     fallback_original_price: 55000,
     highlights: [
       'Ukuran besar dan bentuk mulus',
-      'Daya simpan panjang (> 96 jam)',
+      'Daya simpan panjang',
     ],
   },
   {
@@ -115,7 +115,7 @@ const CATALOG_TEMPLATES = [
     fallback_original_price: 42000,
     highlights: [
       'Rasa manis segar dengan ukuran bervariasi',
-      'Daya simpan panjang (> 96 jam)',
+      'Daya simpan panjang',
     ],
   },
   {

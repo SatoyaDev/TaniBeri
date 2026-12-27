@@ -12,7 +12,6 @@ import {
   DELIVERY_STATUS_LABELS,
   canCancelOrder,
   formatRupiah,
-  formatShortOrderId,
   formatWeight,
   formatWitaTime,
   getOrderAllocationSummary,
@@ -189,7 +188,7 @@ export default function BuyerOrdersPage() {
       })
       setConfirmedInSessionIds((prev) => ({ ...prev, [orderId]: true }))
       showToast(
-        `Pesanan ${formatShortOrderId(orderId)} telah dikonfirmasi diterima dan berstatus Selesai.`,
+        `Pesanan ${orderId} telah dikonfirmasi diterima dan berstatus Selesai.`,
         'success'
       )
       await triggerRefresh()
@@ -364,8 +363,8 @@ export default function BuyerOrdersPage() {
                 >
                   {/* Header Kartu: ID di kiri + Pill Tipe di kanan */}
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-[15px] font-semibold leading-none text-[#141A21]">
-                      {formatShortOrderId(order.order_id)}
+                    <h2 className="text-[15px] font-semibold leading-snug text-[#141A21] min-w-0 break-words">
+                      {order.order_id}
                     </h2>
                     <span className="inline-flex items-center rounded-[4px] border border-[#D8DCE2] bg-white px-2 py-[3px] text-[12px] font-semibold leading-none text-[#141A21] shrink-0">
                       {formatOrderTypeLabel(order.order_type)}
@@ -691,7 +690,7 @@ export default function BuyerOrdersPage() {
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-3">
                       <h2 className="font-mono text-base font-bold tracking-tight text-[#141A21]">
-                        {formatShortOrderId(order.order_id)}
+                        {order.order_id}
                       </h2>
                       <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-3 py-1 text-xs font-medium text-[#44474B] shrink-0">
                         {formatOrderTypeLabel(order.order_type)}

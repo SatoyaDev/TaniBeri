@@ -28,10 +28,10 @@ function getDefaultAddQty(product) {
 function getCardDescription(product) {
   const pid = product?.product_id
   if (pid === 'CAT-PREM-A') {
-    return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
+    return 'Ukuran besar dan bentuk mulus. Daya simpan panjang.'
   }
   if (pid === 'CAT-PREM-B') {
-    return 'Daya simpan panjang (> 96 jam).'
+    return 'Daya simpan panjang.'
   }
   if (pid === 'CAT-FLASH-A') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
@@ -42,7 +42,7 @@ function getCardDescription(product) {
   if (product?.tier === 'FLASH_SALE') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
   }
-  return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
+  return 'Ukuran besar dan bentuk mulus. Daya simpan panjang.'
 }
 
 function getFreshnessColorClass(product) {
