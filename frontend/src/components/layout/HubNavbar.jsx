@@ -47,9 +47,6 @@ export default function HubNavbar() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const isBerandaRoute =
-    location.pathname === '/hub' || location.pathname === '/hub/'
-
   const isMobileFocusRoute =
     location.pathname === '/hub/input-setoran' ||
     location.pathname.startsWith('/hub/input-setoran/') ||
@@ -102,15 +99,13 @@ export default function HubNavbar() {
             </Link>
 
             <div className="flex items-center gap-2 shrink-0">
-              {!isBerandaRoute ? (
-                <button
-                  type="button"
-                  onClick={handleOpenDemo}
-                  className="rounded-lg border border-[#D8DCE2] bg-white px-3 py-1.5 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
-                >
-                  Mode Demo
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={handleOpenDemo}
+                className="rounded-lg border border-[#D8DCE2] bg-white px-3 py-1.5 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
+              >
+                Mode Demo
+              </button>
               <button
                 type="button"
                 onClick={handleSwitchRole}
@@ -134,15 +129,13 @@ export default function HubNavbar() {
           </Link>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {!isBerandaRoute ? (
-              <button
-                type="button"
-                onClick={handleOpenDemo}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-3.5 py-2 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
-              >
-                Mode Demo
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={handleOpenDemo}
+              className="rounded-lg border border-[#D8DCE2] bg-white px-3.5 py-2 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
+            >
+              Mode Demo
+            </button>
             <button
               type="button"
               onClick={handleSwitchRole}
@@ -168,7 +161,7 @@ export default function HubNavbar() {
                   'inline-flex items-center py-2.5 text-[13.5px] whitespace-nowrap transition-colors',
                   active
                     ? 'font-semibold text-[#141A21]'
-                    : 'font-normal text-[#44474B] hover:text-[#141A21]',
+                    : 'font-medium text-[#44474B] hover:text-[#141A21]',
                 ].join(' ')
               }}
             >
@@ -178,8 +171,8 @@ export default function HubNavbar() {
                   <span
                     className={
                       active
-                        ? 'border-b-[1.5px] border-[#141A21] pb-0.5'
-                        : 'border-b-[1.5px] border-transparent pb-0.5'
+                        ? 'underline decoration-[#004E5E] decoration-[3px] underline-offset-[5px]'
+                        : ''
                     }
                   >
                     {item.label}
@@ -218,7 +211,7 @@ export default function HubNavbar() {
                     'inline-flex items-center text-[14px] transition-colors whitespace-nowrap',
                     active
                       ? 'font-semibold text-[#141A21]'
-                      : 'font-normal text-[#44474B] hover:text-[#141A21]',
+                      : 'font-medium text-[#44474B] hover:text-[#141A21]',
                   ].join(' ')
                 }}
               >
@@ -228,8 +221,8 @@ export default function HubNavbar() {
                     <span
                       className={
                         active
-                          ? 'border-b-[1.5px] border-[#141A21] pb-0.5'
-                          : 'border-b-[1.5px] border-transparent pb-0.5'
+                          ? 'underline decoration-[#004E5E] decoration-[3px] underline-offset-[5px]'
+                          : ''
                       }
                     >
                       {item.label}
@@ -240,21 +233,19 @@ export default function HubNavbar() {
             ))}
           </nav>
 
-          {/* Kanan: Keluar (#004E5E), plus Mode Demo ringan di halaman non-Beranda */}
+          {/* Kanan: Mode Demo + Keluar (#004E5E) konsisten di semua halaman Pengelola */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {!isBerandaRoute ? (
-              <button
-                type="button"
-                onClick={handleOpenDemo}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-3.5 py-2 text-[13px] font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
-              >
-                Mode Demo
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={handleOpenDemo}
+              className="rounded-lg border border-[#D8DCE2] bg-white px-3.5 py-2 text-[12px] font-semibold tracking-[0.1px] text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
+            >
+              Mode Demo
+            </button>
             <button
               type="button"
               onClick={handleSwitchRole}
-              className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-5 py-2 text-[13px] font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
+              className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
             >
               Keluar
             </button>

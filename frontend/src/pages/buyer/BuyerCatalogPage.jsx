@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Calendar, Check, Minus, Plus, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
 import { getCatalog, getEnvironment } from '../../services/api'
@@ -27,10 +27,10 @@ function getDefaultQtyForProduct(product) {
 function getCardDescription(product) {
   const pid = product?.product_id
   if (pid === 'CAT-PREM-A') {
-    return 'Ukuran besar dan bentuk mulus. Umur simpan masih panjang.'
+    return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
   }
   if (pid === 'CAT-PREM-B') {
-    return 'Umur simpan masih panjang; kesegaran tahan lebih lama.'
+    return 'Daya simpan panjang (> 96 jam).'
   }
   if (pid === 'CAT-FLASH-A') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
@@ -41,7 +41,7 @@ function getCardDescription(product) {
   if (product?.tier === 'FLASH_SALE') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
   }
-  return 'Ukuran besar dan bentuk mulus. Umur simpan masih panjang.'
+  return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
 }
 
 function getFreshnessColorClass(product) {
@@ -533,19 +533,27 @@ export default function BuyerCatalogPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start md:self-auto">
-            <label
-              htmlFor="catalog-delivery-date-select"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#44474B] whitespace-nowrap"
-            >
-              <Calendar className="w-3.5 h-3.5 text-[#004E5E]" />
-              <span>Tanggal kirim</span>
-            </label>
+          <div className="relative inline-flex items-center self-start md:self-auto rounded-lg border border-[#CCD1D9] bg-white px-3.5 py-2.5 text-[13px] text-[#1A1F26] hover:border-[#94A3B8] focus-within:border-[#004E5E] transition-colors">
+            <span className="pointer-events-none select-none whitespace-nowrap">
+              Tanggal kirim:{' '}
+              <span className="font-medium">
+                {useAutoDeliveryDate
+                  ? 'Otomatis per produk'
+                  : dateFilterOptions.find(
+                      (opt) => opt.value === selectedDeliveryDate
+                    )?.label || formatWitaDate(selectedDeliveryDate)}
+              </span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none ml-2 w-4 h-4 text-[#44474B] shrink-0"
+            />
             <select
               id="catalog-delivery-date-select"
+              aria-label="Tanggal kirim"
               value={useAutoDeliveryDate ? 'AUTO' : selectedDeliveryDate}
               onChange={handleFilterDateChange}
-              className="h-10 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs sm:text-[13px] font-medium text-[#141A21] focus:outline-none focus:border-[#004E5E] transition-colors"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             >
               <option value="AUTO">Otomatis per produk</option>
               {dateFilterOptions.map((opt) => (
@@ -622,10 +630,10 @@ export default function BuyerCatalogPage() {
                     <div className="mt-3.5">
                       <span
                         className={[
-                          'inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-semibold tracking-wide',
+                          'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
                           isPremium
-                            ? 'bg-[#E0F4F8] text-[#004E5E]'
-                            : 'bg-[#FDF2F4] text-[#AE2D3F]',
+                            ? 'bg-[#E4F0F4] text-[#2E4152]'
+                            : 'bg-[#FFEDEC] text-[#680018]',
                         ].join(' ')}
                       >
                         {isPremium ? 'Premium' : 'Flash sale'}
@@ -643,9 +651,9 @@ export default function BuyerCatalogPage() {
                     {/* Divider halus + Stok & Kesegaran */}
                     <div className="mt-3 pt-2.5 border-t border-[#F1F5F9]">
                       {isOutOfStock ? (
-                        <p className="text-xs font-semibold text-[#AE2D3F] leading-snug">
-                          {leadTimeUnmet
-                            ? `Tidak tersedia (lead time minimal H+${product.min_lead_time_days})`
+                        <p className="text-[13px] font-semibold text-[#AE2D3F] leading-snug">
+                          {useAutoDeliveryDate && !leadTimeUnmet
+                            ? 'Stok habis'
                             : 'Stok habis untuk tanggal ini'}
                         </p>
                       ) : (

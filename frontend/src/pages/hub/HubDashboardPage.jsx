@@ -187,7 +187,6 @@ export default function HubDashboardPage() {
     refreshTrigger,
     triggerRefresh,
     syncRecommendationsSilently,
-    openDemoControl,
     showToast,
     handleApiError,
   } = useAppData()
@@ -318,10 +317,10 @@ export default function HubDashboardPage() {
         : ''
     if (attrText) {
       sourceLine = weather.is_fallback_static
-        ? `Sumber: ${attrText} (Fallback)`
+        ? `Sumber: ${attrText} (cadangan)`
         : `Sumber: ${attrText}`
     } else if (weather.is_fallback_static) {
-      sourceLine = 'Sumber: Fallback statis'
+      sourceLine = 'Data statis (cadangan)'
     }
 
     return {
@@ -766,7 +765,8 @@ export default function HubDashboardPage() {
         code: batch.batch_id,
         tagLabel: 'Setoran Baru',
         tagTone: 'neutral',
-        contextText: batch.farmer_name || null,
+        contextText:
+          batch.current_location === 'COLD_STORAGE' ? 'Di Cold Storage' : 'Di Hub',
         contextTone: 'neutral',
         title: 'Batch menunggu keputusan alokasi',
         summary: `${formatWeight(batch.weight_kg)} Grade ${batch.grade} · ${maturityLabel} · ${saranText}`,
@@ -791,7 +791,7 @@ export default function HubDashboardPage() {
         id: `adv-${batch.batch_id}`,
         filterKey: 'STOK',
         code: batch.batch_id,
-        tagLabel: 'Batas Simpan 4 Jam',
+        tagLabel: 'Batas Simpan Terlewati',
         tagTone: 'alert',
         contextText: 'Segera Pindahkan',
         contextTone: 'alert',
@@ -895,7 +895,7 @@ export default function HubDashboardPage() {
                 Batch Kritis
               </span>
               {!loading && stockMetrics.criticalCount > 0 ? (
-                <span className="inline-flex items-center rounded-md bg-[#FDEAE9] px-2.5 py-0.5 text-[11px] font-medium text-[#AE2D3F]">
+                <span className="inline-flex items-center rounded-[5px] bg-[#FFEDEC] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#680018]">
                   Perlu Aksi
                 </span>
               ) : null}
@@ -951,10 +951,10 @@ export default function HubDashboardPage() {
               {!loading && csSim ? (
                 <span
                   className={[
-                    'inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-medium',
+                    'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
                     csStatus.isSafe
-                      ? 'bg-[#DBF5FF] text-[#004E5E]'
-                      : 'bg-[#FDEAE9] text-[#AE2D3F]',
+                      ? 'bg-[#DBF5FF] text-[#001F27]'
+                      : 'bg-[#FFEDEC] text-[#680018]',
                   ].join(' ')}
                 >
                   {csStatus.kpiBadge}
@@ -1083,12 +1083,12 @@ export default function HubDashboardPage() {
                           </span>
                           <span
                             className={[
-                              'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium leading-tight',
+                              'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold',
                               card.tagTone === 'alert'
                                 ? 'bg-white border border-[#AE2D3F] text-[#AE2D3F]'
                                 : card.tagTone === 'amber'
-                                  ? 'bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] font-semibold'
-                                  : 'bg-[#EFF1F4] text-[#44474B]',
+                                  ? 'bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E]'
+                                  : 'bg-white border border-[#D8DCE2] text-[#44474B]',
                             ].join(' ')}
                           >
                             {card.tagLabel}
@@ -1096,13 +1096,13 @@ export default function HubDashboardPage() {
                           {card.contextText ? (
                             <span
                               className={[
-                                'text-[12px]',
+                                'text-[12px] leading-[14px] font-medium tracking-[0.2px]',
                                 card.contextTone === 'alert'
-                                  ? 'font-medium text-[#AE2D3F]'
+                                  ? 'text-[#AE2D3F]'
                                   : 'text-[#44474B]',
                               ].join(' ')}
                             >
-                              · {card.contextText}
+                              {card.contextText}
                             </span>
                           ) : null}
                         </div>
@@ -1178,12 +1178,12 @@ export default function HubDashboardPage() {
             </div>
 
             {/* Prioritas kesegaran */}
-            <div className="mt-5">
-              <h3 className="text-[13px] font-semibold text-[#141A21]">
+            <div className="mt-5 pt-4 border-t border-[#D8DCE2]">
+              <h3 className="text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21]">
                 Prioritas kesegaran
               </h3>
 
-              <div className="mt-2.5 rounded-lg bg-[#EFF1F4] p-3.5">
+              <div className="mt-3 rounded-lg bg-[#EFF1F4] p-4">
                 {loading ? (
                   <p className="text-[12px] text-[#44474B]">
                     Memeriksa prioritas kesegaran...
@@ -1196,11 +1196,11 @@ export default function HubDashboardPage() {
                       </span>
                       <span className="text-[12px] font-medium text-[#AE2D3F] shrink-0">
                         {urgentBatch.isHubAdvisory
-                          ? 'Batas 4 jam'
+                          ? 'Batas terlewati'
                           : `Sisa ${formatHours(urgentBatch.batch.remaining_shelf_life_hours)}`}
                       </span>
                     </div>
-                    <p className="mt-1 text-[12px] text-[#44474B]">
+                    <p className="mt-1 text-[13px] text-[#141A21]">
                       {formatWeight(urgentBatch.batch.available_kg)} ·{' '}
                       {MATURITY_LABELS[urgentBatch.batch.maturity_level] ||
                         urgentBatch.batch.maturity_level}
@@ -1215,17 +1215,19 @@ export default function HubDashboardPage() {
             </div>
 
             {/* Pantauan ruang */}
-            <div className="mt-5">
-              <h3 className="text-[13px] font-semibold text-[#141A21]">
+            <div className="mt-5 pt-4 border-t border-[#D8DCE2]">
+              <h3 className="text-[12px] leading-[16px] font-medium tracking-[0.1px] text-[#44474B]">
                 Pantauan ruang
               </h3>
 
-              <div className="mt-2.5 space-y-2 text-[12.5px]">
+              <div className="mt-2.5 space-y-2 text-[13px]">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#44474B]">Cold Storage 1</span>
+                  <span className="text-[#141A21]">
+                    {csSim?.partner_name || 'Cold Storage Mitra Tabanan'}
+                  </span>
                   <span
                     className={[
-                      'font-mono text-[12px]',
+                      'font-mono text-[12px] shrink-0',
                       csStatus.isSafe ? 'text-[#004E5E]' : 'text-[#AE2D3F]',
                     ].join(' ')}
                   >
@@ -1235,28 +1237,14 @@ export default function HubDashboardPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#44474B]">Area Sortir Hub</span>
-                  <span className="font-mono text-[12px] text-[#44474B]">
+                  <span className="text-[#141A21]">Cuaca Bedugul</span>
+                  <span className="font-mono text-[12px] text-[#44474B] shrink-0">
                     {loading || !weather
                       ? '...'
                       : `${formatTempWithSpace(weather.temperature_c)} · ${weather.humidity_percent}% RH`}
                   </span>
                 </div>
               </div>
-            </div>
-
-            {/* Footer Sidebar: Data simulasi operasional + Mode Demo */}
-            <div className="mt-5 pt-4 border-t border-[#D8DCE2] flex items-center justify-between gap-3">
-              <span className="text-[12px] text-[#44474B]">
-                Data simulasi operasional
-              </span>
-              <button
-                type="button"
-                onClick={openDemoControl}
-                className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2 text-[12.5px] font-medium text-white transition-colors shrink-0"
-              >
-                Mode Demo
-              </button>
             </div>
           </aside>
         </div>

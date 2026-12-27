@@ -220,9 +220,8 @@ export default function ReweighModal({
               Timbang Ulang
             </h2>
             <p className="mt-1 font-mono text-xs text-[#44474B]">
-              {activeBatchItem.batch_id} ·{' '}
-              {recordedLocation === 'COLD_STORAGE' ? 'Cold Storage' : 'Hub'} ·{' '}
-              {task.order_id} · {task.destination_name}
+              {activeBatchItem.batch_id} · {task.order_id} ·{' '}
+              {task.destination_name}
             </p>
           </div>
 

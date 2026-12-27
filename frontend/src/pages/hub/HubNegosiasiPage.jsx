@@ -18,6 +18,7 @@ import {
   roundWeight,
 } from '../../utils/formatters'
 import Button from '../../components/ui/Button'
+import BerrySlateDatePicker from '../../components/ui/BerrySlateDatePicker'
 
 const PRODUCT_CATEGORY_META = {
   'CAT-PREM-A': {
@@ -416,14 +417,15 @@ function NegotiationOrderWorkspace({
               >
                 Tanggal kirim disepakati
               </label>
-              <input
+              <BerrySlateDatePicker
                 id="agreed-delivery-date"
-                type="date"
-                min={minDeliveryDate || undefined}
                 value={agreedDeliveryDate}
+                minDate={minDeliveryDate || undefined}
+                footerHint="Tidak boleh sebelum hari ini"
                 disabled={submitting}
-                onChange={(event) => setAgreedDeliveryDate(event.target.value)}
-                className="w-full h-[42px] rounded-lg border border-[#D8DCE2] bg-white px-3.5 text-[13.5px] font-mono text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-60"
+                popoverPosition="bottom"
+                triggerClassName="h-[42px] rounded-lg"
+                onChange={(nextDate) => setAgreedDeliveryDate(nextDate)}
               />
             </div>
 
@@ -519,16 +521,15 @@ function NegotiationOrderWorkspace({
                 >
                   Tanggal kirim disepakati
                 </label>
-                <input
+                <BerrySlateDatePicker
                   id="agreed-delivery-date"
-                  type="date"
-                  min={minDeliveryDate || undefined}
                   value={agreedDeliveryDate}
+                  minDate={minDeliveryDate || undefined}
+                  footerHint="Tidak boleh sebelum hari ini"
                   disabled={submitting}
-                  onChange={(event) =>
-                    setAgreedDeliveryDate(event.target.value)
-                  }
-                  className="w-full h-[42px] rounded-lg border border-[#D8DCE2] bg-white px-3.5 text-[13.5px] font-mono text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:opacity-60"
+                  popoverPosition="bottom"
+                  triggerClassName="h-[42px] rounded-lg"
+                  onChange={(nextDate) => setAgreedDeliveryDate(nextDate)}
                 />
               </div>
 
@@ -725,7 +726,7 @@ export default function HubNegosiasiPage() {
           </Link>
           <div className="min-w-0 leading-tight">
             <h1 className="font-display text-[20px] font-semibold tracking-[-0.01em] text-[#141A21] truncate">
-              Catat Kesepakatan Pre-Order
+              Negosiasi Pre-Order
             </h1>
             {activeOrder ? (
               <p className="mt-0.5 text-xs font-mono text-[#44474B] truncate">
@@ -739,7 +740,7 @@ export default function HubNegosiasiPage() {
       {/* Header Tablet & Desktop (>= md) */}
       <header className="hidden md:flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
-          Catat Kesepakatan Pre-Order
+          Negosiasi Pre-Order
         </h1>
 
         {!pageLoading && pendingOrders.length > 1 ? (

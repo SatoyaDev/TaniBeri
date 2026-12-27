@@ -19,7 +19,7 @@ export default function SimulatedPaymentBar({
           Pembayaran disimulasikan
         </p>
         <p className="text-xs leading-relaxed text-[#44474B]">
-          Tidak ada transaksi uang sungguhan. Ini prototipe untuk demonstrasi.
+          Tidak ada transaksi uang sungguhan.
         </p>
       </div>
     )
@@ -39,7 +39,7 @@ export default function SimulatedPaymentBar({
         Pembayaran disimulasikan
       </h2>
       <p className="text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
-        Tidak ada transaksi uang sungguhan. Ini prototipe untuk demonstrasi.
+        Tidak ada transaksi uang sungguhan.
       </p>
     </section>
   )

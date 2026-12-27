@@ -31,10 +31,10 @@ export default function CapacityWarningBanner({ message, className = '' }) {
     <div
       role="alert"
       className={[
-        'rounded-lg px-4 py-2.5 flex items-center gap-2.5 text-sm border',
+        'rounded-lg px-4 py-3 flex items-start gap-3 text-[13px] border',
         isCritical
-          ? 'bg-[#FDEAE9] border-[#AE2D3F]/40 text-[#AE2D3F]'
-          : 'bg-[#FEF3C7] border-[#E0C68C] text-[#78350F]',
+          ? 'bg-[#FCEBED] border-[#AE2D3F] text-[#AE2D3F]'
+          : 'bg-[#FFF5DB] border-[#8C5705] text-[#8C5705]',
         className,
       ]
         .filter(Boolean)
@@ -43,11 +43,11 @@ export default function CapacityWarningBanner({ message, className = '' }) {
       <AlertTriangle
         aria-hidden="true"
         className={[
-          'w-4 h-4 shrink-0',
-          isCritical ? 'text-[#AE2D3F]' : 'text-[#B45309]',
+          'w-4 h-4 shrink-0 mt-0.5',
+          isCritical ? 'text-[#AE2D3F]' : 'text-[#8C5705]',
         ].join(' ')}
       />
-      <p className="text-[13px] sm:text-sm font-medium leading-snug">
+      <p className="text-[13px] font-semibold leading-snug">
         {message}
       </p>
     </div>

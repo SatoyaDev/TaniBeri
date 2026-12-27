@@ -10,6 +10,8 @@ const DEFAULT_QUICK_REASONS = [
   'Kapasitas atau jenis kendaraan kurang sesuai',
 ]
 
+const MIN_AI_OVERLAY_MS = 4500
+
 /**
  * Modal penolakan rencana pengiriman AI (tema Berry Slate).
  * Mengirim alasan cepat atau alasan kustom (1–300 karakter) ke endpoint reject.
@@ -78,52 +80,98 @@ export default function RejectRecommendationModal({
       return
     }
 
+    const startedAt = Date.now()
+    let updatedRec = null
+    let rejectError = null
     setSubmitting(true)
     try {
-      const updatedRec = await rejectRecommendation(
+      updatedRec = await rejectRecommendation(
         recommendation.recommendation_id,
         finalReason
       )
       await onRejected(updatedRec)
-      if (updatedRec?.status === 'DIREVISI_AI') {
-        showToast(
-          `Rencana ${recommendation.recommendation_id} telah direvisi AI berdasarkan alasan Anda.`,
-          'success'
-        )
-      } else if (updatedRec?.status === 'DITOLAK' && updatedRec?.cargo_held) {
-        showToast(
-          `Rencana ${recommendation.recommendation_id} ditolak dan muatan ditahan. Gunakan tombol Susun Ulang untuk menyusun rencana baru.`,
-          'info',
-          6500
-        )
-      } else if (updatedRec?.status === 'DITOLAK') {
-        showToast(
-          `Rencana ${recommendation.recommendation_id} ditolak. Anda dapat menyusun ulang rencana jika diperlukan.`,
-          'info',
-          6000
-        )
-      } else {
-        showToast(
-          `Penolakan rencana ${recommendation.recommendation_id} berhasil dicatat.`,
-          'info'
-        )
-      }
-      onClose()
     } catch (error) {
-      handleApiError(error)
+      rejectError = error
     } finally {
+      if (!rejectError) {
+        const remaining = Math.max(
+          0,
+          MIN_AI_OVERLAY_MS - (Date.now() - startedAt)
+        )
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining))
+        }
+      }
       setSubmitting(false)
     }
+
+    if (rejectError) {
+      handleApiError(rejectError)
+      return
+    }
+
+    if (updatedRec?.status === 'DIREVISI_AI') {
+      showToast(
+        `Rencana ${recommendation.recommendation_id} telah direvisi AI berdasarkan alasan Anda.`,
+        'success'
+      )
+    } else if (updatedRec?.status === 'DITOLAK' && updatedRec?.cargo_held) {
+      showToast(
+        `Rencana ${recommendation.recommendation_id} ditolak dan muatan ditahan. Gunakan tombol Susun Ulang untuk menyusun rencana baru.`,
+        'info',
+        6500
+      )
+    } else if (updatedRec?.status === 'DITOLAK') {
+      showToast(
+        `Rencana ${recommendation.recommendation_id} ditolak. Anda dapat menyusun ulang rencana jika diperlukan.`,
+        'info',
+        6000
+      )
+    } else {
+      showToast(
+        `Penolakan rencana ${recommendation.recommendation_id} berhasil dicatat.`,
+        'info'
+      )
+    }
+    onClose()
+  }
+
+  // Overlay Kartu Loading Tolak Rencana (frame 2417:491)
+  if (submitting) {
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F1729]/55 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-live="polite"
+        aria-labelledby="reject-loading-title"
+      >
+        <div className="w-full max-w-[420px] rounded-[12px] bg-white p-6 shadow-2xl space-y-2.5">
+          <div className="flex items-center gap-3">
+            <Loader2
+              aria-hidden="true"
+              className="w-6 h-6 shrink-0 animate-spin text-[#004E5E]"
+            />
+            <h2
+              id="reject-loading-title"
+              className="text-[18px] font-semibold leading-snug text-[#0F1729]"
+            >
+              AI sedang mencari rencana pengganti...
+            </h2>
+          </div>
+          <p className="text-[13px] font-medium leading-relaxed text-[#4D5461]">
+            Memeriksa muatan, armada, dan rute. Bisa memakan waktu sampai
+            sekitar 45 detik. Jangan tutup halaman ini.
+          </p>
+        </div>
+      </div>
+    )
   }
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#141A21]/50 p-4 overflow-y-auto"
-      onClick={() => {
-        if (!submitting) {
-          onClose()
-        }
-      }}
+      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="reject-plan-modal-title"
@@ -160,9 +208,8 @@ export default function RejectRecommendationModal({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  disabled={submitting}
                   onClick={() => handleSelectQuick(reason)}
-                  className="w-full flex items-center gap-3 py-1 text-left text-sm text-[#141A21] hover:text-[#0F172A] transition-colors disabled:opacity-50"
+                  className="w-full flex items-center gap-3 py-1 text-left text-sm text-[#141A21] hover:text-[#0F172A] transition-colors"
                 >
                   <span
                     aria-hidden="true"
@@ -200,38 +247,18 @@ export default function RejectRecommendationModal({
               id="reject-custom-reason"
               type="text"
               maxLength={300}
-              disabled={submitting}
               value={customReason}
               onChange={handleCustomChange}
               placeholder="Tulis alasan di sini"
-              className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] disabled:bg-[#F1F5F9] disabled:opacity-60"
+              className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E]"
             />
           </div>
-
-          {/* Indikator proses panjang agen AI (~45 detik) */}
-          {submitting ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-3.5 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-[#004E5E]"
-            >
-              <Loader2
-                aria-hidden="true"
-                className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[#004E5E]"
-              />
-              <span>
-                Agen AI sedang mengevaluasi alasan Anda dan menyusun alternatif
-                rute. Proses ini dapat memakan waktu hingga ~45 detik.
-              </span>
-            </div>
-          ) : null}
 
           {/* Footer Tombol */}
           <div className="pt-1 flex items-center justify-end gap-2.5">
             <Button
               variant="secondary"
               size="sm"
-              disabled={submitting}
               onClick={onClose}
               className="rounded-xl px-5 py-2.5 text-xs font-semibold border-[#E2E8F0]"
             >
@@ -241,11 +268,10 @@ export default function RejectRecommendationModal({
               type="submit"
               variant="primary"
               size="sm"
-              loading={submitting}
-              disabled={submitting || !isReasonValid}
+              disabled={!isReasonValid}
               className="rounded-xl px-5 py-2.5 text-xs font-semibold"
             >
-              {submitting ? 'Memproses AI...' : 'Kirim Penolakan'}
+              Kirim Penolakan
             </Button>
           </div>
         </form>

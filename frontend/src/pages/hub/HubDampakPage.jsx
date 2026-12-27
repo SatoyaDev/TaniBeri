@@ -117,16 +117,9 @@ export default function HubDampakPage() {
       ? '—'
       : formatRupiah(summary.logistics_cost_per_kg)
 
-  const savingsRaw = summary?.savings_vs_separate_trips_percent
-  const hasSavingsPercent =
-    savingsRaw !== null &&
-    savingsRaw !== undefined &&
-    Number.isFinite(Number(savingsRaw))
   const logisticsSubtext = pageLoading
     ? 'Memuat biaya logistik...'
-    : hasSavingsPercent
-      ? `Hemat vs terpisah: ${formatPercentNumber(savingsRaw)}%`
-      : 'Rata-rata rencana selesai'
+    : 'Total biaya rencana selesai per kg terjual.'
 
   return (
     <div className="space-y-7">
