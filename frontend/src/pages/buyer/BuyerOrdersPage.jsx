@@ -11,7 +11,6 @@ import {
   DELIVERY_STATUS_LABELS,
   canCancelOrder,
   formatRupiah,
-  formatShortOrderId,
   formatWeight,
   formatWitaDateTime,
   formatWitaTime,
@@ -274,7 +273,7 @@ export default function BuyerOrdersPage() {
       })
       setConfirmedInSessionIds((prev) => ({ ...prev, [orderId]: true }))
       showToast(
-        `Pesanan ${formatShortOrderId(orderId)} telah dikonfirmasi diterima dan berstatus Selesai.`,
+        `Pesanan ${orderId} telah dikonfirmasi diterima dan berstatus Selesai.`,
         'success'
       )
       await triggerRefresh()
@@ -419,7 +418,7 @@ export default function BuyerOrdersPage() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                       <h2 className="font-mono text-[15px] font-bold tracking-tight text-[#141A21]">
-                        {formatShortOrderId(order.order_id)}
+                        {order.order_id}
                       </h2>
                       <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#44474B]">
                         {formatOrderTypeLabel(order.order_type)}
@@ -711,7 +710,7 @@ export default function BuyerOrdersPage() {
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-3">
                       <h2 className="font-mono text-base font-bold tracking-tight text-[#141A21]">
-                        {formatShortOrderId(order.order_id)}
+                        {order.order_id}
                       </h2>
                       <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-3 py-1 text-xs font-medium text-[#44474B] shrink-0">
                         {formatOrderTypeLabel(order.order_type)}

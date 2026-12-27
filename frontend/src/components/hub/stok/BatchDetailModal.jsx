@@ -41,15 +41,6 @@ function formatTempWithSpace(celsius) {
   return formatted.replace('°C', ' °C')
 }
 
-function formatCompactOrderId(orderId) {
-  const str = String(orderId || '')
-  const match = str.match(/ORD-\d+-(\d+)$/)
-  if (match) {
-    return `ORD-${match[1]}`
-  }
-  return str
-}
-
 function getCategoryMetaLabel(batch) {
   if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
     return 'Menunggu Alokasi'
@@ -389,9 +380,7 @@ export default function BatchDetailModal({
                   className="flex flex-wrap items-center justify-between gap-3"
                 >
                   <span className="text-[#44474B]">
-                    {log.order_id
-                      ? `${formatCompactOrderId(log.order_id)} · `
-                      : ''}
+                    {log.order_id ? `${log.order_id} · ` : ''}
                     {SHRINKAGE_REASON_LABELS[log.reason] || log.reason}
                   </span>
                   <span className="font-mono font-semibold text-[#141A21] shrink-0">

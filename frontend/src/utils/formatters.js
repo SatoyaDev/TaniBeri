@@ -153,17 +153,13 @@ export function canCancelOrder(order) {
 }
 
 /**
- * Format kode pesanan ringkas untuk tampilan UI (mis. "ORD-2026-01" -> "ORD-01")
- * tanpa mengubah nilai order_id asli yang dikirim ke endpoint backend.
+ * Menampilkan kode pesanan lengkap (mis. "ORD-20261219-05") tanpa pemotongan tanggal
+ * karena nomor urut pesanan di backend reset per hari.
  */
 export function formatShortOrderId(orderId) {
   const str = String(orderId ?? '').trim()
   if (!str) {
     return '-'
-  }
-  const match = str.match(/^ORD-\d+-(\d+)$/i)
-  if (match) {
-    return `ORD-${match[1]}`
   }
   return str
 }

@@ -1245,13 +1245,19 @@ export default function HubRencanaPage() {
                 </p>
               </section>
 
-              {/* 3. Jejak perhitungan sistem */}
+              {/* 3. Jejak kerja agen AI / Jejak perhitungan sistem */}
               <section
-                aria-label="Jejak perhitungan sistem"
+                aria-label={
+                  selectedRec.is_fallback_mode === false
+                    ? 'Jejak kerja agen AI'
+                    : 'Jejak perhitungan sistem'
+                }
                 className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3.5"
               >
                 <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  Jejak perhitungan sistem
+                  {selectedRec.is_fallback_mode === false
+                    ? 'Jejak kerja agen AI'
+                    : 'Jejak perhitungan sistem'}
                 </h2>
 
                 {Array.isArray(selectedRec.tool_calls) &&

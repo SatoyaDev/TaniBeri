@@ -150,26 +150,23 @@ function extractPlanRouteLabel(plan) {
   return 'Rute Pengiriman'
 }
 
-function formatCompactOrderIds(orderIds) {
+function formatOrderIdsSummary(orderIds) {
   if (!Array.isArray(orderIds) || orderIds.length === 0) {
     return ''
   }
-  const shortCodes = orderIds.map((id) => {
-    const str = String(id || '')
-    const match = str.match(/ORD-\d+-(\d+)$/)
-    if (match) {
-      return `ORD-${match[1]}`
-    }
-    return str
-  })
-  if (shortCodes.length === 1) {
-    return shortCodes[0]
+  const fullCodes = orderIds
+    .map((id) => String(id ?? '').trim())
+    .filter(Boolean)
+  if (fullCodes.length === 0) {
+    return ''
   }
-  if (shortCodes.length === 2) {
-    const secondNum = shortCodes[1].replace(/^ORD-/, '')
-    return `${shortCodes[0]} & ${secondNum}`
+  if (fullCodes.length === 1) {
+    return fullCodes[0]
   }
-  return `${shortCodes[0]} +${shortCodes.length - 1}`
+  if (fullCodes.length === 2) {
+    return `${fullCodes[0]} & ${fullCodes[1]}`
+  }
+  return `${fullCodes[0]} +${fullCodes.length - 1}`
 }
 
 /**
@@ -598,7 +595,7 @@ export default function HubDashboardPage() {
         showToast(
           orderIds.length === 1
             ? `Pesanan ${orderIds[0]} ditandai Siap Dikirim.`
-            : `${orderIds.length} pesanan (${formatCompactOrderIds(orderIds)}) ditandai Siap Dikirim.`,
+            : `${orderIds.length} pesanan (${formatOrderIdsSummary(orderIds)}) ditandai Siap Dikirim.`,
           'success'
         )
       } catch (error) {
@@ -702,12 +699,11 @@ export default function HubDashboardPage() {
       const itemsText = (order.items || [])
         .map((item) => `${formatWeight(item.qty_kg)} ${item.title}`)
         .join(', ')
-      const compactOrderCode = formatCompactOrderIds([order.order_id]) || order.order_id
 
       cards.push({
         id: `preorder-${order.order_id}`,
         filterKey: 'PESANAN',
-        code: compactOrderCode,
+        code: order.order_id,
         tagLabel: 'Pre-Order',
         tagTone: 'neutral',
         contextText: `Kirim ${formatShortWitaDate(order.requested_delivery_date)}`,
@@ -819,7 +815,7 @@ export default function HubDashboardPage() {
         code: group.trip_recommendation_id,
         tagLabel: 'Siap Dikirim',
         tagTone: 'alert',
-        contextText: formatCompactOrderIds(orderIds),
+        contextText: formatOrderIdsSummary(orderIds),
         contextTone: 'alert',
         title: 'Pesanan menunggu ditandai siap dikirim',
         summary: `${group.orders.length} pesanan · wajib untuk muatan hub sebelum truk berangkat`,
