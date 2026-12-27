@@ -41,8 +41,7 @@ export default function BuyerLayout() {
   const isCatalogNavActive = (item, routerIsActive) =>
     routerIsActive ||
     (item.to === '/pembeli/katalog' &&
-      (location.pathname.startsWith('/pembeli/checkout') ||
-        location.pathname.startsWith('/pembeli/keranjang')))
+      location.pathname.startsWith('/pembeli/checkout'))
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col">
@@ -59,7 +58,7 @@ export default function BuyerLayout() {
 
             <div className="flex items-center gap-2.5 shrink-0">
               <Link
-                to="/pembeli/checkout?view=cart"
+                to="/pembeli/keranjang"
                 aria-label={`Keranjang (${totalItemCount} item)`}
                 className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
               >
@@ -133,7 +132,7 @@ export default function BuyerLayout() {
           {/* Kanan: Ikon Keranjang + Badge Deep Teal + Tombol Keluar Deep Teal */}
           <div className="flex items-center gap-3.5 shrink-0">
             <Link
-              to="/pembeli/checkout"
+              to="/pembeli/keranjang"
               aria-label={`Keranjang (${totalItemCount} item)`}
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
             >

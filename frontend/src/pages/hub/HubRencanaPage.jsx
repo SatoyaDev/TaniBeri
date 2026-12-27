@@ -11,6 +11,7 @@ import {
 } from '../../services/api'
 import {
   formatRupiah,
+  formatShortOrderId,
   formatWeight,
   formatWitaDate,
   formatWitaDateTime,
@@ -43,7 +44,7 @@ const STATUS_BADGE_META = {
   },
   DITOLAK: {
     label: 'Ditolak',
-    className: 'bg-[#FDEAE9] text-[#AE2D3F] border border-[#AE2D3F]/30',
+    className: 'bg-[#FFEDC2] text-[#141A21] border border-black/10',
   },
 }
 
@@ -166,6 +167,46 @@ function formatUnloadCargoItem(cargo, orderMap) {
     return `${qtyText}${reweighNote} ${cargo.batch_id} untuk ${cargo.order_id}${recipientPart}`
   }
   return `${qtyText}${reweighNote} ${cargo.batch_id}`
+}
+
+/**
+ * Menyusun label tujuan ringkas untuk satu baris pada panel "Muatan ditahan" (Figma 2404:772).
+ */
+function formatHeldCargoDescription(cargo, stops, orderMap) {
+  const safeStops = Array.isArray(stops) ? stops : []
+
+  if (cargo.order_id) {
+    const shortOrder = formatShortOrderId(cargo.order_id)
+    const order = orderMap.get(cargo.order_id)
+    const matchingUnloadStop = safeStops.find((stop) =>
+      (stop.unloads || []).some(
+        (u) => u.order_id === cargo.order_id && u.batch_id === cargo.batch_id
+      )
+    )
+    const destName =
+      order?.delivery_location_name || matchingUnloadStop?.location_name || null
+    return destName ? `${shortOrder} ke ${destName}` : shortOrder
+  }
+
+  if (cargo.cargo_type === 'KE_COLD_STORAGE') {
+    const csStop = safeStops.find((stop) => stop.stop_type === 'COLD_STORAGE')
+    return `Ke ${csStop?.location_name || 'Cold Storage'}`
+  }
+
+  if (cargo.cargo_type === 'KE_ARMADA_EKSPOR') {
+    const exportStop = safeStops.find(
+      (stop) => stop.stop_type === 'ARMADA_EKSPOR'
+    )
+    return `Ke ${exportStop?.location_name || 'Titik Serah Armada Ekspor'}`
+  }
+
+  const matchingUnloadStop = safeStops.find((stop) =>
+    (stop.unloads || []).some((u) => u.batch_id === cargo.batch_id)
+  )
+  if (matchingUnloadStop?.location_name) {
+    return `Ke ${matchingUnloadStop.location_name}`
+  }
+  return String(cargo.cargo_type || 'Muatan ditahan').replace(/_/g, ' ')
 }
 
 /**
@@ -421,6 +462,11 @@ export default function HubRencanaPage() {
 
   const isCargoHeld =
     selectedRec?.status === 'DITOLAK' && Boolean(selectedRec?.cargo_held)
+
+  const heldLoads = useMemo(
+    () => (selectedRec?.stops || []).flatMap((s) => s.loads || []),
+    [selectedRec]
+  )
 
   const displayedDiscussionHistory = useMemo(
     () =>
@@ -786,9 +832,7 @@ export default function HubRencanaPage() {
   const isRunningOrCompleted =
     selectedRec?.status === 'BERJALAN' || selectedRec?.status === 'SELESAI'
   const isApprovedOnly = selectedRec?.status === 'DISETUJUI'
-  const showFullDecisionPanel = Boolean(
-    selectedRec && (isEditableDraft || isCargoHeld)
-  )
+  const showFullDecisionPanel = Boolean(selectedRec && isEditableDraft)
   const isFinalRejectedWithoutHold =
     selectedRec?.status === 'DITOLAK' && !isCargoHeld
 
@@ -901,6 +945,99 @@ export default function HubRencanaPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* KOLOM KIRI (7 kolom) */}
             <div className="lg:col-span-7 space-y-6">
+              {/* Panel Muatan ditahan saat status DITOLAK & cargo_held === true (Figma 2404:772) */}
+              {isCargoHeld ? (
+                <section
+                  aria-label="Muatan ditahan"
+                  className="rounded-[12px] border border-[#D9A633] bg-[#FFF5DB] p-6 space-y-3"
+                >
+                  <h2 className="text-[16px] font-semibold leading-snug text-[#6B4005]">
+                    Muatan ditahan
+                  </h2>
+                  <p className="text-[13px] font-medium leading-relaxed text-[#6B4005]">
+                    Rencana ditolak dan tidak ada rencana pengganti yang
+                    memenuhi syarat. Muatan di bawah ini tidak direncanakan
+                    otomatis sampai Anda menekan Susun Ulang.
+                  </p>
+
+                  <div className="rounded-[8px] border border-[#D8DCE2] bg-white px-3 py-1 divide-y divide-[#D8DCE2]">
+                    {heldLoads.length > 0 ? (
+                      heldLoads.map((cargo, idx) => (
+                        <div
+                          key={`${cargo.batch_id || 'load'}-${cargo.order_id || 'no-order'}-${idx}`}
+                          className="py-2 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0">
+                              {cargo.batch_id}
+                            </span>
+                            <span className="text-[13px] leading-[19px] text-[#44474B] truncate">
+                              {formatHeldCargoDescription(
+                                cargo,
+                                selectedRec.stops,
+                                orderMap
+                              )}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0 tabular-nums">
+                            {formatWeight(cargo.actual_qty_kg ?? cargo.qty_kg)}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="py-2 text-[13px] text-[#44474B]">
+                        Tidak ada rincian muatan yang tercatat pada rencana ini.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 pt-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="held-cargo-replan-instruction"
+                        className="block text-[12px] font-medium leading-[14px] tracking-[0.2px] text-[#44474B]"
+                      >
+                        Instruksi untuk &quot;Susun Ulang&quot; (opsional, maks.
+                        300 karakter)
+                      </label>
+                      {instruction.length > 0 ? (
+                        <span className="font-mono text-[11px] text-[#44474B]">
+                          {instruction.length}/300
+                        </span>
+                      ) : null}
+                    </div>
+                    <input
+                      ref={instructionInputRef}
+                      id="held-cargo-replan-instruction"
+                      type="text"
+                      maxLength={300}
+                      disabled={Boolean(busyAction)}
+                      value={instruction}
+                      onChange={(event) =>
+                        setInstruction(
+                          String(event.target.value || '').slice(0, 300)
+                        )
+                      }
+                      placeholder="Mis. berangkat lebih siang dan utamakan pesanan hotel"
+                      className="w-full rounded-[8px] border border-[#D8DCE2] bg-white px-4 py-2.5 text-[14px] leading-[21px] text-[#141A21] placeholder:text-[#6B7280] focus:outline-none focus:border-[#004E5E] disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(busyAction)}
+                      onClick={handleReplan}
+                      className="inline-flex items-center justify-center rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] h-[40px] px-6 text-[12px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+                    >
+                      {busyAction === 'replan'
+                        ? 'Menyusun Ulang...'
+                        : 'Susun Ulang'}
+                    </button>
+                  </div>
+                </section>
+              ) : null}
+
               {/* Kartu Ringkasan & 6 KPI */}
               <section
                 aria-label="Ringkasan rencana pengiriman"

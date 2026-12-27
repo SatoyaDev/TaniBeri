@@ -15,6 +15,7 @@ const HubOperasionalPage = lazy(() => import('./pages/hub/HubOperasionalPage'))
 const HubDampakPage = lazy(() => import('./pages/hub/HubDampakPage'))
 const HubNegosiasiPage = lazy(() => import('./pages/hub/HubNegosiasiPage'))
 const BuyerCatalogPage = lazy(() => import('./pages/buyer/BuyerCatalogPage'))
+const BuyerCartPage = lazy(() => import('./pages/buyer/BuyerCartPage'))
 const BuyerCheckoutPage = lazy(() => import('./pages/buyer/BuyerCheckoutPage'))
 const BuyerOrdersPage = lazy(() => import('./pages/buyer/BuyerOrdersPage'))
 
@@ -112,6 +113,20 @@ function App() {
               }
             />
             <Route
+              path="keranjang"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-secondary)]">
+                      Memuat halaman Keranjang Saya...
+                    </div>
+                  }
+                >
+                  <BuyerCartPage />
+                </Suspense>
+              }
+            />
+            <Route
               path="checkout"
               element={
                 <Suspense
@@ -149,6 +164,10 @@ function App() {
           <Route
             path="/buyer/katalog"
             element={<Navigate to="/pembeli/katalog" replace />}
+          />
+          <Route
+            path="/buyer/keranjang"
+            element={<Navigate to="/pembeli/keranjang" replace />}
           />
           <Route
             path="/buyer/checkout"

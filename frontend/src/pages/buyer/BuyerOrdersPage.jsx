@@ -20,7 +20,6 @@ import {
 import BuyerOrderDetailMobile from '../../components/buyer/BuyerOrderDetailMobile'
 import CancelOrderSheet from '../../components/buyer/CancelOrderSheet'
 import {
-  copyTextToClipboard,
   formatShortDayMonth,
   formatShortProductLabel,
   getOrderTrackingSteps,
@@ -316,19 +315,6 @@ export default function BuyerOrdersPage() {
 
   const selectedOrder =
     orders.find((order) => order.order_id === selectedOrderId) || null
-
-  const handleCopyDraftMessage = async (order) => {
-    try {
-      const ok = await copyTextToClipboard(order.whatsapp_draft_message)
-      if (ok) {
-        showToast('Draf pesan WhatsApp berhasil disalin.', 'success')
-      } else {
-        showToast('Tidak dapat menyalin draf pesan.', 'error')
-      }
-    } catch {
-      showToast('Gagal menyalin draf pesan ke clipboard.', 'error')
-    }
-  }
 
   return (
     <>
@@ -914,27 +900,8 @@ export default function BuyerOrdersPage() {
                             Pengajuan terkirim, menunggu negosiasi. Pengelola
                             akan menghubungi Anda lewat WhatsApp.
                           </p>
-                          <div className="flex flex-wrap items-center gap-3 shrink-0">
-                            {order.whatsapp_draft_message ? (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyDraftMessage(order)}
-                                className="text-xs font-medium text-[#44474B] hover:text-[#141A21] underline underline-offset-2"
-                              >
-                                Salin Pesan
-                              </button>
-                            ) : null}
-                            {order.whatsapp_url ? (
-                              <a
-                                href={order.whatsapp_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs font-semibold text-[#004E5E] hover:underline underline-offset-2"
-                              >
-                                Buka WhatsApp
-                              </a>
-                            ) : null}
-                            {isCancellable ? (
+                          {isCancellable ? (
+                            <div className="flex items-center shrink-0">
                               <button
                                 type="button"
                                 onClick={() => setCancelTargetOrder(order)}
@@ -942,8 +909,8 @@ export default function BuyerOrdersPage() {
                               >
                                 Batalkan Pesanan
                               </button>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                         </div>
                       ) : isLockedInDelivery ? (
                         <div className="rounded-xl bg-[#F1F5F9] px-4 py-3 text-xs sm:text-[13px] text-[#44474B]">

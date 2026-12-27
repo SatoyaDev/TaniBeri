@@ -445,9 +445,14 @@ export default function HubStokPage() {
               const isExport = isExportBatch(batch)
               const isPendingAlloc =
                 batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
-              const isCatalogAvailable = batch.status === 'TERSEDIA_DI_KATALOG'
+              const isWaitingLogistics = batch.status === 'MENUNGGU_LOGISTIK'
+              const isCatalogSellable =
+                batch.status === 'TERSEDIA_DI_KATALOG' &&
+                !isExport &&
+                !isWaitingLogistics &&
+                batch.is_sellable !== false
               const canEditPrice =
-                isCatalogAvailable && canUpdateBatchPrice(batch)
+                isCatalogSellable && canUpdateBatchPrice(batch)
               const showPricingSection = !isExport && !isPendingAlloc
 
               const displayKg =
