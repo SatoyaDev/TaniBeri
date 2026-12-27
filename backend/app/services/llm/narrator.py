@@ -16,6 +16,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -43,7 +44,8 @@ logger = logging.getLogger(__name__)
 _EDITABLE = (RecommendationStatus.MENUNGGU_PERSETUJUAN, RecommendationStatus.DIREVISI_AI)
 _PLAN_SYSTEM = (
     "Jelaskan rencana pengiriman stroberi ini kepada pengelola hub dalam Bahasa Indonesia, "
-    "maksimal tiga kalimat tanpa daftar: alasan urutan dan hal yang perlu diperhatikan. "
+    "maksimal tiga kalimat dan 500 karakter tanpa daftar: alasan urutan dan hal yang perlu "
+    "diperhatikan. "
     "Kutip hanya angka yang ada di data; jangan menghitung sendiri. Jangan menulis kode lokasi "
     "(LOC-...) atau label internal."
 )
@@ -105,6 +107,11 @@ def _kg(cargo) -> float:
     return float(cargo.qty_kg if cargo.actual_qty_kg is None else cargo.actual_qty_kg)
 
 
+def _when(moment: datetime) -> str:
+    """Selalu WITA: PostgreSQL mengembalikan waktu dalam UTC."""
+    return f"{clock.to_wita(moment):%d/%m %H.%M}"
+
+
 def _plan_facts(db: Session, rec: TripRecommendation) -> _Pending:
     view = recommendation_view.to_out(db, rec)
     metrics = view.metrics
@@ -113,12 +120,12 @@ def _plan_facts(db: Session, rec: TripRecommendation) -> _Pending:
         "total_muatan_kg": round(loaded, 2),
         "tanggal": view.trip_date.isoformat(),
         "armada": view.vehicle.vehicle_id,
-        "berangkat": f"{view.departure_time:%d/%m %H.%M}",
-        "kembali": f"{view.estimated_return_time:%d/%m %H.%M}",
+        "berangkat": _when(view.departure_time),
+        "kembali": _when(view.estimated_return_time),
         "titik": [
             {
                 "nama": s.location_name,
-                "tiba": f"{s.eta:%d/%m %H.%M}",
+                "tiba": _when(s.eta),
                 "muat": [
                     {
                         "batch": c.batch_id,
@@ -205,7 +212,9 @@ def _ask(llm: adapter.LlmClient, item: _Pending) -> tuple[str, str | None, str |
         answer = guard.clean(answer)
         if guard.is_grounded(answer, [item.facts]):
             return answer, route, None
-        logger.warning("Teks LLM untuk %s ditolak: %s", item.item_id, answer[:300])
+        logger.warning(
+            "Teks LLM untuk %s ditolak (%d karakter): %s", item.item_id, len(answer), answer
+        )
         note = f"{guard.REWRITE} Teks sebelumnya: {answer[:300]}"
         history = [*history, {"type": "user_input", "content": [{"type": "text", "text": note}]}]
     return "", None, "Teks LLM kosong atau memuat angka di luar data."

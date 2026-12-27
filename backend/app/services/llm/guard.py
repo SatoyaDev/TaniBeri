@@ -47,7 +47,8 @@ def _rounded(node: object) -> set[float]:
 
 REWRITE = (
     "Penjelasan ditolak karena memuat angka atau kode yang tidak ada di data. Tulis ulang "
-    "tanpa menghitung atau menjumlahkan sendiri dan tanpa kode lokasi atau label rencana."
+    "paling panjang 500 karakter, tanpa menghitung atau menjumlahkan sendiri, dan tanpa kode "
+    "lokasi atau label rencana."
 )
 
 
