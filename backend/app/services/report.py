@@ -6,6 +6,8 @@ Penjualan offline tidak mencatat harga sehingga tidak masuk nilai uang.
 * ``hak petani = sum ROUND_HALF_UP(kg_terjual x floor batch)`` per baris batch.
 * ``surplus bruto = pendapatan - hak petani``; ``kas bersih = surplus - biaya trip SELESAI``.
 * ``susut% = susut / setoran x 100``; ``susut terhindar = setoran x (baseline - susut%) / 100``.
+* ``biaya logistik per kg = biaya trip SELESAI / kg terjual``; ``null`` bila belum ada kg
+  terjual atau belum ada trip SELESAI (biaya belum diketahui, bukan Rp0).
 * ``harga baseline`` = rata-rata baseline per grade, ditimbang kg terjual (kg setoran bila
   belum ada penjualan).
 """
@@ -137,7 +139,7 @@ def impact_summary(db: Session) -> ImpactSummaryOut:
         farmer_price_uplift_percent=(
             round((average / baseline_price - 1) * 100, 1) if average else None
         ),
-        logistics_cost_per_kg=round_half_up(logistics / sold) if sold else None,
+        logistics_cost_per_kg=round_half_up(logistics / sold) if sold and trips else None,
         savings_vs_separate_trips_percent=(
             round_half_up(Decimal(sum(savings)) / len(savings)) if savings else None
         ),

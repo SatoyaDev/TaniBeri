@@ -1,0 +1,4663 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ColdChain OS API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Get Health",
+        "description": "Memeriksa kesiapan database, konfigurasi LLM, dan status sumber BMKG.",
+        "operationId": "get_health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches": {
+      "get": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Get Batches",
+        "description": "Daftar batch, terbaru dulu (BR-22, BR-23, BR-25).",
+        "operationId": "get_batches_api_batches_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProductCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BatchStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "current_location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BatchLocation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current Location"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BatchOut"
+                  },
+                  "title": "Response Get Batches Api Batches Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Create Batch",
+        "description": "Setoran baru menunggu keputusan alokasi (BR-24).",
+        "operationId": "create_batch_api_batches_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/price-preview": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Price Preview",
+        "description": "Rekomendasi harga tanpa menyimpan (BR-18).",
+        "operationId": "price_preview_api_batches_price_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricePreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricePreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/routing-decisions": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Routing Decisions",
+        "description": "Keputusan rute pengelola (BR-24).",
+        "operationId": "routing_decisions_api_batches_routing_decisions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutingDecisionsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchOut"
+                  },
+                  "type": "array",
+                  "title": "Response Routing Decisions Api Batches Routing Decisions Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/{batch_id}/price": {
+      "patch": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Update Price",
+        "description": "Harga manual (BR-01, BR-21).",
+        "operationId": "update_price_api_batches__batch_id__price_patch",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceUpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/{batch_id}/offline-sale": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Sell Offline",
+        "description": "Penjualan offline (BR-22).",
+        "operationId": "sell_offline_api_batches__batch_id__offline_sale_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineSaleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/{batch_id}/reweigh": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Reweigh Batch",
+        "description": "Timbang ulang (BR-19).",
+        "operationId": "reweigh_batch_api_batches__batch_id__reweigh_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReweighIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReweighOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/{batch_id}/weight-logs": {
+      "get": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Get Weight Logs",
+        "description": "Riwayat timbang ulang.",
+        "operationId": "get_weight_logs_api_batches__batch_id__weight_logs_get",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WeightLogOut"
+                  },
+                  "title": "Response Get Weight Logs Api Batches  Batch Id  Weight Logs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/environment": {
+      "get": {
+        "tags": [
+          "environment"
+        ],
+        "summary": "Get Environment",
+        "description": "Cuaca BMKG (atau fallback), suhu cold storage, dan jam simulasi (BR-06).",
+        "operationId": "get_environment_api_environment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/simulate/temperature": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Temperature",
+        "description": "Mengubah suhu cold storage (BR-06).",
+        "operationId": "temperature_api_simulate_temperature_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemperatureIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchOut"
+                  },
+                  "type": "array",
+                  "title": "Response Temperature Api Simulate Temperature Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/simulate/advance-time": {
+      "post": {
+        "tags": [
+          "simulate"
+        ],
+        "summary": "Advance Time",
+        "description": "Memajukan jam simulasi (BR-06, BR-16).",
+        "operationId": "advance_time_api_simulate_advance_time_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceTimeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BatchOut"
+                  },
+                  "type": "array",
+                  "title": "Response Advance Time Api Simulate Advance Time Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vehicles": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Get Vehicles",
+        "operationId": "get_vehicles_api_vehicles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VehicleOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Vehicles Api Vehicles Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/delivery-locations": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Get Delivery Locations",
+        "operationId": "get_delivery_locations_api_delivery_locations_get",
+        "parameters": [
+          {
+            "name": "location_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocationType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeliveryLocationOut"
+                  },
+                  "title": "Response Get Delivery Locations Api Delivery Locations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/reset": {
+      "post": {
+        "tags": [
+          "demo"
+        ],
+        "summary": "Demo Reset",
+        "description": "Mengembalikan basis data dan jam simulasi ke kondisi awal.",
+        "operationId": "demo_reset_api_demo_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoResetOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Get Catalog",
+        "description": "Empat produk e-katalog.",
+        "operationId": "get_catalog_api_catalog_get",
+        "parameters": [
+          {
+            "name": "delivery_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delivery Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogProductOut"
+                  },
+                  "title": "Response Get Catalog Api Catalog Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Create Order",
+        "description": "``REGULER`` atau ``PRE_ORDER`` (BR-16, BR-17).",
+        "operationId": "create_order_api_orders_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get Orders",
+        "description": "Daftar pesanan, terbaru dulu.",
+        "operationId": "get_orders_api_orders_get",
+        "parameters": [
+          {
+            "name": "buyer_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buyer Name"
+            }
+          },
+          {
+            "name": "delivery_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DeliveryStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delivery Status"
+            }
+          },
+          {
+            "name": "order_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrderType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderOut"
+                  },
+                  "title": "Response Get Orders Api Orders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{order_id}/confirm-negotiation": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Confirm Negotiation",
+        "description": "Kesepakatan pre-order (BR-16).",
+        "operationId": "confirm_negotiation_api_orders__order_id__confirm_negotiation_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NegotiationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{order_id}/status": {
+      "patch": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Update Status",
+        "description": "Hanya ``SEDANG_DISIAPKAN`` ke ``SIAP_DIKIRIM`` (BR-15).",
+        "operationId": "update_status_api_orders__order_id__status_patch",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderStatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{order_id}/cancel": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Cancel Order",
+        "description": "Pembeli membatalkan pesanan yang belum siap dikirim (BR-15).",
+        "operationId": "cancel_order_api_orders__order_id__cancel_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CancelIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{order_id}/confirm-receipt": {
+      "post": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Confirm Receipt",
+        "description": "Konfirmasi terima oleh pembeli (BR-15).",
+        "operationId": "confirm_receipt_api_orders__order_id__confirm_receipt_post",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReceiptIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/farmer-statements": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Farmer Statements",
+        "description": "Hak petani per batch yang terjual.",
+        "operationId": "get_farmer_statements_api_farmer_statements_get",
+        "parameters": [
+          {
+            "name": "farmer_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Farmer Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FarmerStatementOut"
+                  },
+                  "title": "Response Get Farmer Statements Api Farmer Statements Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/impact-summary": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Impact Summary",
+        "description": "Kas kelompok dan dampak (estimasi simulasi).",
+        "operationId": "get_impact_summary_api_impact_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactSummaryOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/recommendations": {
+      "get": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Get Recommendations",
+        "description": "Daftar rencana perjalanan.",
+        "operationId": "get_recommendations_api_ai_recommendations_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecommendationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecommendationOut"
+                  },
+                  "title": "Response Get Recommendations Api Ai Recommendations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/recommendations/generate": {
+      "post": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Post Generate",
+        "description": "\"Susun Ulang\": draf baru dari pengelola.",
+        "operationId": "post_generate_api_ai_recommendations_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/recommendations/{recommendation_id}/approve": {
+      "post": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Post Approve",
+        "operationId": "post_approve_api_ai_recommendations__recommendation_id__approve_post",
+        "parameters": [
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/recommendations/{recommendation_id}/reject": {
+      "post": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Post Reject",
+        "operationId": "post_reject_api_ai_recommendations__recommendation_id__reject_post",
+        "parameters": [
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/recommendations/{recommendation_id}/dispatch": {
+      "post": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Post Dispatch",
+        "operationId": "post_dispatch_api_ai_recommendations__recommendation_id__dispatch_post",
+        "parameters": [
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/operations": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Get Operations",
+        "description": "Tugas operasional per pesanan.",
+        "operationId": "get_operations_api_operations_get",
+        "parameters": [
+          {
+            "name": "trip_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trip Date"
+            }
+          },
+          {
+            "name": "trip_recommendation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trip Recommendation Id"
+            }
+          },
+          {
+            "name": "delivery_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DeliveryStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delivery Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OperationTaskOut"
+                  },
+                  "title": "Response Get Operations Api Operations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdvanceTimeIn": {
+        "properties": {
+          "hours": {
+            "type": "number",
+            "title": "Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hours"
+        ],
+        "title": "AdvanceTimeIn"
+      },
+      "AgreedItemIn": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "agreed_qty_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Agreed Qty Kg"
+          },
+          "agreed_price_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Agreed Price Per Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "agreed_qty_kg",
+          "agreed_price_per_kg"
+        ],
+        "title": "AgreedItemIn"
+      },
+      "AllocationOut": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "qty_kg": {
+            "type": "number",
+            "title": "Qty Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "qty_kg"
+        ],
+        "title": "AllocationOut"
+      },
+      "BatchCreateIn": {
+        "properties": {
+          "farmer_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Farmer Name"
+          },
+          "farmer_phone": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "pattern": "\\d",
+            "title": "Farmer Phone"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Weight Kg"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/Grade"
+          },
+          "maturity_level": {
+            "$ref": "#/components/schemas/MaturityLevel"
+          },
+          "maturity_percent_assumption": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maturity Percent Assumption"
+          },
+          "production_cost_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Production Cost Per Kg"
+          },
+          "farmer_margin_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Farmer Margin Per Kg"
+          },
+          "floor_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor Price Per Kg"
+          },
+          "normal_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normal Price Per Kg"
+          },
+          "farmer_price_confirmed": {
+            "type": "boolean",
+            "title": "Farmer Price Confirmed"
+          },
+          "farmer_price_confirmation_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Price Confirmation Notes"
+          },
+          "export_handover_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Handover Date"
+          },
+          "intake_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intake Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "farmer_name",
+          "farmer_phone",
+          "weight_kg",
+          "grade",
+          "maturity_level",
+          "production_cost_per_kg",
+          "farmer_margin_per_kg",
+          "farmer_price_confirmed"
+        ],
+        "title": "BatchCreateIn"
+      },
+      "BatchItemOut": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "trip_stop_id": {
+            "type": "integer",
+            "title": "Trip Stop Id"
+          },
+          "trip_stop_cargo_id": {
+            "type": "integer",
+            "title": "Trip Stop Cargo Id"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "current_location": {
+            "type": "string",
+            "title": "Current Location"
+          },
+          "location_detail": {
+            "type": "string",
+            "title": "Location Detail"
+          },
+          "expected_kg": {
+            "type": "number",
+            "title": "Expected Kg"
+          },
+          "actual_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Kg"
+          },
+          "is_reweighed": {
+            "type": "boolean",
+            "title": "Is Reweighed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "trip_stop_id",
+          "trip_stop_cargo_id",
+          "grade",
+          "current_location",
+          "location_detail",
+          "expected_kg",
+          "actual_kg",
+          "is_reweighed"
+        ],
+        "title": "BatchItemOut"
+      },
+      "BatchLocation": {
+        "type": "string",
+        "enum": [
+          "HUB",
+          "DALAM_PERJALANAN",
+          "COLD_STORAGE",
+          "ARMADA_EKSPOR",
+          "PEMBELI"
+        ],
+        "title": "BatchLocation"
+      },
+      "BatchOut": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name"
+          },
+          "farmer_phone": {
+            "type": "string",
+            "title": "Farmer Phone"
+          },
+          "intake_time": {
+            "type": "string",
+            "title": "Intake Time"
+          },
+          "weight_kg": {
+            "type": "number",
+            "title": "Weight Kg"
+          },
+          "total_shrinkage_kg": {
+            "type": "number",
+            "title": "Total Shrinkage Kg"
+          },
+          "total_offline_sold_kg": {
+            "type": "number",
+            "title": "Total Offline Sold Kg"
+          },
+          "available_kg": {
+            "type": "number",
+            "title": "Available Kg"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "maturity_level": {
+            "type": "string",
+            "title": "Maturity Level"
+          },
+          "maturity_percent_assumption": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maturity Percent Assumption"
+          },
+          "production_cost_per_kg": {
+            "type": "integer",
+            "title": "Production Cost Per Kg"
+          },
+          "farmer_margin_per_kg": {
+            "type": "integer",
+            "title": "Farmer Margin Per Kg"
+          },
+          "floor_price_per_kg": {
+            "type": "integer",
+            "title": "Floor Price Per Kg"
+          },
+          "upper_bound_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Bound Price Per Kg"
+          },
+          "normal_price_per_kg": {
+            "type": "integer",
+            "title": "Normal Price Per Kg"
+          },
+          "flash_sale_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flash Sale Price Per Kg"
+          },
+          "recommended_price_per_kg": {
+            "type": "integer",
+            "title": "Recommended Price Per Kg"
+          },
+          "price_source": {
+            "type": "string",
+            "title": "Price Source"
+          },
+          "flash_sale_schedule": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flash Sale Schedule"
+          },
+          "farmer_price_confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Price Confirmed At"
+          },
+          "farmer_price_confirmation_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Price Confirmation Notes"
+          },
+          "estimated_logistics_and_storage_cost_per_kg": {
+            "type": "integer",
+            "title": "Estimated Logistics And Storage Cost Per Kg"
+          },
+          "hub_net_margin_per_kg": {
+            "type": "integer",
+            "title": "Hub Net Margin Per Kg"
+          },
+          "is_at_floor_price": {
+            "type": "boolean",
+            "title": "Is At Floor Price"
+          },
+          "storage_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Route"
+          },
+          "routing_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routing Note"
+          },
+          "current_location": {
+            "type": "string",
+            "title": "Current Location"
+          },
+          "trip_recommendation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Recommendation Id"
+          },
+          "monitoring_phase_1_outside": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Phase1Out"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monitoring_phase_2_cold_storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Phase2Out"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remaining_shelf_life_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Shelf Life Hours"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "routing_decision_status": {
+            "type": "string",
+            "title": "Routing Decision Status"
+          },
+          "routing_decision_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routing Decision Reason"
+          },
+          "routing_decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routing Decided At"
+          },
+          "export_handover_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Handover Date"
+          },
+          "pickup_deadline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickup Deadline"
+          },
+          "is_sellable": {
+            "type": "boolean",
+            "title": "Is Sellable"
+          },
+          "sellable_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellable Until"
+          },
+          "routing_recommendation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routing Recommendation"
+          },
+          "hub_advisory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hub Advisory"
+          },
+          "hub_advisory_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hub Advisory Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "farmer_name",
+          "farmer_phone",
+          "intake_time",
+          "weight_kg",
+          "total_shrinkage_kg",
+          "total_offline_sold_kg",
+          "available_kg",
+          "grade",
+          "maturity_level",
+          "maturity_percent_assumption",
+          "production_cost_per_kg",
+          "farmer_margin_per_kg",
+          "floor_price_per_kg",
+          "upper_bound_price_per_kg",
+          "normal_price_per_kg",
+          "flash_sale_price_per_kg",
+          "recommended_price_per_kg",
+          "price_source",
+          "flash_sale_schedule",
+          "farmer_price_confirmed_at",
+          "farmer_price_confirmation_notes",
+          "estimated_logistics_and_storage_cost_per_kg",
+          "hub_net_margin_per_kg",
+          "is_at_floor_price",
+          "storage_route",
+          "routing_note",
+          "current_location",
+          "trip_recommendation_id",
+          "monitoring_phase_1_outside",
+          "monitoring_phase_2_cold_storage",
+          "remaining_shelf_life_hours",
+          "category",
+          "status",
+          "routing_decision_status",
+          "routing_decision_reason",
+          "routing_decided_at",
+          "export_handover_date",
+          "pickup_deadline",
+          "is_sellable",
+          "sellable_until",
+          "routing_recommendation",
+          "hub_advisory",
+          "hub_advisory_message"
+        ],
+        "title": "BatchOut"
+      },
+      "BatchStatus": {
+        "type": "string",
+        "enum": [
+          "MENUNGGU_KEPUTUSAN_ALOKASI",
+          "MENUNGGU_LOGISTIK",
+          "DALAM_PENGIRIMAN_KE_COLD_STORAGE",
+          "TERSEDIA_DI_KATALOG",
+          "HABIS_TERJUAL",
+          "DIALOKASIKAN_EKSPOR",
+          "DALAM_PENGIRIMAN_KE_ARMADA_EKSPOR",
+          "DISERAHKAN_KE_ARMADA_EKSPOR"
+        ],
+        "title": "BatchStatus"
+      },
+      "BreakdownOut": {
+        "properties": {
+          "forecast_method": {
+            "type": "string",
+            "title": "Forecast Method"
+          },
+          "p_premium": {
+            "type": "number",
+            "title": "P Premium"
+          },
+          "p_flash": {
+            "type": "number",
+            "title": "P Flash"
+          },
+          "p_susut": {
+            "type": "number",
+            "title": "P Susut"
+          },
+          "adjusted_market_price_per_kg": {
+            "type": "integer",
+            "title": "Adjusted Market Price Per Kg"
+          },
+          "p_flash_price_per_kg": {
+            "type": "integer",
+            "title": "P Flash Price Per Kg"
+          },
+          "c_logistik_per_kg": {
+            "type": "integer",
+            "title": "C Logistik Per Kg"
+          },
+          "c_operasional_per_kg": {
+            "type": "integer",
+            "title": "C Operasional Per Kg"
+          },
+          "escalation_steps": {
+            "type": "integer",
+            "title": "Escalation Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_method",
+          "p_premium",
+          "p_flash",
+          "p_susut",
+          "adjusted_market_price_per_kg",
+          "p_flash_price_per_kg",
+          "c_logistik_per_kg",
+          "c_operasional_per_kg",
+          "escalation_steps"
+        ],
+        "title": "BreakdownOut"
+      },
+      "BuyerType": {
+        "type": "string",
+        "enum": [
+          "HOTEL_RITEL",
+          "KAFE_BAKERY",
+          "DAPUR_MBG",
+          "LAINNYA"
+        ],
+        "title": "BuyerType"
+      },
+      "CancelIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "CancelIn"
+      },
+      "CargoOut": {
+        "properties": {
+          "cargo_id": {
+            "type": "integer",
+            "title": "Cargo Id"
+          },
+          "cargo_type": {
+            "type": "string",
+            "title": "Cargo Type"
+          },
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "qty_kg": {
+            "type": "number",
+            "title": "Qty Kg"
+          },
+          "actual_qty_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Qty Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cargo_id",
+          "cargo_type",
+          "batch_id",
+          "order_id",
+          "qty_kg",
+          "actual_qty_kg"
+        ],
+        "title": "CargoOut"
+      },
+      "CatalogProductOut": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "category_code": {
+            "type": "string",
+            "title": "Category Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "tier": {
+            "type": "string",
+            "title": "Tier"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "price_per_kg": {
+            "type": "integer",
+            "title": "Price Per Kg"
+          },
+          "original_price_per_kg": {
+            "type": "integer",
+            "title": "Original Price Per Kg"
+          },
+          "available_stock_kg": {
+            "type": "number",
+            "title": "Available Stock Kg"
+          },
+          "min_remaining_shelf_life_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Remaining Shelf Life Hours"
+          },
+          "sellable_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sellable Until"
+          },
+          "min_lead_time_days": {
+            "type": "integer",
+            "title": "Min Lead Time Days"
+          },
+          "preorder_allowed": {
+            "type": "boolean",
+            "title": "Preorder Allowed"
+          },
+          "origin_tag": {
+            "type": "string",
+            "title": "Origin Tag"
+          },
+          "highlights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlights"
+          },
+          "transparency_note": {
+            "type": "string",
+            "title": "Transparency Note"
+          },
+          "source_batch_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Batch Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "category_code",
+          "title",
+          "tier",
+          "grade",
+          "price_per_kg",
+          "original_price_per_kg",
+          "available_stock_kg",
+          "min_remaining_shelf_life_hours",
+          "sellable_until",
+          "min_lead_time_days",
+          "preorder_allowed",
+          "origin_tag",
+          "highlights",
+          "transparency_note",
+          "source_batch_ids"
+        ],
+        "title": "CatalogProductOut"
+      },
+      "ColdStorageOut": {
+        "properties": {
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "current_temp_c": {
+            "type": "number",
+            "title": "Current Temp C"
+          },
+          "safe_min_temp_c": {
+            "type": "number",
+            "title": "Safe Min Temp C"
+          },
+          "safe_max_temp_c": {
+            "type": "number",
+            "title": "Safe Max Temp C"
+          },
+          "capacity_used_kg": {
+            "type": "number",
+            "title": "Capacity Used Kg"
+          },
+          "capacity_total_kg": {
+            "type": "number",
+            "title": "Capacity Total Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "partner_name",
+          "current_temp_c",
+          "safe_min_temp_c",
+          "safe_max_temp_c",
+          "capacity_used_kg",
+          "capacity_total_kg"
+        ],
+        "title": "ColdStorageOut"
+      },
+      "DeliveryLocationOut": {
+        "properties": {
+          "location_id": {
+            "type": "string",
+            "title": "Location Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "area": {
+            "type": "string",
+            "title": "Area"
+          },
+          "location_type": {
+            "type": "string",
+            "title": "Location Type"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "location_id",
+          "name",
+          "area",
+          "location_type",
+          "latitude",
+          "longitude"
+        ],
+        "title": "DeliveryLocationOut"
+      },
+      "DeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "MENUNGGU_NEGOSIASI",
+          "SEDANG_DISIAPKAN",
+          "SIAP_DIKIRIM",
+          "SEDANG_DIKIRIM",
+          "SELESAI",
+          "DIBATALKAN"
+        ],
+        "title": "DeliveryStatus"
+      },
+      "DemoResetOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "DemoResetOut"
+      },
+      "EnvironmentOut": {
+        "properties": {
+          "weather_bmkg": {
+            "$ref": "#/components/schemas/WeatherOut"
+          },
+          "cold_storage_simulator": {
+            "$ref": "#/components/schemas/ColdStorageOut"
+          },
+          "simulated_now": {
+            "type": "string",
+            "title": "Simulated Now"
+          },
+          "capacity_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weather_bmkg",
+          "cold_storage_simulator",
+          "simulated_now",
+          "capacity_warning"
+        ],
+        "title": "EnvironmentOut"
+      },
+      "FarmerStatementOut": {
+        "properties": {
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name"
+          },
+          "intake_kg": {
+            "type": "number",
+            "title": "Intake Kg"
+          },
+          "sold_kg": {
+            "type": "number",
+            "title": "Sold Kg"
+          },
+          "total_shrinkage_kg": {
+            "type": "number",
+            "title": "Total Shrinkage Kg"
+          },
+          "farmer_payable_amount": {
+            "type": "integer",
+            "title": "Farmer Payable Amount"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "farmer_name",
+          "intake_kg",
+          "sold_kg",
+          "total_shrinkage_kg",
+          "farmer_payable_amount",
+          "lines",
+          "note"
+        ],
+        "title": "FarmerStatementOut"
+      },
+      "GenerateIn": {
+        "properties": {
+          "trip_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Date"
+          },
+          "batch_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Batch Ids",
+            "default": []
+          },
+          "order_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Order Ids",
+            "default": []
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "replace_recommendation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Recommendation Id"
+          }
+        },
+        "type": "object",
+        "title": "GenerateIn"
+      },
+      "Grade": {
+        "type": "string",
+        "enum": [
+          "A",
+          "B"
+        ],
+        "title": "Grade"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Database"
+          },
+          "llm": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Llm"
+          },
+          "bmkg": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "fallback"
+            ],
+            "title": "Bmkg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "llm",
+          "bmkg"
+        ],
+        "title": "HealthResponse",
+        "description": "Skema respons endpoint GET /api/health sesuai API_CONTRACT.md bagian 5.18."
+      },
+      "ImpactSummaryOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "intake_kg": {
+            "type": "number",
+            "title": "Intake Kg"
+          },
+          "sold_kg": {
+            "type": "number",
+            "title": "Sold Kg"
+          },
+          "total_shrinkage_kg": {
+            "type": "number",
+            "title": "Total Shrinkage Kg"
+          },
+          "total_offline_sold_kg": {
+            "type": "number",
+            "title": "Total Offline Sold Kg"
+          },
+          "food_loss_rate_percent": {
+            "type": "number",
+            "title": "Food Loss Rate Percent"
+          },
+          "baseline_food_loss_rate_percent": {
+            "type": "number",
+            "title": "Baseline Food Loss Rate Percent"
+          },
+          "food_loss_avoided_kg": {
+            "type": "number",
+            "title": "Food Loss Avoided Kg"
+          },
+          "gross_revenue": {
+            "type": "integer",
+            "title": "Gross Revenue"
+          },
+          "farmer_payable_total": {
+            "type": "integer",
+            "title": "Farmer Payable Total"
+          },
+          "kas_kelompok_tani": {
+            "$ref": "#/components/schemas/KasOut"
+          },
+          "kas_per_kg_potential": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kas Per Kg Potential"
+          },
+          "avg_farmer_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Farmer Price Per Kg"
+          },
+          "baseline_farmer_price_per_kg": {
+            "type": "integer",
+            "title": "Baseline Farmer Price Per Kg"
+          },
+          "farmer_price_uplift_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Price Uplift Percent"
+          },
+          "logistics_cost_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logistics Cost Per Kg"
+          },
+          "savings_vs_separate_trips_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings Vs Separate Trips Percent"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "intake_kg",
+          "sold_kg",
+          "total_shrinkage_kg",
+          "total_offline_sold_kg",
+          "food_loss_rate_percent",
+          "baseline_food_loss_rate_percent",
+          "food_loss_avoided_kg",
+          "gross_revenue",
+          "farmer_payable_total",
+          "kas_kelompok_tani",
+          "kas_per_kg_potential",
+          "avg_farmer_price_per_kg",
+          "baseline_farmer_price_per_kg",
+          "farmer_price_uplift_percent",
+          "logistics_cost_per_kg",
+          "savings_vs_separate_trips_percent",
+          "note"
+        ],
+        "title": "ImpactSummaryOut"
+      },
+      "KasOut": {
+        "properties": {
+          "gross_surplus": {
+            "type": "integer",
+            "title": "Gross Surplus"
+          },
+          "logistics_cost_total": {
+            "type": "integer",
+            "title": "Logistics Cost Total"
+          },
+          "net": {
+            "type": "integer",
+            "title": "Net"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gross_surplus",
+          "logistics_cost_total",
+          "net"
+        ],
+        "title": "KasOut"
+      },
+      "LocationType": {
+        "type": "string",
+        "enum": [
+          "HUB",
+          "PEMBELI",
+          "COLD_STORAGE",
+          "ARMADA_EKSPOR"
+        ],
+        "title": "LocationType"
+      },
+      "MaturityLevel": {
+        "type": "string",
+        "enum": [
+          "SANGAT_MATANG",
+          "CUKUP_MATANG",
+          "SIAP_EKSPOR"
+        ],
+        "title": "MaturityLevel"
+      },
+      "MetricsOut": {
+        "properties": {
+          "total_distance_km": {
+            "type": "integer",
+            "title": "Total Distance Km"
+          },
+          "total_cost": {
+            "type": "integer",
+            "title": "Total Cost"
+          },
+          "cost_per_kg": {
+            "type": "integer",
+            "title": "Cost Per Kg"
+          },
+          "outbound_load_utilization_percent": {
+            "type": "integer",
+            "title": "Outbound Load Utilization Percent"
+          },
+          "return_load_utilization_percent": {
+            "type": "integer",
+            "title": "Return Load Utilization Percent"
+          },
+          "peak_load_kg": {
+            "type": "number",
+            "title": "Peak Load Kg"
+          },
+          "savings_vs_separate_trips_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savings Vs Separate Trips Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_distance_km",
+          "total_cost",
+          "cost_per_kg",
+          "outbound_load_utilization_percent",
+          "return_load_utilization_percent",
+          "peak_load_kg",
+          "savings_vs_separate_trips_percent"
+        ],
+        "title": "MetricsOut"
+      },
+      "NegotiationIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgreedItemIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          },
+          "agreed_delivery_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Agreed Delivery Date"
+          },
+          "negotiation_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negotiation Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "agreed_delivery_date"
+        ],
+        "title": "NegotiationIn"
+      },
+      "OfflineSaleIn": {
+        "properties": {
+          "qty_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Qty Kg"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qty_kg"
+        ],
+        "title": "OfflineSaleIn"
+      },
+      "OperationTaskOut": {
+        "properties": {
+          "trip_recommendation_id": {
+            "type": "string",
+            "title": "Trip Recommendation Id"
+          },
+          "trip_status": {
+            "type": "string",
+            "title": "Trip Status"
+          },
+          "trip_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trip Date"
+          },
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "vehicle_plate_number": {
+            "type": "string",
+            "title": "Vehicle Plate Number"
+          },
+          "order_id": {
+            "type": "string",
+            "title": "Order Id"
+          },
+          "delivery_status": {
+            "type": "string",
+            "title": "Delivery Status"
+          },
+          "delivery_leg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Leg"
+          },
+          "recipient_name": {
+            "type": "string",
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "type": "string",
+            "title": "Recipient Phone"
+          },
+          "destination_name": {
+            "type": "string",
+            "title": "Destination Name"
+          },
+          "destination_area": {
+            "type": "string",
+            "title": "Destination Area"
+          },
+          "eta": {
+            "type": "string",
+            "title": "Eta"
+          },
+          "arrived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrived At"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "batch_items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemOut"
+            },
+            "type": "array",
+            "title": "Batch Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trip_recommendation_id",
+          "trip_status",
+          "trip_date",
+          "vehicle_id",
+          "vehicle_plate_number",
+          "order_id",
+          "delivery_status",
+          "delivery_leg",
+          "recipient_name",
+          "recipient_phone",
+          "destination_name",
+          "destination_area",
+          "eta",
+          "arrived_at",
+          "received_at",
+          "batch_items"
+        ],
+        "title": "OperationTaskOut"
+      },
+      "OrderCreateIn": {
+        "properties": {
+          "buyer_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Buyer Name"
+          },
+          "buyer_type": {
+            "$ref": "#/components/schemas/BuyerType"
+          },
+          "recipient_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^\\+?\\d(?:[ -]?\\d){7,14}$",
+            "title": "Recipient Phone"
+          },
+          "delivery_location_id": {
+            "type": "string",
+            "title": "Delivery Location Id"
+          },
+          "delivery_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Delivery Date"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItemIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_name",
+          "buyer_type",
+          "recipient_name",
+          "recipient_phone",
+          "delivery_location_id",
+          "delivery_date",
+          "items"
+        ],
+        "title": "OrderCreateIn"
+      },
+      "OrderItemIn": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "qty_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Qty Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty_kg"
+        ],
+        "title": "OrderItemIn"
+      },
+      "OrderItemOut": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "qty_kg": {
+            "type": "number",
+            "title": "Qty Kg"
+          },
+          "actual_qty_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Qty Kg"
+          },
+          "price_per_kg": {
+            "type": "integer",
+            "title": "Price Per Kg"
+          },
+          "subtotal": {
+            "type": "integer",
+            "title": "Subtotal"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationOut"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "title",
+          "qty_kg",
+          "actual_qty_kg",
+          "price_per_kg",
+          "subtotal",
+          "allocations"
+        ],
+        "title": "OrderItemOut"
+      },
+      "OrderOut": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "title": "Order Id"
+          },
+          "order_type": {
+            "type": "string",
+            "title": "Order Type"
+          },
+          "payment_status": {
+            "type": "string",
+            "title": "Payment Status"
+          },
+          "buyer_name": {
+            "type": "string",
+            "title": "Buyer Name"
+          },
+          "buyer_type": {
+            "type": "string",
+            "title": "Buyer Type"
+          },
+          "recipient_name": {
+            "type": "string",
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "type": "string",
+            "title": "Recipient Phone"
+          },
+          "delivery_location_id": {
+            "type": "string",
+            "title": "Delivery Location Id"
+          },
+          "delivery_location_name": {
+            "type": "string",
+            "title": "Delivery Location Name"
+          },
+          "requested_delivery_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Requested Delivery Date"
+          },
+          "delivery_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Date"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount"
+          },
+          "delivery_status": {
+            "type": "string",
+            "title": "Delivery Status"
+          },
+          "delivery_leg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Leg"
+          },
+          "trip_recommendation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Recommendation Id"
+          },
+          "ready_to_ship_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready To Ship At"
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "arrived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrived At"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "receipt_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Notes"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "negotiation_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negotiation Notes"
+          },
+          "whatsapp_draft_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Draft Message"
+          },
+          "whatsapp_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp Url"
+          },
+          "tracking_steps": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingStepOut"
+            },
+            "type": "array",
+            "title": "Tracking Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "order_type",
+          "payment_status",
+          "buyer_name",
+          "buyer_type",
+          "recipient_name",
+          "recipient_phone",
+          "delivery_location_id",
+          "delivery_location_name",
+          "requested_delivery_date",
+          "delivery_date",
+          "created_at",
+          "items",
+          "total_amount",
+          "delivery_status",
+          "delivery_leg",
+          "trip_recommendation_id",
+          "ready_to_ship_at",
+          "dispatched_at",
+          "arrived_at",
+          "received_at",
+          "receipt_notes",
+          "cancelled_at",
+          "cancel_reason",
+          "negotiation_notes",
+          "whatsapp_draft_message",
+          "whatsapp_url",
+          "tracking_steps"
+        ],
+        "title": "OrderOut"
+      },
+      "OrderStatusIn": {
+        "properties": {
+          "delivery_status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "delivery_status"
+        ],
+        "title": "OrderStatusIn"
+      },
+      "OrderType": {
+        "type": "string",
+        "enum": [
+          "REGULER",
+          "PRE_ORDER"
+        ],
+        "title": "OrderType"
+      },
+      "Phase1Out": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ambient_temp_c": {
+            "type": "number",
+            "title": "Ambient Temp C"
+          },
+          "humidity_percent": {
+            "type": "number",
+            "title": "Humidity Percent"
+          },
+          "hours_outside": {
+            "type": "number",
+            "title": "Hours Outside"
+          },
+          "estimated_shelf_life_after_phase_1_hours": {
+            "type": "number",
+            "title": "Estimated Shelf Life After Phase 1 Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "ambient_temp_c",
+          "humidity_percent",
+          "hours_outside",
+          "estimated_shelf_life_after_phase_1_hours"
+        ],
+        "title": "Phase1Out"
+      },
+      "Phase2Out": {
+        "properties": {
+          "cold_storage_partner": {
+            "type": "string",
+            "title": "Cold Storage Partner"
+          },
+          "storage_temp_c": {
+            "type": "number",
+            "title": "Storage Temp C"
+          },
+          "hours_in_storage": {
+            "type": "number",
+            "title": "Hours In Storage"
+          },
+          "prediction_method": {
+            "type": "string",
+            "title": "Prediction Method"
+          },
+          "remaining_shelf_life_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Shelf Life Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cold_storage_partner",
+          "storage_temp_c",
+          "hours_in_storage",
+          "prediction_method",
+          "remaining_shelf_life_hours"
+        ],
+        "title": "Phase2Out"
+      },
+      "PricePreviewIn": {
+        "properties": {
+          "grade": {
+            "$ref": "#/components/schemas/Grade"
+          },
+          "production_cost_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Production Cost Per Kg"
+          },
+          "farmer_margin_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Farmer Margin Per Kg"
+          },
+          "final_price_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Price Per Kg"
+          },
+          "farmer_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Name"
+          },
+          "farmer_phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1,
+                "pattern": "\\d"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grade",
+          "production_cost_per_kg",
+          "farmer_margin_per_kg"
+        ],
+        "title": "PricePreviewIn"
+      },
+      "PricePreviewOut": {
+        "properties": {
+          "grade": {
+            "$ref": "#/components/schemas/Grade"
+          },
+          "floor_price_per_kg": {
+            "type": "integer",
+            "title": "Floor Price Per Kg"
+          },
+          "market_reference_price_per_kg": {
+            "type": "integer",
+            "title": "Market Reference Price Per Kg"
+          },
+          "recommended_price_per_kg": {
+            "type": "integer",
+            "title": "Recommended Price Per Kg"
+          },
+          "final_price_per_kg": {
+            "type": "integer",
+            "title": "Final Price Per Kg"
+          },
+          "is_feasible": {
+            "type": "boolean",
+            "title": "Is Feasible"
+          },
+          "breakdown": {
+            "$ref": "#/components/schemas/BreakdownOut"
+          },
+          "flash_sale_schedule": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Flash Sale Schedule"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "farmer_whatsapp_draft_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Whatsapp Draft Message"
+          },
+          "farmer_whatsapp_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Whatsapp Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grade",
+          "floor_price_per_kg",
+          "market_reference_price_per_kg",
+          "recommended_price_per_kg",
+          "final_price_per_kg",
+          "is_feasible",
+          "breakdown",
+          "flash_sale_schedule",
+          "warnings",
+          "farmer_whatsapp_draft_message",
+          "farmer_whatsapp_url"
+        ],
+        "title": "PricePreviewOut"
+      },
+      "PriceUpdateIn": {
+        "properties": {
+          "price_per_kg": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Price Per Kg"
+          },
+          "farmer_price_confirmed": {
+            "type": "boolean",
+            "title": "Farmer Price Confirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "price_per_kg",
+          "farmer_price_confirmed"
+        ],
+        "title": "PriceUpdateIn"
+      },
+      "ProductCategory": {
+        "type": "string",
+        "enum": [
+          "PREMIUM",
+          "FLASH_SALE"
+        ],
+        "title": "ProductCategory"
+      },
+      "ReceiptIn": {
+        "properties": {
+          "receipt_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Notes"
+          }
+        },
+        "type": "object",
+        "title": "ReceiptIn"
+      },
+      "RecommendationOut": {
+        "properties": {
+          "recommendation_id": {
+            "type": "string",
+            "title": "Recommendation Id"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "trip_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Trip Date"
+          },
+          "batch_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Batch Ids"
+          },
+          "order_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Order Ids"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/TripVehicleOut"
+          },
+          "departure_time": {
+            "type": "string",
+            "title": "Departure Time"
+          },
+          "estimated_return_time": {
+            "type": "string",
+            "title": "Estimated Return Time"
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/TripStopOut"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/MetricsOut"
+          },
+          "ai_explanation": {
+            "type": "string",
+            "title": "Ai Explanation"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "unassigned_items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Unassigned Items"
+          },
+          "is_fallback_mode": {
+            "type": "boolean",
+            "title": "Is Fallback Mode"
+          },
+          "cargo_held": {
+            "type": "boolean",
+            "title": "Cargo Held"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCallOut"
+            },
+            "type": "array",
+            "title": "Tool Calls"
+          },
+          "quick_reject_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Quick Reject Reasons"
+          },
+          "discussion_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Discussion History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recommendation_id",
+          "created_by",
+          "trigger",
+          "status",
+          "trip_date",
+          "batch_ids",
+          "order_ids",
+          "vehicle",
+          "departure_time",
+          "estimated_return_time",
+          "dispatched_at",
+          "completed_at",
+          "stops",
+          "metrics",
+          "ai_explanation",
+          "warnings",
+          "unassigned_items",
+          "is_fallback_mode",
+          "cargo_held",
+          "tool_calls",
+          "quick_reject_reasons",
+          "discussion_history"
+        ],
+        "title": "RecommendationOut"
+      },
+      "RecommendationStatus": {
+        "type": "string",
+        "enum": [
+          "MENUNGGU_PERSETUJUAN",
+          "DIREVISI_AI",
+          "DISETUJUI",
+          "BERJALAN",
+          "SELESAI",
+          "DITOLAK"
+        ],
+        "title": "RecommendationStatus"
+      },
+      "RecordedLocation": {
+        "type": "string",
+        "enum": [
+          "HUB",
+          "COLD_STORAGE"
+        ],
+        "title": "RecordedLocation"
+      },
+      "RejectIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "RejectIn"
+      },
+      "ReweighIn": {
+        "properties": {
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "trip_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Stop Id"
+          },
+          "trip_stop_cargo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Stop Cargo Id"
+          },
+          "recorded_location": {
+            "$ref": "#/components/schemas/RecordedLocation"
+          },
+          "expected_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Expected Kg"
+          },
+          "actual_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Actual Kg"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ShrinkageReason"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded_location",
+          "expected_kg",
+          "actual_kg",
+          "reason"
+        ],
+        "title": "ReweighIn"
+      },
+      "ReweighOut": {
+        "properties": {
+          "log": {
+            "$ref": "#/components/schemas/WeightLogOut"
+          },
+          "batch": {
+            "$ref": "#/components/schemas/BatchOut"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortage_kg": {
+            "type": "number",
+            "title": "Shortage Kg"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "log",
+          "batch",
+          "order",
+          "shortage_kg",
+          "warnings"
+        ],
+        "title": "ReweighOut"
+      },
+      "RoutingDecisionIn": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "route": {
+            "$ref": "#/components/schemas/StorageRoute"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "route"
+        ],
+        "title": "RoutingDecisionIn"
+      },
+      "RoutingDecisionsIn": {
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/RoutingDecisionIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Decisions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decisions"
+        ],
+        "title": "RoutingDecisionsIn"
+      },
+      "ShrinkageReason": {
+        "type": "string",
+        "enum": [
+          "PENYUSUTAN_ALAMI",
+          "RUSAK_SORTIR",
+          "KOREKSI_TIMBANG"
+        ],
+        "title": "ShrinkageReason"
+      },
+      "StatementLineOut": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "sold_kg": {
+            "type": "number",
+            "title": "Sold Kg"
+          },
+          "floor_price_per_kg": {
+            "type": "integer",
+            "title": "Floor Price Per Kg"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "grade",
+          "sold_kg",
+          "floor_price_per_kg",
+          "amount"
+        ],
+        "title": "StatementLineOut"
+      },
+      "StorageRoute": {
+        "type": "string",
+        "enum": [
+          "COLD_STORAGE",
+          "LANGSUNG_JUAL",
+          "EKSPOR"
+        ],
+        "title": "StorageRoute"
+      },
+      "TemperatureIn": {
+        "properties": {
+          "storage_temp_c": {
+            "type": "number",
+            "title": "Storage Temp C"
+          }
+        },
+        "type": "object",
+        "required": [
+          "storage_temp_c"
+        ],
+        "title": "TemperatureIn"
+      },
+      "ToolCallOut": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "title": "Step"
+          },
+          "tool_name": {
+            "type": "string",
+            "title": "Tool Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "tool_name",
+          "summary",
+          "status",
+          "duration_ms"
+        ],
+        "title": "ToolCallOut"
+      },
+      "TrackingStepOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "label",
+          "done",
+          "time"
+        ],
+        "title": "TrackingStepOut"
+      },
+      "TripStopOut": {
+        "properties": {
+          "stop_id": {
+            "type": "integer",
+            "title": "Stop Id"
+          },
+          "stop_no": {
+            "type": "integer",
+            "title": "Stop No"
+          },
+          "leg": {
+            "type": "string",
+            "title": "Leg"
+          },
+          "stop_type": {
+            "type": "string",
+            "title": "Stop Type"
+          },
+          "location_id": {
+            "type": "string",
+            "title": "Location Id"
+          },
+          "location_name": {
+            "type": "string",
+            "title": "Location Name"
+          },
+          "eta": {
+            "type": "string",
+            "title": "Eta"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "loads": {
+            "items": {
+              "$ref": "#/components/schemas/CargoOut"
+            },
+            "type": "array",
+            "title": "Loads"
+          },
+          "unloads": {
+            "items": {
+              "$ref": "#/components/schemas/CargoOut"
+            },
+            "type": "array",
+            "title": "Unloads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_id",
+          "stop_no",
+          "leg",
+          "stop_type",
+          "location_id",
+          "location_name",
+          "eta",
+          "status",
+          "loads",
+          "unloads"
+        ],
+        "title": "TripStopOut"
+      },
+      "TripVehicleOut": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "vendor_name": {
+            "type": "string",
+            "title": "Vendor Name"
+          },
+          "vehicle_type": {
+            "type": "string",
+            "title": "Vehicle Type"
+          },
+          "plate_number": {
+            "type": "string",
+            "title": "Plate Number"
+          },
+          "capacity_kg": {
+            "type": "number",
+            "title": "Capacity Kg"
+          },
+          "has_thermal_box": {
+            "type": "boolean",
+            "title": "Has Thermal Box"
+          },
+          "base_fee": {
+            "type": "integer",
+            "title": "Base Fee"
+          },
+          "per_km_fee": {
+            "type": "integer",
+            "title": "Per Km Fee"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "vendor_name",
+          "vehicle_type",
+          "plate_number",
+          "capacity_kg",
+          "has_thermal_box",
+          "base_fee",
+          "per_km_fee"
+        ],
+        "title": "TripVehicleOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VehicleOut": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "vendor_name": {
+            "type": "string",
+            "title": "Vendor Name"
+          },
+          "vehicle_type": {
+            "type": "string",
+            "title": "Vehicle Type"
+          },
+          "plate_number": {
+            "type": "string",
+            "title": "Plate Number"
+          },
+          "capacity_kg": {
+            "type": "number",
+            "title": "Capacity Kg"
+          },
+          "has_thermal_box": {
+            "type": "boolean",
+            "title": "Has Thermal Box"
+          },
+          "base_fee": {
+            "type": "integer",
+            "title": "Base Fee"
+          },
+          "per_km_fee": {
+            "type": "integer",
+            "title": "Per Km Fee"
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "vendor_name",
+          "vehicle_type",
+          "plate_number",
+          "capacity_kg",
+          "has_thermal_box",
+          "base_fee",
+          "per_km_fee",
+          "is_available"
+        ],
+        "title": "VehicleOut"
+      },
+      "WeatherOut": {
+        "properties": {
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "temperature_c": {
+            "type": "number",
+            "title": "Temperature C"
+          },
+          "humidity_percent": {
+            "type": "number",
+            "title": "Humidity Percent"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "is_fallback_static": {
+            "type": "boolean",
+            "title": "Is Fallback Static"
+          },
+          "last_updated": {
+            "type": "string",
+            "title": "Last Updated"
+          },
+          "wind_speed_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Speed Kmh"
+          },
+          "wind_direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Direction"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "region",
+          "temperature_c",
+          "humidity_percent",
+          "condition",
+          "is_fallback_static",
+          "last_updated",
+          "wind_speed_kmh",
+          "wind_direction",
+          "attribution"
+        ],
+        "title": "WeatherOut"
+      },
+      "WeightLogOut": {
+        "properties": {
+          "log_id": {
+            "type": "integer",
+            "title": "Log Id"
+          },
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "order_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Item Id"
+          },
+          "trip_stop_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Stop Id"
+          },
+          "trip_stop_cargo_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Stop Cargo Id"
+          },
+          "recorded_location": {
+            "type": "string",
+            "title": "Recorded Location"
+          },
+          "expected_kg": {
+            "type": "number",
+            "title": "Expected Kg"
+          },
+          "actual_kg": {
+            "type": "number",
+            "title": "Actual Kg"
+          },
+          "shrinkage_kg": {
+            "type": "number",
+            "title": "Shrinkage Kg"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "recorded_at": {
+            "type": "string",
+            "title": "Recorded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "log_id",
+          "batch_id",
+          "order_id",
+          "order_item_id",
+          "trip_stop_id",
+          "trip_stop_cargo_id",
+          "recorded_location",
+          "expected_kg",
+          "actual_kg",
+          "shrinkage_kg",
+          "reason",
+          "notes",
+          "recorded_at"
+        ],
+        "title": "WeightLogOut"
+      }
+    }
+  }
+}

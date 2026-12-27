@@ -918,7 +918,7 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
   "note": "Estimasi berdasarkan data simulasi."
 }
 ```
-- Rumus di BR-27. `avg_farmer_price_per_kg`, `farmer_price_uplift_percent`, `logistics_cost_per_kg`, dan `kas_per_kg_potential` bernilai `null` bila `sold_kg = 0`. `kas_per_kg_potential` = `kas_kelompok_tani.net / sold_kg` (potensi tambahan per kg bila kelompok membaginya; keputusan di luar sistem; `null` bila `sold_kg = 0`). `farmer_price_uplift_percent` = (`avg_farmer_price_per_kg` / `baseline_farmer_price_per_kg` − 1) × 100. `savings_vs_separate_trips_percent` mengikuti rata-rata `metrics` rencana `SELESAI` dan boleh `null`. Angka contoh hanya ilustrasi bentuk.
+- Rumus di BR-27. `avg_farmer_price_per_kg`, `farmer_price_uplift_percent`, `logistics_cost_per_kg`, dan `kas_per_kg_potential` bernilai `null` bila `sold_kg = 0`. `logistics_cost_per_kg` juga `null` bila belum ada rencana `SELESAI` (biaya belum diketahui, bukan 0); `kas_kelompok_tani.logistics_cost_total` tetap `0`. `kas_per_kg_potential` = `kas_kelompok_tani.net / sold_kg` (potensi tambahan per kg bila kelompok membaginya; keputusan di luar sistem; `null` bila `sold_kg = 0`). `farmer_price_uplift_percent` = (`avg_farmer_price_per_kg` / `baseline_farmer_price_per_kg` − 1) × 100. `savings_vs_separate_trips_percent` mengikuti rata-rata `metrics` rencana `SELESAI` dan boleh `null`. Angka contoh hanya ilustrasi bentuk.
 - `baseline_*` dari YAML `impact`. Tidak ada autentikasi.
 
 ---

@@ -21,6 +21,8 @@ def test_ringkasan_dampak(seeded: TestClient) -> None:
     kas = body["kas_kelompok_tani"]
     assert kas["gross_surplus"] == body["gross_revenue"] - 332500
     assert kas["logistics_cost_total"] == 0
+    # Sudah ada penjualan tetapi belum ada trip selesai: biaya per kg belum diketahui.
+    assert body["logistics_cost_per_kg"] is None
     assert body["avg_farmer_price_per_kg"] == 35000
     assert body["farmer_price_uplift_percent"] == 16.7
     assert body["savings_vs_separate_trips_percent"] is None
