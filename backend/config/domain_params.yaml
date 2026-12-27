@@ -22,11 +22,11 @@ meta:
 # masuk sistem tidak diketahui.
 # ---------------------------------------------------------------------------
 shelf_life:
-  q10_coefficient: {value: 2.5, unit: "ratio", source: "", status: "dummy"}
+  q10_coefficient: {value: 2.5, unit: "ratio", source: "Pembanding: laju respirasi UC Davis Postharvest (stroberi, 0-20 C) setara Q10 sekitar 3; belum diuji lokal", status: "dummy"}
   reference_temp_c: {value: 2.0, unit: "celsius", source: "", status: "dummy"}
   base_shelf_life_hours:
     SANGAT_MATANG: {value: 72.0, unit: "hours", source: "", status: "dummy"}
-    CUKUP_MATANG: {value: 216.0, unit: "hours", source: "Dummy: stroberi segar cold storage ~5-10 hari", status: "dummy"}
+    CUKUP_MATANG: {value: 216.0, unit: "hours", source: "Pembanding: Ontario 7-10 hari pada 0 C; Pelayo dkk. 7-9 hari pada 5 C; belum diuji lokal", status: "dummy"}
     SIAP_EKSPOR: {value: 240.0, unit: "hours", source: "", status: "dummy"}
   # Ambang kategori (BR-02): sisa > ambang = PREMIUM; sisa <= ambang = FLASH_SALE.
   flash_sale_threshold_hours: {value: 96.0, unit: "hours", source: "Dummy 4 hari, menunggu Yogi", status: "dummy"}
