@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, CloudSun, Package, Plus } from 'lucide-react'
+import { CheckCircle2, CloudSun, Loader2, Package, Plus } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import {
+  generateRecommendation,
   getOperations,
   getOrders,
   submitRoutingDecisions,
@@ -23,6 +24,35 @@ const ROUTE_LABELS = {
   COLD_STORAGE: 'Cold Storage',
   LANGSUNG_JUAL: 'Jual Langsung',
   EKSPOR: 'Ekspor',
+}
+
+const TRIGGER_LABELS = {
+  ALOKASI_BATCH: 'alokasi batch',
+  PESANAN: 'pesanan',
+  WAKTU: 'waktu',
+  MANUAL: 'manual',
+}
+
+function formatPlanOriginMeta(plan) {
+  const parts = []
+  if (plan?.created_by === 'SISTEM') {
+    parts.push('Sistem')
+  } else if (plan?.created_by === 'PENGELOLA') {
+    parts.push('Pengelola')
+  }
+  if (plan?.trigger) {
+    parts.push(`pemicu ${TRIGGER_LABELS[plan.trigger] || plan.trigger}`)
+  }
+  return parts.join(' · ')
+}
+
+function hasExplainPlanTrace(plan) {
+  return (
+    Array.isArray(plan?.tool_calls) &&
+    plan.tool_calls.some(
+      (tc) => String(tc?.tool_name || '').toLowerCase() === 'explain_plan'
+    )
+  )
 }
 
 const FILTER_TABS = [
@@ -156,6 +186,7 @@ export default function HubDashboardPage() {
     loading,
     refreshTrigger,
     triggerRefresh,
+    syncRecommendationsSilently,
     openDemoControl,
     showToast,
     handleApiError,
@@ -281,18 +312,16 @@ export default function HubDashboardPage() {
       .join(' · ')
 
     let sourceLine = null
-    if (
-      !weather.is_fallback_static &&
-      weather.attribution !== null &&
-      weather.attribution !== undefined &&
-      String(weather.attribution).trim() !== ''
-    ) {
-      sourceLine = `Sumber: ${String(weather.attribution).trim()}`
+    const attrText =
+      weather.attribution !== null && weather.attribution !== undefined
+        ? String(weather.attribution).trim()
+        : ''
+    if (attrText) {
+      sourceLine = weather.is_fallback_static
+        ? `Sumber: ${attrText} (Fallback)`
+        : `Sumber: ${attrText}`
     } else if (weather.is_fallback_static) {
-      sourceLine =
-        weather.attribution && String(weather.attribution).trim()
-          ? `Sumber: ${String(weather.attribution).trim()} (Fallback)`
-          : 'Sumber: Fallback statis'
+      sourceLine = 'Sumber: Fallback statis'
     }
 
     return {
@@ -310,6 +339,69 @@ export default function HubDashboardPage() {
       ),
     [recommendations]
   )
+
+  // Antrean 1b: Rencana ditolak dengan cargo_held: true ("Muatan ditahan")
+  const heldPlans = useMemo(
+    () =>
+      recommendations.filter(
+        (rec) => rec.status === 'DITOLAK' && Boolean(rec.cargo_held)
+      ),
+    [recommendations]
+  )
+
+  // Re-fetch ringan ke GET /api/ai/recommendations untuk menangkap narasi latar belakang `explain_plan` (Poin E)
+  const pendingSystemPlanKey = useMemo(
+    () =>
+      pendingPlans
+        .filter(
+          (plan) => plan.created_by === 'SISTEM' && !hasExplainPlanTrace(plan)
+        )
+        .map((plan) => plan.recommendation_id)
+        .join(','),
+    [pendingPlans]
+  )
+
+  useEffect(() => {
+    if (!pendingSystemPlanKey) {
+      return undefined
+    }
+
+    let cancelled = false
+    let attempt = 0
+    const maxAttempts = 3
+    let timerId = null
+
+    const scheduleNext = () => {
+      if (cancelled || attempt >= maxAttempts) {
+        return
+      }
+      timerId = window.setTimeout(async () => {
+        attempt += 1
+        const latest = await syncRecommendationsSilently()
+        if (cancelled) {
+          return
+        }
+        const ids = pendingSystemPlanKey.split(',')
+        const allExplained =
+          Array.isArray(latest) &&
+          ids.every((id) => {
+            const matched = latest.find((r) => r.recommendation_id === id)
+            return !matched || hasExplainPlanTrace(matched)
+          })
+        if (!allExplained) {
+          scheduleNext()
+        }
+      }, 4000)
+    }
+
+    scheduleNext()
+    return () => {
+      cancelled = true
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+      }
+    }
+  }, [pendingSystemPlanKey, syncRecommendationsSilently])
 
   // Antrean 3: Batch menunggu keputusan alokasi
   const pendingAllocationBatches = useMemo(
@@ -464,6 +556,31 @@ export default function HubDashboardPage() {
     [triggerRefresh, showToast, handleApiError]
   )
 
+  const handleReplanHeldPlan = useCallback(
+    async (plan) => {
+      if (!plan?.recommendation_id) {
+        return
+      }
+      setBusyCardId(`held-${plan.recommendation_id}`)
+      try {
+        const generated = await generateRecommendation({
+          trip_date: plan.trip_date,
+          replace_recommendation_id: plan.recommendation_id,
+        })
+        await triggerRefresh()
+        showToast(
+          `Rencana baru ${generated.recommendation_id} berhasil disusun ulang dari muatan yang ditahan.`,
+          'success'
+        )
+      } catch (error) {
+        handleApiError(error)
+      } finally {
+        setBusyCardId(null)
+      }
+    },
+    [triggerRefresh, showToast, handleApiError]
+  )
+
   const handleMarkGroupReadyToShip = useCallback(
     async (group) => {
       const orderIds = (group?.orders || [])
@@ -498,27 +615,85 @@ export default function HubDashboardPage() {
   const activeDecisionCards = useMemo(() => {
     const cards = []
 
-    // 1. Rencana pengiriman menunggu persetujuan
+    // 1. Rencana pengiriman menunggu persetujuan / direvisi AI
     pendingPlans.forEach((plan) => {
       const stopsCount = Array.isArray(plan.stops) ? plan.stops.length : 0
+      const originMeta = formatPlanOriginMeta(plan)
+      const summaryParts = [
+        formatShortWitaDate(plan.trip_date),
+        `Truk ${plan.vehicle?.vehicle_id || '-'}`,
+        `${stopsCount} pemberhentian`,
+        `${formatRupiah(plan.metrics?.total_cost)} (${formatRupiah(plan.metrics?.cost_per_kg)}/kg)`,
+      ]
+      if (originMeta) {
+        summaryParts.push(originMeta)
+      }
       cards.push({
         id: `plan-${plan.recommendation_id}`,
         filterKey: 'PENGIRIMAN',
         code: plan.recommendation_id,
         tagLabel:
           plan.status === 'DIREVISI_AI' ? 'Direvisi AI' : 'Pengiriman',
-        tagTone: 'neutral',
+        tagTone: plan.status === 'DIREVISI_AI' ? 'amber' : 'neutral',
         contextText: extractPlanRouteLabel(plan),
         contextTone: 'neutral',
         title: 'Rencana pengiriman menunggu persetujuan',
-        summary: `${formatShortWitaDate(plan.trip_date)} · Truk ${plan.vehicle?.vehicle_id || '-'} · ${stopsCount} pemberhentian · ${formatRupiah(plan.metrics?.total_cost)} (${formatRupiah(plan.metrics?.cost_per_kg)}/kg)`,
+        summary: summaryParts.join(' · '),
         secondaryButton: {
           label: 'Susun Ulang',
+          disabled: Boolean(busyCardId),
           to: `/hub/rencana?replan=${encodeURIComponent(plan.recommendation_id)}`,
         },
         primaryButton: {
           label: 'Tinjau Rencana',
-          to: '/hub/rencana',
+          disabled: Boolean(busyCardId),
+          to: `/hub/rencana?plan=${encodeURIComponent(plan.recommendation_id)}`,
+        },
+      })
+    })
+
+    // 1b. Rencana DITOLAK dengan cargo_held: true ("Muatan ditahan")
+    heldPlans.forEach((plan) => {
+      const batchCount = Array.isArray(plan.batch_ids)
+        ? plan.batch_ids.length
+        : 0
+      const orderCount = Array.isArray(plan.order_ids)
+        ? plan.order_ids.length
+        : 0
+      const originMeta = formatPlanOriginMeta(plan)
+      const summaryParts = [
+        formatShortWitaDate(plan.trip_date),
+        `${batchCount} batch · ${orderCount} pesanan ditahan`,
+        plan.metrics?.total_cost !== undefined && plan.metrics?.total_cost !== null
+          ? `estimasi terakhir ${formatRupiah(plan.metrics.total_cost)}`
+          : null,
+        originMeta || null,
+      ].filter(Boolean)
+
+      const isReplanning = busyCardId === `held-${plan.recommendation_id}`
+      cards.push({
+        id: `held-${plan.recommendation_id}`,
+        filterKey: 'PENGIRIMAN',
+        code: plan.recommendation_id,
+        tagLabel: 'Muatan ditahan',
+        tagTone: 'amber',
+        contextText: 'Ditolak · Perlu disusun ulang',
+        contextTone: 'alert',
+        title: 'Muatan ditahan dari perencanaan otomatis',
+        summary: summaryParts.join(' · '),
+        loadingNote: isReplanning
+          ? 'Agen AI sedang menyusun ulang rencana pengiriman (dapat memakan waktu hingga ~45 detik)...'
+          : null,
+        secondaryButton: {
+          label: 'Tinjau Rencana',
+          disabled: Boolean(busyCardId),
+          to: `/hub/rencana?replan=${encodeURIComponent(plan.recommendation_id)}`,
+        },
+        primaryButton: {
+          label: isReplanning ? 'Menyusun Ulang...' : 'Susun Ulang',
+          loading: isReplanning,
+          disabled: Boolean(busyCardId),
+          onClick: () => handleReplanHeldPlan(plan),
         },
       })
     })
@@ -664,6 +839,7 @@ export default function HubDashboardPage() {
     return cards
   }, [
     pendingPlans,
+    heldPlans,
     pendingPreOrders,
     pendingAllocationBatches,
     advisoryBatches,
@@ -671,6 +847,7 @@ export default function HubDashboardPage() {
     busyCardId,
     handleApproveAllocation,
     handleMoveToColdStorage,
+    handleReplanHeldPlan,
     handleMarkGroupReadyToShip,
   ])
 
@@ -909,7 +1086,9 @@ export default function HubDashboardPage() {
                               'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium leading-tight',
                               card.tagTone === 'alert'
                                 ? 'bg-white border border-[#AE2D3F] text-[#AE2D3F]'
-                                : 'bg-[#EFF1F4] text-[#44474B]',
+                                : card.tagTone === 'amber'
+                                  ? 'bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] font-semibold'
+                                  : 'bg-[#EFF1F4] text-[#44474B]',
                             ].join(' ')}
                           >
                             {card.tagLabel}
@@ -934,6 +1113,19 @@ export default function HubDashboardPage() {
                         <p className="mt-0.5 text-[12.5px] leading-[1.48] text-[#44474B]">
                           {card.summary}
                         </p>
+                        {card.loadingNote ? (
+                          <p
+                            role="status"
+                            aria-live="polite"
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#F0F9FF] border border-[#BAE6FD] px-2.5 py-1 text-[11.5px] font-medium text-[#004E5E]"
+                          >
+                            <Loader2
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 animate-spin shrink-0"
+                            />
+                            <span>{card.loadingNote}</span>
+                          </p>
+                        ) : null}
                       </div>
 
                       {/* Kanan: Tombol Sekunder & Primer */}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import {
   approveRecommendation,
@@ -186,6 +187,45 @@ function getHubLoadOrderIds(rec) {
   return Array.from(ids)
 }
 
+function getToolCallStatusMeta(rawStatus) {
+  const status = String(rawStatus || 'OK').toUpperCase()
+  if (status === 'OK') {
+    return {
+      label: 'OK',
+      className: 'bg-emerald-400/90 text-slate-950',
+      isError: false,
+    }
+  }
+  if (status === 'ERROR') {
+    return {
+      label: 'ERROR',
+      className: 'bg-[#FDEAE9] text-[#AE2D3F] border border-[#AE2D3F]/30',
+      isError: true,
+    }
+  }
+  if (status === 'FALLBACK') {
+    return {
+      label: 'FALLBACK',
+      className: 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]',
+      isError: false,
+    }
+  }
+  return {
+    label: status,
+    className: 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]',
+    isError: false,
+  }
+}
+
+function hasExplainPlanTrace(rec) {
+  return (
+    Array.isArray(rec?.tool_calls) &&
+    rec.tool_calls.some(
+      (tc) => String(tc?.tool_name || '').toLowerCase() === 'explain_plan'
+    )
+  )
+}
+
 /**
  * Halaman Pengelola Hub – Rencana Pengiriman AI (`/hub/rencana`, Berry Slate).
  */
@@ -196,12 +236,14 @@ export default function HubRencanaPage() {
     loading: contextLoading,
     refreshTrigger,
     triggerRefresh,
+    syncRecommendationsSilently,
     showToast,
     handleApiError,
   } = useAppData()
 
   const [searchParams, setSearchParams] = useSearchParams()
   const replanParam = searchParams.get('replan')
+  const planParam = searchParams.get('plan')
 
   const [recommendations, setRecommendations] = useState(
     contextRecommendations || []
@@ -214,8 +256,7 @@ export default function HubRencanaPage() {
   const [instruction, setInstruction] = useState('')
   const [busyAction, setBusyAction] = useState(null)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
-  // Simpan riwayat diskusi rencana yang kehabisan alternatif agar tetap tampil setelah dipulihkan/disetujui
-  const [carriedDiscussionByRecId, setCarriedDiscussionByRecId] = useState({})
+  const [explanationPollSeed, setExplanationPollSeed] = useState(0)
 
   const instructionInputRef = useRef(null)
   const focusedReplanRef = useRef(null)
@@ -278,16 +319,17 @@ export default function HubRencanaPage() {
     }
   }, [recommendations])
 
-  // Rencana target dari query parameter ?replan=<id> (dari tombol "Susun Ulang" di Beranda)
+  // Rencana target dari query parameter ?replan=<id> atau ?plan=<id>
+  const targetQueryId = replanParam || planParam
   const replanTarget = useMemo(() => {
-    if (!replanParam) {
+    if (!targetQueryId) {
       return null
     }
     return (
-      recommendations.find((rec) => rec.recommendation_id === replanParam) ||
+      recommendations.find((rec) => rec.recommendation_id === targetQueryId) ||
       null
     )
-  }, [replanParam, recommendations])
+  }, [targetQueryId, recommendations])
 
   const activeTab =
     userSelectedTab ||
@@ -366,88 +408,103 @@ export default function HubRencanaPage() {
     (selectedRec.status === 'MENUNGGU_PERSETUJUAN' ||
       selectedRec.status === 'DIREVISI_AI')
 
-  // Rencana DITOLAK yang masih memiliki rute layak dan belum digantikan rencana aktif lain tetap bisa dipulihkan/disetujui
-  const isRecoverableRejectedPlan = useMemo(() => {
-    if (!selectedRec || selectedRec.status !== 'DITOLAK') {
-      return false
-    }
-    const hasStops =
-      Array.isArray(selectedRec.stops) && selectedRec.stops.length > 0
-    if (!hasStops) {
-      return false
-    }
-    const recOrderIds = new Set(selectedRec.order_ids || [])
-    const recBatchIds = new Set(selectedRec.batch_ids || [])
-    const hasConflictingActivePlan = recommendations.some((other) => {
-      if (other.recommendation_id === selectedRec.recommendation_id) {
-        return false
-      }
-      if (
-        ![
-          'MENUNGGU_PERSETUJUAN',
-          'DIREVISI_AI',
-          'DISETUJUI',
-          'BERJALAN',
-        ].includes(other.status)
-      ) {
-        return false
-      }
-      const orderConflict = (other.order_ids || []).some((id) =>
-        recOrderIds.has(id)
-      )
-      const batchConflict = (other.batch_ids || []).some((id) =>
-        recBatchIds.has(id)
-      )
-      return orderConflict || batchConflict
-    })
-    return !hasConflictingActivePlan
-  }, [selectedRec, recommendations])
+  const isCargoHeld =
+    selectedRec?.status === 'DITOLAK' && Boolean(selectedRec?.cargo_held)
 
-  const displayedDiscussionHistory = useMemo(() => {
-    const nativeHistory = Array.isArray(selectedRec?.discussion_history)
-      ? selectedRec.discussion_history
-      : []
-    const carriedHistory = selectedRec?.recommendation_id
-      ? carriedDiscussionByRecId[selectedRec.recommendation_id] || []
-      : []
-    if (carriedHistory.length === 0) {
-      return nativeHistory
-    }
-    return [...carriedHistory, ...nativeHistory]
-  }, [selectedRec, carriedDiscussionByRecId])
-
-  const hasNoAlternativeReply = useMemo(
+  const displayedDiscussionHistory = useMemo(
     () =>
-      displayedDiscussionHistory.some(
-        (entry) =>
-          entry.role === 'AI' &&
-          String(entry.message || '')
-            .toLowerCase()
-            .includes('tidak tersedia alternatif')
-      ),
-    [displayedDiscussionHistory]
+      Array.isArray(selectedRec?.discussion_history)
+        ? selectedRec.discussion_history
+        : [],
+    [selectedRec]
   )
 
-  const canApprovePlan = Boolean(isEditableDraft || isRecoverableRejectedPlan)
-  const canEditOrRestorePlan = Boolean(
-    isEditableDraft || isRecoverableRejectedPlan
-  )
+  const canApprovePlan = Boolean(isEditableDraft)
+  const canReplan = Boolean(isEditableDraft || isCargoHeld)
 
-  const recoveryNoticeText = isRecoverableRejectedPlan
-    ? hasNoAlternativeReply
-      ? 'Alternatif baru sudah tidak tersedia. Anda tetap dapat menyetujui rencana layak terakhir ini atau memulihkannya sebagai draf aktif.'
-      : 'Rencana ini berstatus ditolak tanpa rencana pengganti aktif. Anda dapat langsung menyetujui rencana layak terakhir ini atau memulihkannya.'
-    : null
+  const selectedRecId = selectedRec?.recommendation_id || null
+  const selectedRecStatus = selectedRec?.status || null
+  const selectedRecExplanation = selectedRec?.ai_explanation || ''
+  const selectedRecHasExplainTrace = hasExplainPlanTrace(selectedRec)
+
+  // Re-fetch ringan untuk menangkap pembaruan latar belakang `ai_explanation` (jejak `explain_plan`, Poin E)
+  useEffect(() => {
+    if (
+      !selectedRecId ||
+      pageLoading ||
+      !['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI'].includes(selectedRecStatus) ||
+      selectedRecHasExplainTrace
+    ) {
+      return undefined
+    }
+
+    let cancelled = false
+    let attempt = 0
+    const maxAttempts = 4
+    let timerId = null
+    const initialExplanation = selectedRecExplanation
+
+    const scheduleNext = () => {
+      if (cancelled || attempt >= maxAttempts) {
+        return
+      }
+      timerId = window.setTimeout(async () => {
+        attempt += 1
+        try {
+          const freshRecs = await getAiRecommendations()
+          if (cancelled || !Array.isArray(freshRecs)) {
+            return
+          }
+          setRecommendations(freshRecs)
+          const updated = freshRecs.find(
+            (r) => r.recommendation_id === selectedRecId
+          )
+          const explanationUpdated =
+            updated &&
+            (hasExplainPlanTrace(updated) ||
+              (updated.ai_explanation &&
+                updated.ai_explanation !== initialExplanation))
+          if (explanationUpdated) {
+            syncRecommendationsSilently()
+            return
+          }
+        } catch {
+          // Abaikan error re-fetch latar belakang
+        }
+        scheduleNext()
+      }, 4000)
+    }
+
+    scheduleNext()
+    return () => {
+      cancelled = true
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+      }
+    }
+  }, [
+    selectedRecId,
+    selectedRecStatus,
+    selectedRecHasExplainTrace,
+    selectedRecExplanation,
+    pageLoading,
+    explanationPollSeed,
+    syncRecommendationsSilently,
+  ])
 
   const clearReplanParam = () => {
-    if (searchParams.has('replan')) {
+    if (searchParams.has('replan') || searchParams.has('plan')) {
       const next = new URLSearchParams(searchParams)
       next.delete('replan')
+      next.delete('plan')
       setSearchParams(next, { replace: true })
     }
   }
 
   const handleSelectTab = (tabId) => {
+    if (busyAction) {
+      return
+    }
     clearReplanParam()
     setUserSelectedTab(tabId)
     const list = groupedRecs[tabId] || []
@@ -455,39 +512,18 @@ export default function HubRencanaPage() {
   }
 
   const handleApprove = async () => {
-    if (!selectedRec) {
+    if (!selectedRec || !isEditableDraft) {
       return
     }
     setBusyAction('approve')
     try {
-      let targetRecId = selectedRec.recommendation_id
-      let restoredFromRejected = false
-
-      // Jika status sudah DITOLAK karena kehabisan alternatif, pulihkan dulu draf layak terakhir via generateRecommendation
-      if (isRecoverableRejectedPlan) {
-        const restored = await generateRecommendation({
-          trip_date: selectedRec.trip_date,
-          vehicle_id: selectedRec.vehicle?.vehicle_id || undefined,
-        })
-        targetRecId = restored.recommendation_id
-        restoredFromRejected = true
-        if (displayedDiscussionHistory.length > 0) {
-          setCarriedDiscussionByRecId((prev) => ({
-            ...prev,
-            [restored.recommendation_id]: displayedDiscussionHistory,
-          }))
-        }
-      }
-
-      const updated = await approveRecommendation(targetRecId)
+      const updated = await approveRecommendation(selectedRec.recommendation_id)
       clearReplanParam()
       await triggerRefresh()
       setUserSelectedTab('MENUNGGU')
       setUserSelectedRecId(updated.recommendation_id)
       showToast(
-        restoredFromRejected
-          ? `Rencana layak terakhir dipulihkan sebagai ${updated.recommendation_id} dan disetujui. Pastikan pesanan muatan hub berstatus Siap Dikirim sebelum berangkat.`
-          : `Rencana ${updated.recommendation_id} disetujui. Pastikan pesanan muatan hub berstatus Siap Dikirim sebelum berangkat.`,
+        `Rencana ${updated.recommendation_id} disetujui. Pastikan pesanan muatan hub berstatus Siap Dikirim sebelum berangkat.`,
         'success'
       )
     } catch (error) {
@@ -506,12 +542,17 @@ export default function HubRencanaPage() {
       const updated = await dispatchRecommendation(
         selectedRec.recommendation_id
       )
+      setRecommendations((prev) =>
+        prev.map((rec) =>
+          rec.recommendation_id === updated.recommendation_id ? updated : rec
+        )
+      )
       clearReplanParam()
       await triggerRefresh()
       setUserSelectedTab('BERJALAN')
       setUserSelectedRecId(updated.recommendation_id)
       showToast(
-        `Rencana ${updated.recommendation_id} diberangkatkan. ETA seluruh stop telah diperbarui.`,
+        `Rencana ${updated.recommendation_id} diberangkatkan. ETA seluruh stop dan perkiraan kembali (${formatClockDot(updated.estimated_return_time)} WITA) telah diperbarui.`,
         'success'
       )
     } catch (error) {
@@ -522,7 +563,7 @@ export default function HubRencanaPage() {
   }
 
   const handleReplan = async () => {
-    if (!selectedRec) {
+    if (!selectedRec || !canReplan) {
       return
     }
     const trimmed = instruction.trim()
@@ -543,47 +584,9 @@ export default function HubRencanaPage() {
       await triggerRefresh()
       setUserSelectedTab('MENUNGGU')
       setUserSelectedRecId(generated.recommendation_id)
+      setExplanationPollSeed((prev) => prev + 1)
       showToast(
         `Rencana baru ${generated.recommendation_id} berhasil disusun ulang.`,
-        'success'
-      )
-    } catch (error) {
-      handleApiError(error)
-    } finally {
-      setBusyAction(null)
-    }
-  }
-
-  const handleRestoreLastPlan = async () => {
-    if (!selectedRec) {
-      return
-    }
-    const trimmed = instruction.trim()
-    if (trimmed.length > 300) {
-      showToast('Instruksi maksimal 300 karakter.', 'error')
-      return
-    }
-
-    setBusyAction('restore')
-    try {
-      const restored = await generateRecommendation({
-        trip_date: selectedRec.trip_date,
-        vehicle_id: selectedRec.vehicle?.vehicle_id || undefined,
-        instruction: trimmed || undefined,
-      })
-      if (displayedDiscussionHistory.length > 0) {
-        setCarriedDiscussionByRecId((prev) => ({
-          ...prev,
-          [restored.recommendation_id]: displayedDiscussionHistory,
-        }))
-      }
-      setInstruction('')
-      clearReplanParam()
-      await triggerRefresh()
-      setUserSelectedTab('MENUNGGU')
-      setUserSelectedRecId(restored.recommendation_id)
-      showToast(
-        `Rencana layak terakhir berhasil dipulihkan sebagai ${restored.recommendation_id}. Anda dapat langsung menyetujuinya.`,
         'success'
       )
     } catch (error) {
@@ -599,6 +602,9 @@ export default function HubRencanaPage() {
     if (updatedRec?.recommendation_id) {
       setUserSelectedTab(getTabForStatus(updatedRec.status))
       setUserSelectedRecId(updatedRec.recommendation_id)
+      if (updatedRec.status === 'DIREVISI_AI') {
+        setExplanationPollSeed((prev) => prev + 1)
+      }
     }
   }
 
@@ -735,8 +741,11 @@ export default function HubRencanaPage() {
   const isRunningOrCompleted =
     selectedRec?.status === 'BERJALAN' || selectedRec?.status === 'SELESAI'
   const isApprovedOnly = selectedRec?.status === 'DISETUJUI'
-  const showFullDecisionPanel =
-    Boolean(selectedRec) && !isRunningOrCompleted && !isApprovedOnly
+  const showFullDecisionPanel = Boolean(
+    selectedRec && (isEditableDraft || isCargoHeld)
+  )
+  const isFinalRejectedWithoutHold =
+    selectedRec?.status === 'DITOLAK' && !isCargoHeld
 
   return (
     <div className="space-y-6">
@@ -797,19 +806,24 @@ export default function HubRencanaPage() {
               <button
                 key={rec.recommendation_id}
                 type="button"
+                disabled={Boolean(busyAction)}
                 onClick={() => {
                   clearReplanParam()
                   setUserSelectedRecId(rec.recommendation_id)
                 }}
                 className={[
-                  'rounded-lg border px-3 py-1.5 text-xs transition-colors',
+                  'rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:opacity-50',
                   isSelected
                     ? 'border-[#004E5E] bg-[#E0F4F8] text-[#004E5E] font-semibold'
                     : 'border-[#E2E8F0] bg-white text-[#44474B] hover:bg-[#F1F5F9]',
                 ].join(' ')}
               >
                 <span className="font-mono">{rec.recommendation_id}</span> ·{' '}
-                {formatWitaDate(rec.trip_date)} ({meta?.label || rec.status})
+                {formatWitaDate(rec.trip_date)} (
+                {rec.status === 'DITOLAK' && rec.cargo_held
+                  ? 'Muatan ditahan'
+                  : meta?.label || rec.status}
+                )
               </button>
             )
           })}
@@ -855,13 +869,14 @@ export default function HubRencanaPage() {
                     · {formatTripHeaderDate(selectedRec.trip_date)}
                   </h2>
                   <p className="text-xs text-[#44474B] leading-relaxed">
-                    {selectedRec.created_by === 'SISTEM'
-                      ? 'Dibuat otomatis oleh sistem'
-                      : 'Disusun ulang pengelola'}{' '}
-                    · pemicu:{' '}
-                    {TRIGGER_LABELS[selectedRec.trigger] ||
-                      selectedRec.trigger ||
-                      '-'}{' '}
+                    {selectedRec.created_by === 'PENGELOLA'
+                      ? 'Disusun ulang pengelola (PENGELOLA)'
+                      : selectedRec.created_by === 'SISTEM'
+                        ? 'Dibuat otomatis oleh sistem (SISTEM)'
+                        : 'Rencana pengiriman'}
+                    {selectedRec.trigger
+                      ? ` · pemicu: ${TRIGGER_LABELS[selectedRec.trigger] || selectedRec.trigger}`
+                      : ''}{' '}
                     · berangkat{' '}
                     <span className="font-mono">
                       {formatClockDot(
@@ -875,7 +890,7 @@ export default function HubRencanaPage() {
                     WITA
                   </p>
                   {statusMeta ? (
-                    <div className="pt-1">
+                    <div className="pt-1 flex flex-wrap items-center gap-2">
                       <span
                         className={[
                           'inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold',
@@ -884,6 +899,11 @@ export default function HubRencanaPage() {
                       >
                         {statusMeta.label}
                       </span>
+                      {isCargoHeld ? (
+                        <span className="inline-flex items-center rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2.5 py-1 text-xs font-semibold">
+                          Muatan ditahan
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -1059,36 +1079,51 @@ export default function HubRencanaPage() {
 
                 {Array.isArray(selectedRec.tool_calls) &&
                 selectedRec.tool_calls.length > 0 ? (
-                  <ol className="space-y-2.5">
-                    {selectedRec.tool_calls.map((tc) => {
-                      const isOk = String(tc.status || '').toUpperCase() === 'OK'
-                      return (
-                        <li
-                          key={`${tc.step}-${tc.tool_name}`}
-                          className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-3 flex items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-mono text-xs font-semibold text-[#141A21] break-all">
-                              {tc.step}. {tc.tool_name}
-                            </p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-[#44474B]">
-                              {tc.summary}
-                            </p>
-                          </div>
-                          <span
-                            className={[
-                              'font-mono text-xs font-semibold px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap',
-                              isOk
-                                ? 'bg-emerald-400/90 text-slate-950'
-                                : 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]',
-                            ].join(' ')}
+                  <div className="space-y-2.5">
+                    <ol className="space-y-2.5">
+                      {selectedRec.tool_calls.map((tc, idx) => {
+                        const tcMeta = getToolCallStatusMeta(tc?.status)
+                        const hasDuration =
+                          tc?.duration_ms !== null &&
+                          tc?.duration_ms !== undefined &&
+                          Number.isFinite(Number(tc.duration_ms))
+                        return (
+                          <li
+                            key={`${tc?.step ?? idx}-${tc?.tool_name ?? 'tool'}-${idx}`}
+                            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-3 flex items-center justify-between gap-3"
                           >
-                            {tc.status} · {tc.duration_ms} ms
-                          </span>
-                        </li>
-                      )
-                    })}
-                  </ol>
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-semibold text-[#141A21] break-all">
+                                {tc?.step ?? idx + 1}. {tc?.tool_name || 'tool'}
+                              </p>
+                              <p className="mt-0.5 text-xs leading-relaxed text-[#44474B]">
+                                {tc?.summary || '—'}
+                              </p>
+                            </div>
+                            <span
+                              className={[
+                                'font-mono text-xs font-semibold px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap',
+                                tcMeta.className,
+                              ].join(' ')}
+                            >
+                              {hasDuration
+                                ? `${tcMeta.label} · ${tc.duration_ms} ms`
+                                : tcMeta.label}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ol>
+                    {selectedRec.tool_calls.some(
+                      (tc) => String(tc?.status || '').toUpperCase() === 'ERROR'
+                    ) ? (
+                      <p className="rounded-xl bg-[#FDF2F4] border border-[#AE2D3F]/20 px-3 py-2 text-[11px] leading-relaxed text-[#44474B]">
+                        Sebagian langkah percobaan agen mengembalikan status
+                        ERROR dan dikoreksi otomatis; rencana akhir tetap valid
+                        berdasarkan verifikasi perencana deterministik.
+                      </p>
+                    ) : null}
+                  </div>
                 ) : (
                   <p className="text-xs text-[#44474B]">
                     Belum ada catatan pemanggilan tool.
@@ -1227,19 +1262,49 @@ export default function HubRencanaPage() {
             </div>
           </div>
 
-          {/* Panel Bawah Penuh: Keputusan Anda (State Menunggu persetujuan / Direvisi AI / Ditolak layak) */}
+          {/* Panel Bawah Penuh: Keputusan Anda (State Menunggu persetujuan / Direvisi AI / Muatan ditahan) */}
           {showFullDecisionPanel ? (
             <section
               aria-label="Keputusan Anda"
               className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4"
             >
-              <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                Keputusan Anda
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+                  Keputusan Anda
+                </h2>
+                {isCargoHeld ? (
+                  <span className="inline-flex items-center rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2.5 py-1 text-xs font-semibold">
+                    Muatan ditahan
+                  </span>
+                ) : null}
+              </div>
 
-              {recoveryNoticeText ? (
+              {isCargoHeld ? (
                 <div className="rounded-xl border border-[#FCD34D] bg-[#FEF3C7] px-4 py-3 text-xs leading-relaxed text-[#92400E]">
-                  {recoveryNoticeText}
+                  <span className="font-semibold">Muatan ditahan:</span> Rencana
+                  ini berstatus ditolak tanpa alternatif otomatis sehingga
+                  muatannya ditahan dari perencanaan otomatis. Tekan{' '}
+                  <span className="font-semibold">Susun Ulang</span> (opsional
+                  tambahkan instruksi) untuk membuat draf rencana baru dari
+                  muatan ini.
+                </div>
+              ) : null}
+
+              {busyAction === 'replan' ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-4 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-[#004E5E]"
+                >
+                  <Loader2
+                    aria-hidden="true"
+                    className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[#004E5E]"
+                  />
+                  <span>
+                    Agen AI sedang menyusun ulang rencana pengiriman sesuai
+                    instruksi Anda. Proses ini dapat memakan waktu hingga ~45
+                    detik.
+                  </span>
                 </div>
               ) : null}
 
@@ -1262,7 +1327,7 @@ export default function HubRencanaPage() {
                   id="replan-instruction-input"
                   type="text"
                   maxLength={300}
-                  disabled={!canEditOrRestorePlan || Boolean(busyAction)}
+                  disabled={!canReplan || Boolean(busyAction)}
                   value={instruction}
                   onChange={(event) =>
                     setInstruction(String(event.target.value || '').slice(0, 300))
@@ -1285,23 +1350,18 @@ export default function HubRencanaPage() {
                     Tolak (pilih alasan)
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant={isCargoHeld ? 'primary' : 'secondary'}
                     size="sm"
-                    loading={
-                      isRecoverableRejectedPlan
-                        ? busyAction === 'restore'
-                        : busyAction === 'replan'
-                    }
-                    disabled={!canEditOrRestorePlan || Boolean(busyAction)}
-                    onClick={
-                      isRecoverableRejectedPlan
-                        ? handleRestoreLastPlan
-                        : handleReplan
-                    }
-                    className="rounded-xl px-4 py-2.5 text-xs font-semibold border-[#E2E8F0]"
+                    loading={busyAction === 'replan'}
+                    disabled={!canReplan || Boolean(busyAction)}
+                    onClick={handleReplan}
+                    className={[
+                      'rounded-xl px-4 py-2.5 text-xs font-semibold',
+                      isCargoHeld ? '' : 'border-[#E2E8F0]',
+                    ].join(' ')}
                   >
-                    {isRecoverableRejectedPlan
-                      ? 'Pulihkan Rencana Terakhir'
+                    {busyAction === 'replan'
+                      ? 'Menyusun Ulang...'
                       : 'Susun Ulang'}
                   </Button>
                 </div>
@@ -1309,8 +1369,9 @@ export default function HubRencanaPage() {
                 {/* Catatan + Tombol Kanan */}
                 <div className="flex flex-wrap items-center justify-end gap-2.5">
                   <p className="text-xs text-[#44474B] leading-relaxed max-w-md lg:text-right">
-                    Berangkat aktif setelah disetujui dan semua pesanan muatan
-                    hub berstatus Siap Dikirim.
+                    {isCargoHeld
+                      ? 'Susun ulang rencana terlebih dahulu sebelum dapat disetujui dan diberangkatkan.'
+                      : 'Berangkat aktif setelah disetujui dan semua pesanan muatan hub berstatus Siap Dikirim.'}
                   </p>
 
                   <Button
@@ -1338,6 +1399,22 @@ export default function HubRencanaPage() {
                   </Button>
                 </div>
               </div>
+            </section>
+          ) : null}
+
+          {/* Panel Bawah Penuh: Rencana Ditolak tanpa cargo_held (sudah digantikan) */}
+          {isFinalRejectedWithoutHold ? (
+            <section
+              aria-label="Status rencana ditolak"
+              className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-1.5"
+            >
+              <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+                Rencana telah ditolak
+              </h2>
+              <p className="text-xs leading-relaxed text-[#44474B]">
+                Rencana ini sudah ditolak atau digantikan oleh rencana baru dan
+                tidak lagi menahan muatan.
+              </p>
             </section>
           ) : null}
 

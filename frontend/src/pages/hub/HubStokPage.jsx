@@ -54,6 +54,12 @@ function getCardMaturityLabel(maturityLevel) {
 
 function getStatusPillMeta(batch) {
   if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
+    if (batch.routing_recommendation?.analysis_status === 'MENUNGGU') {
+      return {
+        label: 'Menganalisis AI...',
+        className: 'bg-[#DBF5FF] text-[#004E5E]',
+      }
+    }
     return {
       label: 'Menunggu keputusan',
       className: 'bg-[#EFF1F4] text-[#44474B]',
@@ -666,7 +672,7 @@ export default function HubStokPage() {
         </footer>
       </div>
 
-      {/* Halaman Detail Batch inline (tanpa mengubah rute URL) */}
+        {/* Halaman Detail Batch inline (tanpa mengubah rute URL) */}
       {detailBatch ? (
         <BatchDetailModal
           batch={detailBatch}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { rejectRecommendation } from '../../../services/api'
 import Button from '../../ui/Button'
 
@@ -89,20 +90,17 @@ export default function RejectRecommendationModal({
           `Rencana ${recommendation.recommendation_id} telah direvisi AI berdasarkan alasan Anda.`,
           'success'
         )
-      } else if (
-        updatedRec?.status === 'DITOLAK' &&
-        Array.isArray(updatedRec.discussion_history) &&
-        updatedRec.discussion_history.some(
-          (entry) =>
-            entry.role === 'AI' &&
-            String(entry.message || '')
-              .toLowerCase()
-              .includes('tidak tersedia alternatif')
-        )
-      ) {
+      } else if (updatedRec?.status === 'DITOLAK' && updatedRec?.cargo_held) {
         showToast(
-          `Alternatif baru tidak tersedia untuk ${recommendation.recommendation_id}. Anda tetap dapat menyetujui atau memulihkan rencana layak terakhir.`,
-          'info'
+          `Rencana ${recommendation.recommendation_id} ditolak dan muatan ditahan. Gunakan tombol Susun Ulang untuk menyusun rencana baru.`,
+          'info',
+          6500
+        )
+      } else if (updatedRec?.status === 'DITOLAK') {
+        showToast(
+          `Rencana ${recommendation.recommendation_id} ditolak. Anda dapat menyusun ulang rencana jika diperlukan.`,
+          'info',
+          6000
         )
       } else {
         showToast(
@@ -210,6 +208,24 @@ export default function RejectRecommendationModal({
             />
           </div>
 
+          {/* Indikator proses panjang agen AI (~45 detik) */}
+          {submitting ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-3.5 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-[#004E5E]"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[#004E5E]"
+              />
+              <span>
+                Agen AI sedang mengevaluasi alasan Anda dan menyusun alternatif
+                rute. Proses ini dapat memakan waktu hingga ~45 detik.
+              </span>
+            </div>
+          ) : null}
+
           {/* Footer Tombol */}
           <div className="pt-1 flex items-center justify-end gap-2.5">
             <Button
@@ -229,7 +245,7 @@ export default function RejectRecommendationModal({
               disabled={submitting || !isReasonValid}
               className="rounded-xl px-5 py-2.5 text-xs font-semibold"
             >
-              Kirim Penolakan
+              {submitting ? 'Memproses AI...' : 'Kirim Penolakan'}
             </Button>
           </div>
         </form>

@@ -48,15 +48,22 @@ function parseDecimalInput(raw) {
 
 function getRecordedKg(batchItem) {
   const value =
-    batchItem?.actual_qty_kg !== null && batchItem?.actual_qty_kg !== undefined
-      ? batchItem.actual_qty_kg
-      : batchItem?.actual_kg !== null && batchItem?.actual_kg !== undefined
-        ? batchItem.actual_kg
+    batchItem?.actual_kg !== null && batchItem?.actual_kg !== undefined
+      ? batchItem.actual_kg
+      : batchItem?.actual_qty_kg !== null &&
+          batchItem?.actual_qty_kg !== undefined
+        ? batchItem.actual_qty_kg
         : batchItem?.expected_kg ?? batchItem?.qty_kg ?? 0
   return roundWeight(value)
 }
 
 function getDefaultRecordedLocation(batchItem, batchMap) {
+  if (
+    batchItem?.current_location === 'HUB' ||
+    batchItem?.current_location === 'COLD_STORAGE'
+  ) {
+    return batchItem.current_location
+  }
   const liveBatch = batchMap?.get?.(batchItem?.batch_id)
   if (
     liveBatch?.current_location === 'HUB' ||
@@ -64,7 +71,7 @@ function getDefaultRecordedLocation(batchItem, batchMap) {
   ) {
     return liveBatch.current_location
   }
-  return batchItem?.current_location === 'COLD_STORAGE' ? 'COLD_STORAGE' : 'HUB'
+  return 'HUB'
 }
 
 function getDefaultActualInput(recordedKg) {
@@ -134,14 +141,15 @@ export default function ReweighModal({
   const hasInput = trimmedInput !== ''
   const parsedActual = hasInput ? parseDecimalInput(trimmedInput) : NaN
   const isNumericInput = hasInput && Number.isFinite(parsedActual)
+  const roundedActual = isNumericInput ? roundWeight(parsedActual) : NaN
   const isLowerWeight =
-    isNumericInput && parsedActual >= 0 && parsedActual < recordedKg
-  const isSurplusWeight = isNumericInput && parsedActual > recordedKg
-  const isEqualWeight = isNumericInput && parsedActual === recordedKg
+    isNumericInput && roundedActual >= 0 && roundedActual < recordedKg
+  const isSurplusWeight = isNumericInput && roundedActual > recordedKg
+  const isEqualWeight = isNumericInput && roundedActual === recordedKg
   const isNegativeWeight = isNumericInput && parsedActual < 0
 
   const shrinkageKg = isLowerWeight
-    ? roundWeight(recordedKg - parsedActual)
+    ? roundWeight(recordedKg - roundedActual)
     : null
 
   const handleSubmit = async (event) => {
@@ -164,7 +172,7 @@ export default function ReweighModal({
         trip_stop_cargo_id: activeBatchItem.trip_stop_cargo_id,
         recorded_location: recordedLocation,
         expected_kg: roundWeight(recordedKg),
-        actual_kg: roundWeight(parsedActual),
+        actual_kg: roundedActual,
         reason,
         notes: String(notes || '').trim() || null,
       })
@@ -172,7 +180,7 @@ export default function ReweighModal({
       await onSaved()
 
       showToast(
-        `Timbang ulang ${activeBatchItem.batch_id} tersimpan (berat aktual ${formatDecimalComma(parsedActual)} kg).`,
+        `Timbang ulang ${activeBatchItem.batch_id} tersimpan (berat aktual ${formatDecimalComma(roundedActual)} kg).`,
         'success'
       )
       if (Array.isArray(response?.warnings) && response.warnings.length > 0) {
@@ -212,8 +220,9 @@ export default function ReweighModal({
               Timbang Ulang
             </h2>
             <p className="mt-1 font-mono text-xs text-[#44474B]">
-              {activeBatchItem.batch_id} · {task.order_id} ·{' '}
-              {task.destination_name}
+              {activeBatchItem.batch_id} ·{' '}
+              {recordedLocation === 'COLD_STORAGE' ? 'Cold Storage' : 'Hub'} ·{' '}
+              {task.order_id} · {task.destination_name}
             </p>
           </div>
 

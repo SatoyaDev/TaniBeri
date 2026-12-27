@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
+import { useAppData } from '../../../context/AppDataContext'
 import { getBatchWeightLogs } from '../../../services/api'
 import {
   MATURITY_LABELS,
@@ -77,7 +78,10 @@ function getManagerDecisionLabel(batch) {
   if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI' || !routeLabel) {
     return 'Menunggu keputusan'
   }
-  if (batch.routing_decision_status === 'DIUBAH_PENGELOLA') {
+  if (
+    batch.routing_decision_status === 'DIUBAH' ||
+    batch.routing_decision_status === 'DIUBAH_PENGELOLA'
+  ) {
     return `Diubah pengelola: ${routeLabel}`
   }
   return `Disetujui: ${routeLabel}`
@@ -96,6 +100,7 @@ export default function BatchDetailModal({
   disableEscapeClose = false,
   handleApiError,
 }) {
+  const { refreshTrigger } = useAppData()
   const [weightLogs, setWeightLogs] = useState([])
   const [loadingLogs, setLoadingLogs] = useState(false)
 
@@ -140,7 +145,7 @@ export default function BatchDetailModal({
     return () => {
       cancelled = true
     }
-  }, [batch?.batch_id, handleApiError])
+  }, [batch?.batch_id, handleApiError, refreshTrigger])
 
   if (!batch) {
     return null
@@ -345,7 +350,10 @@ export default function BatchDetailModal({
           </dl>
 
           <p className="text-[13px] leading-relaxed text-[#44474B] pt-0.5">
-            Alasan AI: {rec?.summary || batch.routing_note || '—'}
+            Alasan AI:{' '}
+            {rec?.analysis_status === 'MENUNGGU'
+              ? 'AI sedang menganalisis ringkasan dan rekomendasi alokasi...'
+              : rec?.summary || batch.routing_note || '—'}
           </p>
         </section>
 

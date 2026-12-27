@@ -357,8 +357,12 @@ function buildQueryString(params = {}) {
   return query ? `?${query}` : ''
 }
 
+// Timeout minimal 90 detik (120 detik) untuk proses agen AI pada generate & reject (§6.3)
+const AGENT_REQUEST_TIMEOUT_MS = 120000
+
 async function requestApi(endpoint, options = {}) {
-  const { headers = {}, ...restOptions } = options
+  const { headers = {}, timeoutMs = null, signal: externalSignal, ...restOptions } =
+    options
   const mergedHeaders = {
     ...(restOptions.body !== undefined
       ? { 'Content-Type': 'application/json' }
@@ -366,10 +370,47 @@ async function requestApi(endpoint, options = {}) {
     ...headers,
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...restOptions,
-    headers: mergedHeaders,
-  })
+  let controller = null
+  let timeoutId = null
+  let effectiveSignal = externalSignal
+
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    controller = new AbortController()
+    effectiveSignal = controller.signal
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort()
+      } else {
+        externalSignal.addEventListener('abort', () => controller.abort(), {
+          once: true,
+        })
+      }
+    }
+    timeoutId = globalThis.setTimeout(() => {
+      controller.abort()
+    }, timeoutMs)
+  }
+
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...restOptions,
+      headers: mergedHeaders,
+      ...(effectiveSignal ? { signal: effectiveSignal } : {}),
+    })
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw createApiError(
+        'Permintaan ke server melebihi batas waktu tunggu. Silakan coba lagi.',
+        408
+      )
+    }
+    throw error
+  } finally {
+    if (timeoutId !== null) {
+      globalThis.clearTimeout(timeoutId)
+    }
+  }
 
   const payload = await response.json().catch(() => ({}))
 
@@ -2537,13 +2578,9 @@ export async function advanceTime(hoursInput) {
 
 export async function resetDemo() {
   if (!USE_MOCK_API) {
-    const res = await requestApi('/api/demo/reset', {
+    return requestApi('/api/demo/reset', {
       method: 'POST',
     })
-    // Reset juga state mock lokal untuk 5 endpoint S8 agar sinkron pada mode hybrid
-    mockState = createInitialMockState()
-    syncColdStorageCapacityUsed()
-    return res
   }
 
   mockState = createInitialMockState()
@@ -3395,17 +3432,42 @@ export async function getAiRecommendations(filters = {}) {
 }
 
 export async function generateRecommendation(payload = {}) {
-  // TODO(S8): sambungkan ke backend saat S8 siap
-  // Endpoint POST /api/ai/recommendations/generate belum tersedia di backend (irisan S8);
-  // tetap gunakan jalur mock lokal pada mode hybrid VITE_USE_MOCK=false.
-
-  evaluateRunningTrips()
-  mockState.batches.forEach(enrichDynamicBatchFields)
-
   const instruction =
     payload?.instruction !== undefined && payload?.instruction !== null
       ? String(payload.instruction).trim()
       : null
+
+  if (!USE_MOCK_API) {
+    const body = {}
+    if (payload?.trip_date) {
+      body.trip_date = payload.trip_date
+    }
+    if (Array.isArray(payload?.batch_ids) && payload.batch_ids.length > 0) {
+      body.batch_ids = payload.batch_ids
+    }
+    if (Array.isArray(payload?.order_ids) && payload.order_ids.length > 0) {
+      body.order_ids = payload.order_ids
+    }
+    if (payload?.vehicle_id) {
+      body.vehicle_id = payload.vehicle_id
+    }
+    if (instruction) {
+      body.instruction = instruction
+    }
+    if (payload?.replace_recommendation_id) {
+      body.replace_recommendation_id = payload.replace_recommendation_id
+    }
+
+    return requestApi('/api/ai/recommendations/generate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      timeoutMs: AGENT_REQUEST_TIMEOUT_MS,
+    })
+  }
+
+  evaluateRunningTrips()
+  mockState.batches.forEach(enrichDynamicBatchFields)
+
   if (instruction && instruction.length > 300) {
     throw createApiError('Instruksi maksimal 300 karakter.', 422)
   }
@@ -3419,11 +3481,12 @@ export async function generateRecommendation(payload = {}) {
     if (!replacedRec) {
       throw createApiError(`Rencana ${replaceId} tidak ditemukan.`, 404)
     }
-    if (
-      !['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI'].includes(replacedRec.status)
-    ) {
+    const isReplaceable =
+      ['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI'].includes(replacedRec.status) ||
+      (replacedRec.status === 'DITOLAK' && Boolean(replacedRec.cargo_held))
+    if (!isReplaceable) {
       throw createApiError(
-        'Hanya draf berstatus MENUNGGU_PERSETUJUAN atau DIREVISI_AI yang dapat disusun ulang.',
+        'Hanya draf berstatus MENUNGGU_PERSETUJUAN, DIREVISI_AI, atau rencana ditolak yang menahan muatan yang dapat disusun ulang.',
         400
       )
     }
@@ -3536,6 +3599,7 @@ export async function generateRecommendation(payload = {}) {
   // Jika mengganti draf lama, tandai draf lama DITOLAK dan lepas tautan sementara
   if (replacedRec) {
     replacedRec.status = 'DITOLAK'
+    replacedRec.cargo_held = false
     replacedRec.discussion_history.push({
       role: 'HUB',
       message: 'Disusun ulang oleh pengelola.',
@@ -3559,9 +3623,14 @@ export async function generateRecommendation(payload = {}) {
 }
 
 export async function approveRecommendation(recommendationId) {
-  // TODO(S8): sambungkan ke backend saat S8 siap
-  // Endpoint POST /api/ai/recommendations/{id}/approve belum tersedia di backend (irisan S8);
-  // tetap gunakan jalur mock lokal pada mode hybrid VITE_USE_MOCK=false.
+  if (!USE_MOCK_API) {
+    return requestApi(
+      `/api/ai/recommendations/${encodeURIComponent(recommendationId)}/approve`,
+      {
+        method: 'POST',
+      }
+    )
+  }
 
   const rec = mockState.aiRecommendations.find(
     (r) => r.recommendation_id === recommendationId
@@ -3619,9 +3688,16 @@ export async function rejectRecommendation(recommendationId, payload) {
       ? payload.trim()
       : String(payload?.reason || '').trim()
 
-  // TODO(S8): sambungkan ke backend saat S8 siap
-  // Endpoint POST /api/ai/recommendations/{id}/reject belum tersedia di backend (irisan S8);
-  // tetap gunakan jalur mock lokal pada mode hybrid VITE_USE_MOCK=false.
+  if (!USE_MOCK_API) {
+    return requestApi(
+      `/api/ai/recommendations/${encodeURIComponent(recommendationId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+        timeoutMs: AGENT_REQUEST_TIMEOUT_MS,
+      }
+    )
+  }
 
   if (!reason || reason.length > 300) {
     throw createApiError(
@@ -3771,6 +3847,7 @@ export async function rejectRecommendation(recommendationId, payload) {
 
   if (revised) {
     rec.status = 'DIREVISI_AI'
+    rec.cargo_held = false
     rec.is_fallback_mode = true
     rec.ai_explanation = aiReply
     rec.discussion_history.push({
@@ -3780,6 +3857,7 @@ export async function rejectRecommendation(recommendationId, payload) {
     })
   } else {
     rec.status = 'DITOLAK'
+    rec.cargo_held = true
     rec.is_fallback_mode = true
     const noAltMsg =
       'Tidak tersedia alternatif kendaraan atau rute yang masih memenuhi seluruh batasan kapasitas dan umur simpan.'
@@ -3794,9 +3872,14 @@ export async function rejectRecommendation(recommendationId, payload) {
 }
 
 export async function dispatchRecommendation(recommendationId) {
-  // TODO(S8): sambungkan ke backend saat S8 siap
-  // Endpoint POST /api/ai/recommendations/{id}/dispatch belum tersedia di backend (irisan S8);
-  // tetap gunakan jalur mock lokal pada mode hybrid VITE_USE_MOCK=false.
+  if (!USE_MOCK_API) {
+    return requestApi(
+      `/api/ai/recommendations/${encodeURIComponent(recommendationId)}/dispatch`,
+      {
+        method: 'POST',
+      }
+    )
+  }
 
   const rec = mockState.aiRecommendations.find(
     (r) => r.recommendation_id === recommendationId
@@ -3876,9 +3959,46 @@ export async function dispatchRecommendation(recommendationId) {
 }
 
 export async function getOperations(filters = {}) {
-  // TODO(S8): sambungkan ke backend saat S8 siap
-  // Endpoint GET /api/operations belum tersedia di backend (irisan S8);
-  // tetap gunakan jalur mock lokal pada mode hybrid VITE_USE_MOCK=false.
+  if (!USE_MOCK_API) {
+    const query = buildQueryString({
+      trip_date: filters?.trip_date,
+      trip_recommendation_id: filters?.trip_recommendation_id,
+      delivery_status: filters?.delivery_status,
+    })
+    const data = await requestApi(`/api/operations${query}`)
+    return Array.isArray(data)
+      ? data.map((task) => ({
+          trip_recommendation_id: task.trip_recommendation_id,
+          trip_status: task.trip_status,
+          trip_date: task.trip_date,
+          vehicle_id: task.vehicle_id ?? null,
+          vehicle_plate_number: task.vehicle_plate_number ?? null,
+          order_id: task.order_id,
+          delivery_status: task.delivery_status,
+          delivery_leg: task.delivery_leg ?? null,
+          recipient_name: task.recipient_name ?? '',
+          recipient_phone: task.recipient_phone ?? '',
+          destination_name: task.destination_name ?? '',
+          destination_area: task.destination_area ?? '',
+          eta: task.eta ?? null,
+          arrived_at: task.arrived_at ?? null,
+          received_at: task.received_at ?? null,
+          batch_items: Array.isArray(task.batch_items)
+            ? task.batch_items.map((item) => ({
+                batch_id: item.batch_id,
+                trip_stop_id: item.trip_stop_id,
+                trip_stop_cargo_id: item.trip_stop_cargo_id,
+                grade: item.grade,
+                current_location: item.current_location,
+                location_detail: item.location_detail,
+                expected_kg: item.expected_kg,
+                actual_kg: item.actual_kg ?? null,
+                is_reweighed: Boolean(item.is_reweighed),
+              }))
+            : [],
+        }))
+      : []
+  }
 
   evaluateRunningTrips()
 

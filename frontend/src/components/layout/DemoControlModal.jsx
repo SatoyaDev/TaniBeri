@@ -335,23 +335,31 @@ export default function DemoControlModal() {
               </div>
             </div>
 
-            {/* 2 Tombol Time-warp Sejajar */}
-            <div className="mt-6 grid grid-cols-2 gap-2.5">
+            {/* 3 Tombol Time-warp Sejajar (+4 jam untuk skenario advisory SANGAT_MATANG, +12 jam, +24 jam) */}
+            <div className="mt-6 grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleAdvanceTime(4)}
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {busyAction === 'time-4' ? 'Proses...' : '+4 jam'}
+              </button>
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleAdvanceTime(12)}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-3 py-2 text-[12px] font-semibold text-[#141A21] hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {busyAction === 'time-12' ? 'Memproses...' : '+12 jam'}
+                {busyAction === 'time-12' ? 'Proses...' : '+12 jam'}
               </button>
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleAdvanceTime(24)}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-3 py-2 text-[12px] font-semibold text-[#141A21] hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {busyAction === 'time-24' ? 'Memproses...' : '+24 jam'}
+                {busyAction === 'time-24' ? 'Proses...' : '+24 jam'}
               </button>
             </div>
           </section>

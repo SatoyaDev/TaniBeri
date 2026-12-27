@@ -336,7 +336,16 @@ export default function HubOperasionalPage() {
     const tripRecommendationId = group.trip_recommendation_id
     setBusyGroupId(`dispatch-${tripRecommendationId}`)
     try {
-      await dispatchRecommendation(tripRecommendationId)
+      const dispatchedRec = await dispatchRecommendation(tripRecommendationId)
+      if (dispatchedRec?.recommendation_id) {
+        setRecommendations((prev) =>
+          prev.map((rec) =>
+            rec.recommendation_id === dispatchedRec.recommendation_id
+              ? dispatchedRec
+              : rec
+          )
+        )
+      }
       setUnselectedDispatchIds((prev) => {
         const next = { ...prev }
         group.tasks.forEach((task) => {
@@ -346,8 +355,11 @@ export default function HubOperasionalPage() {
       })
       await triggerRefresh()
       setActiveTab('SEDANG_DIKIRIM')
+      const returnEtaText = dispatchedRec?.estimated_return_time
+        ? ` Perkiraan kembali ${formatClockDot(dispatchedRec.estimated_return_time)} WITA.`
+        : ''
       showToast(
-        `Rencana ${tripRecommendationId} berhasil diberangkatkan.`,
+        `Rencana ${tripRecommendationId} berhasil diberangkatkan.${returnEtaText}`,
         'success'
       )
       return true
@@ -372,12 +384,19 @@ export default function HubOperasionalPage() {
   const getGroupHeaderBadge = (group) => {
     const rec = recMap.get(group.trip_recommendation_id)
     if (activeTab === 'SEDANG_DIKIRIM') {
-      return 'Dalam Perjalanan'
+      const returnEst = rec?.estimated_return_time
+        ? ` · Est. kembali ${formatClockDot(rec.estimated_return_time)} WITA`
+        : ''
+      return `Dalam Perjalanan${returnEst}`
     }
     if (activeTab === 'SELESAI') {
       return null
     }
-    return `Berangkat ${formatClockDot(rec?.departure_time)}`
+    const departLabel = formatClockDot(rec?.dispatched_at || rec?.departure_time)
+    const returnPart = rec?.estimated_return_time
+      ? ` · Kembali ${formatClockDot(rec.estimated_return_time)}`
+      : ''
+    return `Berangkat ${departLabel}${returnPart}`
   }
 
   const isLoading = pageLoading && contextLoading && operations.length === 0
@@ -393,8 +412,14 @@ export default function HubOperasionalPage() {
         : !unselectedDispatchIds[task.order_id]
     const isArrived =
       task.arrived_at !== null && task.arrived_at !== undefined
+    const uniqueLocations = new Set(
+      batchItems.map((item) => item.current_location).filter(Boolean)
+    )
+    const isMixedLocationOrder = uniqueLocations.size > 1
     const showSource =
-      activeTab === 'SEDANG_DISIAPKAN' || activeTab === 'SIAP_DIKIRIM'
+      isMixedLocationOrder ||
+      activeTab === 'SEDANG_DISIAPKAN' ||
+      activeTab === 'SIAP_DIKIRIM'
 
     return (
       <div
@@ -422,16 +447,25 @@ export default function HubOperasionalPage() {
         <div className="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(150px,auto)] gap-3 lg:gap-5 items-start lg:items-center">
           {/* Kolom 1: Order ID · Tipe Pesanan + Batch & sumber */}
           <div className="space-y-0.5 min-w-0">
-            <p className="text-sm font-bold text-[#141A21]">
-              <span className="font-mono">{task.order_id}</span>
-              {orderType ? ` · ${orderType}` : ''}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-sm font-bold text-[#141A21]">
+                <span className="font-mono">{task.order_id}</span>
+                {orderType ? ` · ${orderType}` : ''}
+              </p>
+              {isMixedLocationOrder ? (
+                <span className="inline-flex items-center rounded-md bg-[#E0F4F8] px-2 py-0.5 text-[10.5px] font-semibold text-[#004E5E] whitespace-nowrap">
+                  Campuran{task.delivery_leg === 'RETURN' ? ' · Leg Pulang' : ''}
+                </span>
+              ) : null}
+            </div>
             <div className="space-y-0.5">
               {batchItems.map((item) => {
                 const sourceLabel =
                   item.current_location === 'COLD_STORAGE'
                     ? 'Cold Storage'
-                    : 'Hub'
+                    : item.current_location === 'HUB'
+                      ? 'Hub'
+                      : item.current_location || 'Hub'
                 return (
                   <p
                     key={`${task.order_id}-${item.trip_stop_cargo_id}-${item.batch_id}`}

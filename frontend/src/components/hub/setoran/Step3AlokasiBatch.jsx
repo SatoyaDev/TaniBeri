@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getBatches, submitRoutingDecisions } from '../../../services/api'
+import { submitRoutingDecisions } from '../../../services/api'
 import {
   MATURITY_LABELS,
   formatHours,
@@ -65,51 +65,16 @@ export default function Step3AlokasiBatch({
   const [reasons, setReasons] = useState({})
   const [submittingMode, setSubmittingMode] = useState(null)
 
+  // Polling ke GET /api/batches tiap 2,5 detik dijalankan terpusat di AppDataContext
+  // selama ada batch dengan routing_recommendation.analysis_status === 'MENUNGGU'.
   const hasAnalyzingBatch = useMemo(
     () =>
       pendingBatches.some(
         (batch) =>
-          (batch.routing_recommendation?.analysis_status || 'MENUNGGU') ===
-          'MENUNGGU'
+          batch.routing_recommendation?.analysis_status === 'MENUNGGU'
       ),
     [pendingBatches]
   )
-
-  // Polling berkala ke getBatches() selama masih ada batch yang sedang dianalisis AI
-  useEffect(() => {
-    if (!hasAnalyzingBatch) {
-      return undefined
-    }
-
-    let cancelled = false
-    const intervalId = window.setInterval(async () => {
-      try {
-        const latest = await getBatches({
-          status: 'MENUNGGU_KEPUTUSAN_ALOKASI',
-        })
-        if (cancelled || !Array.isArray(latest)) {
-          return
-        }
-        const statusChanged = latest.some((fresh) => {
-          const prev = pendingBatches.find((b) => b.batch_id === fresh.batch_id)
-          return (
-            prev?.routing_recommendation?.analysis_status !==
-            fresh?.routing_recommendation?.analysis_status
-          )
-        })
-        if (statusChanged) {
-          await triggerRefresh()
-        }
-      } catch {
-        // Abaikan error polling sementara agar tidak mengganggu pengguna
-      }
-    }, 3000)
-
-    return () => {
-      cancelled = true
-      window.clearInterval(intervalId)
-    }
-  }, [hasAnalyzingBatch, pendingBatches, triggerRefresh])
 
   // Batch yang sudah selesai dianalisis dan siap diputuskan
   const readyBatches = useMemo(
