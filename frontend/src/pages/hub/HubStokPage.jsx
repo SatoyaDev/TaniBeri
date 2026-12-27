@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { AlertCircle, AlertTriangle, Check } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { submitRoutingDecisions } from '../../services/api'
 import {
   MATURITY_LABELS,
+  canRecordOfflineSale,
+  canUpdateBatchPrice,
   formatHours,
   formatRupiah,
   formatWeight,
   formatWitaDateTime,
 } from '../../utils/formatters'
-import AiBadge from '../../components/ui/AiBadge'
-import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
+import CapacityWarningBanner from '../../components/hub/CapacityWarningBanner'
 import AdvisoryChoiceSheet from '../../components/hub/stok/AdvisoryChoiceSheet'
 import BatchDetailModal from '../../components/hub/stok/BatchDetailModal'
 import OfflineSaleModal from '../../components/hub/stok/OfflineSaleModal'
@@ -37,74 +39,99 @@ function isExportBatch(batch) {
   )
 }
 
-function getStatusPillLabel(batch) {
+function getCardMaturityLabel(maturityLevel) {
+  if (maturityLevel === 'SANGAT_MATANG') {
+    return 'Sangat matang'
+  }
+  if (maturityLevel === 'CUKUP_MATANG') {
+    return 'Matang'
+  }
+  if (maturityLevel === 'SIAP_EKSPOR') {
+    return 'Siap ekspor'
+  }
+  return MATURITY_LABELS[maturityLevel] || maturityLevel || '-'
+}
+
+function getStatusPillMeta(batch) {
   if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
-    return 'MENUNGGU KEPUTUSAN'
+    if (batch.routing_recommendation?.analysis_status === 'MENUNGGU') {
+      return {
+        label: 'Menganalisis AI...',
+        className: 'bg-[#DBF5FF] text-[#004E5E]',
+      }
+    }
+    return {
+      label: 'Menunggu keputusan',
+      className: 'bg-[#EFF1F4] text-[#44474B]',
+    }
   }
   if (batch.status === 'MENUNGGU_LOGISTIK') {
-    return 'MENUNGGU LOGISTIK'
+    return {
+      label: 'Menunggu logistik',
+      className: 'bg-[#EFF1F4] text-[#44474B]',
+    }
   }
   if (batch.status === 'DALAM_PENGIRIMAN_KE_COLD_STORAGE') {
-    return 'KE COLD STORAGE'
+    return {
+      label: 'Ke cold storage',
+      className: 'bg-[#EFF1F4] text-[#44474B]',
+    }
   }
   if (isExportBatch(batch)) {
-    return 'EKSPOR'
+    return {
+      label: 'Ekspor',
+      className: 'bg-[#E6E9EE] text-[#141A21]',
+    }
   }
   if (batch.status === 'HABIS_TERJUAL') {
-    return 'HABIS TERJUAL'
+    return {
+      label: 'Habis terjual',
+      className: 'bg-[#EFF1F4] text-[#44474B]',
+    }
   }
   if (batch.category === 'FLASH_SALE') {
-    return 'FLASH SALE'
+    return {
+      label: 'Flash sale',
+      className: 'bg-[#FDEAE9] text-[#AE2D3F]',
+    }
   }
   if (batch.category === 'PREMIUM') {
-    return 'PREMIUM'
+    return {
+      label: 'Premium',
+      className: 'bg-[#DBF5FF] text-[#004E5E]',
+    }
   }
-  return String(batch.status || '-').replace(/_/g, ' ')
+  return {
+    label: String(batch.status || '-').replace(/_/g, ' '),
+    className: 'bg-[#EFF1F4] text-[#44474B]',
+  }
 }
 
-function getCompactMaturityPill(maturityLevel, grade) {
-  const shortLabel =
-    maturityLevel === 'SIAP_EKSPOR'
-      ? 'SIAP EKSPOR'
-      : (MATURITY_LABELS[maturityLevel] || maturityLevel || '-').toUpperCase()
-  return `${shortLabel} · ${grade}`
-}
-
-function getLocationPillLabel(batch) {
+function getCardLocationLabel(batch) {
   if (batch.status === 'DIALOKASIKAN_EKSPOR') {
-    return 'DIALOKASIKAN EKSPOR'
+    return 'Dialokasikan ekspor'
   }
   if (batch.status === 'DALAM_PENGIRIMAN_KE_ARMADA_EKSPOR') {
-    return 'KE ARMADA EKSPOR'
+    return 'Ke armada ekspor'
   }
   if (batch.status === 'DISERAHKAN_KE_ARMADA_EKSPOR') {
-    return 'ARMADA EKSPOR'
+    return 'Armada ekspor'
   }
   if (batch.current_location === 'COLD_STORAGE') {
-    return 'COLD STORAGE'
+    return 'Cold storage'
   }
   if (batch.current_location === 'DALAM_PERJALANAN') {
-    return 'DALAM PERJALANAN'
+    return 'Dalam perjalanan'
   }
   if (batch.current_location === 'ARMADA_EKSPOR') {
-    return 'ARMADA EKSPOR'
+    return 'Armada ekspor'
   }
   if (batch.current_location === 'PEMBELI') {
-    return 'PEMBELI'
+    return 'Pembeli'
   }
-  if (
-    batch.status === 'MENUNGGU_LOGISTIK' ||
-    batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
-  ) {
-    return 'DI HUB'
-  }
-  return 'HUB'
+  return 'Di Hub'
 }
 
-/**
- * Format ringkas sellable_until menggunakan formatWitaDateTime (mis. "25 Des 06.00")
- * agar muat rapi di pill kartu 3 kolom persis wireframe.
- */
 function formatSellableUntilCompact(isoString) {
   if (!isoString) {
     return '—'
@@ -119,7 +146,7 @@ function formatSellableUntilCompact(isoString) {
     .replace(':', '.')
 }
 
-function getSellabilityPillLabel(batch) {
+function getSellabilityLabel(batch) {
   if (isExportBatch(batch)) {
     return 'Tidak masuk katalog'
   }
@@ -132,67 +159,12 @@ function getSellabilityPillLabel(batch) {
   return `Layak jual s.d. ${formatSellableUntilCompact(batch.sellable_until)}`
 }
 
-function getShortBatchId(batchId) {
-  return String(batchId || '').replace(/^BATCH-/, '')
-}
-
-function getMobileStatusPillLabel(batch) {
-  if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
-    return 'MENUNGGU'
-  }
-  return getStatusPillLabel(batch)
-}
-
-function getMobileMaturityLabel(maturityLevel) {
-  if (maturityLevel === 'SIAP_EKSPOR') {
-    return 'Siap Ekspor'
-  }
-  return MATURITY_LABELS[maturityLevel] || maturityLevel || '-'
-}
-
-function getMobileLocationText(batch) {
-  if (batch.status === 'DIALOKASIKAN_EKSPOR') {
-    return 'Dialokasikan ekspor'
-  }
-  if (batch.status === 'DALAM_PENGIRIMAN_KE_ARMADA_EKSPOR') {
-    return 'Ke armada ekspor'
-  }
-  if (batch.status === 'DISERAHKAN_KE_ARMADA_EKSPOR') {
-    return 'Armada ekspor'
-  }
-  if (batch.current_location === 'COLD_STORAGE') {
-    return 'Cold Storage'
-  }
-  if (batch.current_location === 'DALAM_PERJALANAN') {
-    return 'Dalam perjalanan'
-  }
-  if (batch.current_location === 'ARMADA_EKSPOR') {
-    return 'Armada ekspor'
-  }
-  if (batch.current_location === 'PEMBELI') {
-    return 'Pembeli'
-  }
-  return 'Hub'
-}
-
-function getMobileBottomStatusText(batch) {
-  if (isExportBatch(batch)) {
-    return 'Tidak masuk katalog'
-  }
-  if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
-    return 'Menunggu keputusan alokasi'
-  }
-  if (!batch.is_sellable) {
-    return 'Tidak layak jual'
-  }
-  return `Layak jual s.d. ${formatSellableUntilCompact(batch.sellable_until)}`
-}
-
 /**
- * Halaman Pengelola Hub – Stok & Umur Simpan (`/hub/stok`).
+ * Halaman Pengelola Hub – Stok & Umur Simpan (`/hub/stok`, Berry Slate).
  */
 export default function HubStokPage() {
   const {
+    environment,
     batches,
     loading,
     triggerRefresh,
@@ -206,7 +178,6 @@ export default function HubStokPage() {
   const [activeFilter, setActiveFilter] = useState('ALL')
   const [dismissedAdvisories, setDismissedAdvisories] = useState({})
   const [busyAdvisoryBatchId, setBusyAdvisoryBatchId] = useState(null)
-  const [showAllMobileBatches, setShowAllMobileBatches] = useState(false)
 
   const [advisorySheetBatchId, setAdvisorySheetBatchId] = useState(null)
   const [priceModalBatchId, setPriceModalBatchId] = useState(null)
@@ -296,22 +267,6 @@ export default function HubStokPage() {
     [batches, detailBatchId]
   )
 
-  const mobileVisibleBatches = useMemo(() => {
-    if (
-      activeFilter === 'ALL' &&
-      !showAllMobileBatches &&
-      filteredBatches.length > 4
-    ) {
-      return filteredBatches.slice(0, 4)
-    }
-    return filteredBatches
-  }, [activeFilter, showAllMobileBatches, filteredBatches])
-
-  const hasMoreMobileBatches =
-    activeFilter === 'ALL' &&
-    !showAllMobileBatches &&
-    filteredBatches.length > 4
-
   const handleMoveAdvisoryToColdStorage = async (batch) => {
     setBusyAdvisoryBatchId(batch.batch_id)
     try {
@@ -349,288 +304,46 @@ export default function HubStokPage() {
 
   return (
     <div>
-      {/* Tampilan Mobile (< md) persis wireframe Stokmobile.png */}
-      <div className="md:hidden space-y-4">
-        {/* Header Ringkas Mobile */}
-        <header className="space-y-0.5">
-          <h1 className="text-[22px] font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+      {/* Daftar Stok & Umur Simpan (tersembunyi saat Detail Batch aktif) */}
+      <div className={detailBatch ? 'hidden' : 'space-y-6'}>
+        {/* Header Sejajar: Judul kiri (Afacad Flux 34px) + Pil Filter kanan */}
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Stok &amp; Umur Simpan
           </h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Hub Stroberi Bedugul
-          </p>
-        </header>
 
-        {/* Baris Pill Filter Mobile */}
-        <div
-          role="tablist"
-          aria-label="Filter kategori stok"
-          className="flex items-center gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const isActive = activeFilter === option.id
-            return (
-              <button
-                key={`mobile-filter-${option.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => {
-                  setActiveFilter(option.id)
-                  setShowAllMobileBatches(false)
-                }}
-                className={[
-                  'shrink-0 whitespace-nowrap rounded-[var(--radius-pill)] px-4 py-1.5 text-sm font-medium border transition-colors',
-                  isActive
-                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--btn-primary-bg)]'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-default)]',
-                ].join(' ')}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Banner Advisory Batas Simpan Mobile (BR-22) */}
-        {advisoryBatches.length > 0 ? (
-          <section
-            aria-label="Advisory batas simpan di hub"
-            className="space-y-3"
+          <div
+            role="tablist"
+            aria-label="Filter kategori stok"
+            className="flex flex-wrap items-center gap-2"
           >
-            {advisoryBatches.map((batch) => (
-              <article
-                key={`mobile-advisory-${batch.batch_id}`}
-                className="rounded-2xl border border-dashed border-[var(--border-dashed)] bg-[var(--bg-surface)] p-4 space-y-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[11px] font-bold tracking-wider text-[var(--btn-primary-text)] leading-none shrink-0">
-                    AI
-                  </span>
-                  <h2 className="text-[15px] font-bold text-[var(--text-primary)] leading-snug">
-                    Advisory batas simpan: {getShortBatchId(batch.batch_id)}
-                  </h2>
-                </div>
-
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {formatWeight(batch.available_kg)} sudah 4 jam di hub. AI
-                  menyarankan pindah ke Cold Storage.
-                </p>
-
-                <Button
-                  variant="primary"
-                  fullWidth
-                  disabled={Boolean(busyAdvisoryBatchId)}
-                  onClick={() => setAdvisorySheetBatchId(batch.batch_id)}
-                  className="rounded-xl py-2.5 text-sm font-semibold"
-                >
-                  Lihat 3 Pilihan
-                </Button>
-              </article>
-            ))}
-          </section>
-        ) : null}
-
-        {/* Daftar Kartu Batch 1 Kolom Mobile */}
-        {loading && (!batches || batches.length === 0) ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 text-sm text-[var(--text-secondary)]">
-            Memuat daftar stok dan umur simpan batch...
-          </section>
-        ) : filteredBatches.length === 0 ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center space-y-1.5">
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Belum ada batch pada filter ini
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Pilih filter lain atau catat setoran panen baru melalui menu Input
-              Setoran.
-            </p>
-          </section>
-        ) : (
-          <section
-            aria-label="Daftar batch stroberi"
-            className="space-y-3"
-          >
-            {mobileVisibleBatches.map((batch) => {
-              const isExport = isExportBatch(batch)
-              const isPendingAlloc =
-                batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
-              const showPricingSection = !isExport && !isPendingAlloc
-
-              const displayKg =
-                isExport ||
-                isPendingAlloc ||
-                batch.status === 'MENUNGGU_LOGISTIK'
-                  ? batch.weight_kg
-                  : Number(batch.available_kg || 0) > 0
-                    ? batch.available_kg
-                    : batch.status === 'HABIS_TERJUAL'
-                      ? 0
-                      : batch.weight_kg
-
-              const hours =
-                isExport ||
-                batch.remaining_shelf_life_hours === null ||
-                batch.remaining_shelf_life_hours === undefined
-                  ? null
-                  : Number(batch.remaining_shelf_life_hours)
-
-              const progressPercent =
-                hours === null
-                  ? 0
-                  : Math.max(
-                      0,
-                      Math.min(100, (hours / MAX_SHELF_LIFE_HOURS) * 100)
-                    )
-
-              const netMargin = Number(batch.hub_net_margin_per_kg || 0)
-              const isNegativeMargin = netMargin < 0
-
+            {FILTER_OPTIONS.map((option) => {
+              const isActive = activeFilter === option.id
               return (
                 <button
-                  key={`mobile-batch-${batch.batch_id}`}
+                  key={option.id}
                   type="button"
-                  onClick={() => {
-                    if (isPendingAlloc) {
-                      navigate('/hub/input-setoran?step=3')
-                    } else {
-                      setDetailBatchId(batch.batch_id)
-                    }
-                  }}
-                  className="w-full text-left rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2 transition-colors active:bg-[var(--bg-subtle)]"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveFilter(option.id)}
+                  className={[
+                    'rounded-lg px-4 py-2 text-[13px] font-medium border transition-colors whitespace-nowrap',
+                    isActive
+                      ? 'bg-[#004E5E] text-white border-[#004E5E]'
+                      : 'bg-white text-[#44474B] border-[#D8DCE2] hover:bg-[#EFF1F4]',
+                  ].join(' ')}
                 >
-                  {/* Baris Atas: ID Batch + Pill Status + Pill Margin Negatif */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[15px] font-bold text-[var(--text-primary)] whitespace-nowrap">
-                      {batch.batch_id}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        uppercase
-                        variant="outline"
-                        className="bg-[var(--badge-bg)] text-[10px] font-bold text-[var(--text-primary)] px-2.5 py-0.5"
-                      >
-                        {getMobileStatusPillLabel(batch)}
-                      </Badge>
-                      {showPricingSection && isNegativeMargin ? (
-                        <Badge
-                          uppercase
-                          variant="outline"
-                          className="bg-[var(--bg-warning-subtle)] border-[var(--border-warning)] text-[10px] font-bold text-[var(--text-primary)] px-2.5 py-0.5"
-                        >
-                          MARGIN HUB NEGATIF
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Subteks */}
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {getMobileMaturityLabel(batch.maturity_level)} ·{' '}
-                    {batch.grade} · {formatWeight(displayKg)} ·{' '}
-                    {getMobileLocationText(batch)}
-                  </p>
-
-                  {/* Baris Progress Bar + Jam */}
-                  <div className="flex items-center gap-3 pt-0.5">
-                    <div
-                      role="progressbar"
-                      aria-label={`Sisa umur simpan ${batch.batch_id}`}
-                      aria-valuenow={hours === null ? 0 : Math.round(hours)}
-                      aria-valuemin={0}
-                      aria-valuemax={MAX_SHELF_LIFE_HOURS}
-                      className="h-1.5 flex-1 max-w-[120px] rounded-[var(--radius-pill)] bg-[var(--progress-track)] overflow-hidden"
-                    >
-                      <div
-                        className="h-full rounded-[var(--radius-pill)] bg-[var(--progress-fill)] transition-all"
-                        style={{ width: `${progressPercent}%` }}
-                      />
-                    </div>
-                    <span className="text-xs font-bold text-[var(--text-primary)] whitespace-nowrap">
-                      {hours === null ? '—' : formatHours(hours)}
-                    </span>
-                  </div>
-
-                  {/* Baris Status Bawah */}
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {getMobileBottomStatusText(batch)}
-                  </p>
+                  {option.label}
                 </button>
               )
             })}
-
-            {hasMoreMobileBatches ? (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAllMobileBatches(true)}
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <span>Lihat semua {filteredBatches.length} batch</span>
-                  <span aria-hidden="true">›</span>
-                </button>
-              </div>
-            ) : null}
-          </section>
-        )}
-      </div>
-
-      {/* Tampilan Tablet (md sampai < lg) persis desain Stok tablet.jpg */}
-      <div
-        className={
-          detailBatch ? 'hidden' : 'hidden md:block lg:hidden space-y-5'
-        }
-      >
-        {/* Header 1 Baris Tablet */}
-        <header className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium text-[var(--text-secondary)]">
-              Pengelola Hub
-            </p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-              Stok &amp; Umur Simpan
-            </h1>
           </div>
-
-          <Button
-            variant="primary"
-            size="sm"
-            to="/hub/input-setoran"
-            className="rounded-xl px-4 py-2.5 text-xs font-semibold shrink-0"
-          >
-            + Input Setoran
-          </Button>
         </header>
 
-        {/* Baris Filter Pill Horizontal Tablet */}
-        <div
-          role="tablist"
-          aria-label="Filter kategori stok"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const isActive = activeFilter === option.id
-            return (
-              <button
-                key={`tablet-filter-${option.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveFilter(option.id)}
-                className={[
-                  'rounded-[var(--radius-pill)] px-4 py-1.5 text-xs font-medium border transition-colors',
-                  isActive
-                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--btn-primary-bg)]'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-default)] hover:bg-[var(--bg-subtle)]',
-                ].join(' ')}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
+        {/* Banner Peringatan Kapasitas Cold Storage (§5.8) */}
+        <CapacityWarningBanner message={environment?.capacity_warning} />
 
-        {/* Banner Advisory AI Tablet (BR-22) */}
+        {/* Kartu Advisory Batas Simpan di Hub (BR-22) */}
         {advisoryBatches.length > 0 ? (
           <section
             aria-label="Advisory batas simpan di hub"
@@ -640,57 +353,58 @@ export default function HubStokPage() {
               const isBusy = busyAdvisoryBatchId === batch.batch_id
               return (
                 <article
-                  key={`tablet-advisory-${batch.batch_id}`}
-                  className="rounded-2xl border border-dashed border-[var(--border-dashed)] bg-[var(--bg-surface)] p-5 space-y-3.5"
+                  key={`advisory-${batch.batch_id}`}
+                  className="rounded-xl border border-[#AE2D3F]/30 bg-white p-5 space-y-3.5"
                 >
-                  <AiBadge />
-
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-base font-bold text-[var(--text-primary)]">
-                      Advisory: {batch.batch_id} melewati batas simpan di hub
-                    </h2>
-                    <Badge uppercase className="shrink-0">
-                      BATAS SIMPAN 4 JAM
-                    </Badge>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="w-[18px] h-[18px] text-[#AE2D3F] shrink-0"
+                      />
+                      <h2 className="text-[15.5px] font-semibold text-[#141A21] leading-snug">
+                        Advisory: {batch.batch_id} melewati batas simpan di hub
+                      </h2>
+                    </div>
+                    <span className="inline-flex items-center rounded-md bg-[#AE2D3F] px-3 py-1 text-[11px] font-semibold text-white shrink-0">
+                      Batas simpan terlewati
+                    </span>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  <p className="text-[13px] leading-relaxed text-[#44474B]">
                     {batch.hub_advisory_message ||
-                      `Stok ${MATURITY_LABELS[batch.maturity_level] || batch.maturity_level} ${formatWeight(batch.available_kg)} sudah 4 jam di hub. AI menyarankan memindahkannya ke Cold Storage agar tetap layak jual. Anda yang memutuskan; sistem tidak memindahkan otomatis.`}
+                      `Stok ${MATURITY_LABELS[batch.maturity_level] || batch.maturity_level} ${formatWeight(batch.available_kg)} melewati batas simpan di hub. Sistem menyarankan memindahkannya ke Cold Storage agar tetap layak jual. Anda yang memutuskan; sistem tidak memindahkan otomatis.`}
                   </p>
 
-                  <div className="grid grid-cols-3 gap-2.5 pt-0.5">
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-0.5">
                     <Button
                       variant="primary"
                       size="sm"
-                      fullWidth
                       loading={isBusy}
                       disabled={Boolean(busyAdvisoryBatchId)}
                       onClick={() => handleMoveAdvisoryToColdStorage(batch)}
-                      className="rounded-xl py-2.5 text-xs font-semibold"
+                      className="rounded-lg px-4 py-2 text-[12.5px] font-medium"
                     >
                       Pindahkan ke Cold Storage
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
-                      fullWidth
                       disabled={Boolean(busyAdvisoryBatchId)}
                       onClick={() => handleDismissAdvisory(batch)}
-                      className="rounded-xl py-2.5 text-xs font-semibold"
+                      className="rounded-lg px-4 py-2 text-[12.5px] font-medium"
                     >
                       Biarkan (tunggu pembeli)
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
-                      fullWidth
                       disabled={
                         Boolean(busyAdvisoryBatchId) ||
-                        Number(batch.available_kg || 0) <= 0
+                        !canRecordOfflineSale(batch)
                       }
                       onClick={() => setOfflineModalBatchId(batch.batch_id)}
-                      className="rounded-xl py-2.5 text-xs font-semibold"
+                      className="rounded-lg px-4 py-2 text-[12.5px] font-medium"
                     >
                       Catat Penjualan Offline
                     </Button>
@@ -701,17 +415,17 @@ export default function HubStokPage() {
           </section>
         ) : null}
 
-        {/* Daftar Kartu Batch Grid 2 Kolom Tablet */}
+        {/* Grid 3 Kolom Kartu Batch */}
         {loading && (!batches || batches.length === 0) ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-secondary)]">
+          <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
             Memuat daftar stok dan umur simpan batch...
           </section>
         ) : filteredBatches.length === 0 ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center space-y-2">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">
+          <section className="rounded-xl border border-[#D8DCE2] bg-white p-8 text-center space-y-2">
+            <h2 className="text-base font-semibold text-[#141A21]">
               Belum ada batch pada filter ini
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
+            <p className="text-sm text-[#44474B]">
               Pilih filter lain atau catat setoran panen baru melalui menu Input
               Setoran.
             </p>
@@ -719,13 +433,15 @@ export default function HubStokPage() {
         ) : (
           <section
             aria-label="Daftar batch stroberi"
-            className="grid grid-cols-2 gap-4"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
           >
             {filteredBatches.map((batch) => {
               const isExport = isExportBatch(batch)
               const isPendingAlloc =
                 batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
               const isCatalogAvailable = batch.status === 'TERSEDIA_DI_KATALOG'
+              const canEditPrice =
+                isCatalogAvailable && canUpdateBatchPrice(batch)
               const showPricingSection = !isExport && !isPendingAlloc
 
               const displayKg =
@@ -746,6 +462,7 @@ export default function HubStokPage() {
                   ? null
                   : Number(batch.remaining_shelf_life_hours)
 
+              const isCriticalShelfLife = hours !== null && hours < 48
               const progressPercent =
                 hours === null
                   ? 0
@@ -754,45 +471,73 @@ export default function HubStokPage() {
                       Math.min(100, (hours / MAX_SHELF_LIFE_HOURS) * 100)
                     )
 
+              const progressFillClass = isExport
+                ? 'bg-[#141A21]'
+                : isCriticalShelfLife
+                  ? 'bg-[#AE2D3F]'
+                  : 'bg-[#004E5E]'
+
               const netMargin = Number(batch.hub_net_margin_per_kg || 0)
               const isNegativeMargin = netMargin < 0
+              const statusPill = getStatusPillMeta(batch)
+              const hasAlertBorder =
+                batch.hub_advisory === 'SEGERA_PINDAH_COLD_STORAGE' ||
+                isCriticalShelfLife
 
               return (
                 <article
-                  key={`tablet-batch-${batch.batch_id}`}
-                  className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4"
+                  key={batch.batch_id}
+                  className={[
+                    'rounded-xl bg-white p-5 flex flex-col justify-between gap-4 border transition-colors',
+                    hasAlertBorder
+                      ? 'border-[#AE2D3F]/35'
+                      : 'border-[#D8DCE2]',
+                  ].join(' ')}
                 >
-                  <div className="space-y-3">
-                    {/* Header: ID Batch + Pill Status */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-[15px] font-bold text-[var(--text-primary)] whitespace-nowrap">
-                          {batch.batch_id}
+                  <div className="space-y-3.5">
+                    {/* Baris Atas: Kematangan + Grade & Kode Batch (kiri) | Pil Status (kanan) */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-[14.5px] font-semibold text-[#141A21] leading-snug">
+                          {getCardMaturityLabel(batch.maturity_level)} Grade{' '}
+                          {batch.grade}
                         </h2>
-                        <Badge
-                          uppercase
-                          className="text-[10px] px-2.5 py-0.5 shrink-0"
-                        >
-                          {getStatusPillLabel(batch)}
-                        </Badge>
+                        <p className="mt-0.5 font-mono text-[12px] font-semibold text-[#141A21]">
+                          {batch.batch_id}
+                        </p>
                       </div>
-
-                      {/* Metadata: Petani · Kematangan · Grade · Berat · Lokasi */}
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {batch.farmer_name} ·{' '}
-                        {getMobileMaturityLabel(batch.maturity_level)} ·{' '}
-                        {batch.grade} · {formatWeight(displayKg)}
-                        {isExport ? '' : ` · ${getMobileLocationText(batch)}`}
-                      </p>
+                      <span
+                        className={[
+                          'inline-flex items-center rounded-md px-2.5 py-1 text-[11.5px] font-semibold shrink-0 whitespace-nowrap',
+                          statusPill.className,
+                        ].join(' ')}
+                      >
+                        {statusPill.label}
+                      </span>
                     </div>
 
-                    {/* Sisa Umur Simpan + Progress Bar */}
+                    {/* Baris Petani & Berat */}
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[15px] font-semibold text-[#141A21] truncate">
+                        {batch.farmer_name}
+                      </p>
+                      <span className="font-mono text-[13px] text-[#44474B] shrink-0">
+                        {formatWeight(displayKg)}
+                      </span>
+                    </div>
+
+                    {/* Baris Umur Simpan + Progress Bar + Masa Layak Jual & Lokasi */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-[var(--text-secondary)]">
-                          Sisa umur simpan
-                        </span>
-                        <span className="font-bold text-[var(--text-primary)] tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="text-[#44474B]">Sisa umur simpan</span>
+                        <span
+                          className={[
+                            'font-mono font-semibold',
+                            isCriticalShelfLife
+                              ? 'text-[#AE2D3F]'
+                              : 'text-[#141A21]',
+                          ].join(' ')}
+                        >
                           {hours === null ? '—' : formatHours(hours)}
                         </span>
                       </div>
@@ -802,61 +547,63 @@ export default function HubStokPage() {
                         aria-valuenow={hours === null ? 0 : Math.round(hours)}
                         aria-valuemin={0}
                         aria-valuemax={MAX_SHELF_LIFE_HOURS}
-                        className="h-1.5 w-full rounded-[var(--radius-pill)] bg-[var(--progress-track)] overflow-hidden"
+                        className="h-1.5 w-full rounded-full bg-[#E6E9EE] overflow-hidden"
                       >
                         <div
-                          className="h-full rounded-[var(--radius-pill)] bg-[var(--progress-fill)] transition-all"
+                          className={[
+                            'h-full rounded-full transition-all',
+                            progressFillClass,
+                          ].join(' ')}
                           style={{ width: `${progressPercent}%` }}
                         />
                       </div>
+                      <p className="pt-0.5 text-[12px] text-[#44474B] leading-snug">
+                        {getSellabilityLabel(batch)}{' '}
+                        <span className="font-semibold text-[#141A21]">
+                          ({getCardLocationLabel(batch)})
+                        </span>
+                      </p>
                     </div>
 
-                    {/* Pill Kelayakan Jual */}
-                    <div>
-                      <Badge className="text-[11px] font-medium">
-                        {getSellabilityPillLabel(batch)}
-                      </Badge>
-                    </div>
-
-                    {/* Harga & Margin (untuk non-EKSPOR & non-MENUNGGU_KEPUTUSAN) */}
+                    {/* Bagian Harga & Margin (bila sudah ada harga & bukan ekspor/menunggu keputusan) */}
                     {showPricingSection ? (
-                      <div className="space-y-2.5 pt-0.5">
+                      <div className="pt-3 border-t border-[#EFF1F4] space-y-2.5">
                         <div className="flex items-end justify-between gap-2">
                           <div>
-                            <p className="text-[11px] text-[var(--text-secondary)]">
+                            <p className="text-[11.5px] text-[#44474B]">
                               Harga jual
                             </p>
-                            <p className="text-lg font-bold text-[var(--text-primary)] leading-tight tabular-nums">
+                            <p className="text-[18px] font-bold text-[#141A21] leading-tight tracking-tight">
                               {formatRupiah(batch.recommended_price_per_kg)} /
                               kg
                             </p>
                           </div>
-                          <div className="text-right space-y-1">
-                            <p className="text-[11px] text-[var(--text-secondary)]">
-                              Harga dasar petani{' '}
-                              {formatRupiah(batch.floor_price_per_kg)}
-                            </p>
-                            <Badge uppercase className="text-[10px] px-2 py-0.5">
-                              TERLINDUNGI
-                            </Badge>
-                          </div>
+                          <p className="text-[12px] text-[#44474B] text-right">
+                            Harga dasar{' '}
+                            {formatRupiah(batch.floor_price_per_kg)}
+                          </p>
+                        </div>
+
+                        <div>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#DBF5FF] px-2.5 py-1 text-[11px] font-semibold text-[#004E5E]">
+                            <Check className="w-3 h-3" aria-hidden="true" />
+                            Harga Dasar Petani Terlindungi
+                          </span>
                         </div>
 
                         {isNegativeMargin ? (
-                          <div className="rounded-xl border border-[var(--border-warning)] bg-[var(--bg-warning-subtle)] px-3 py-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-primary)]">
-                            <Badge
-                              uppercase
-                              variant="outline"
-                              className="bg-[var(--bg-surface)] text-[10px] font-bold text-[var(--text-primary)]"
-                            >
-                              MARGIN HUB NEGATIF
-                            </Badge>
-                            <span className="font-medium tabular-nums">
-                              Margin hub: {formatRupiah(netMargin)} / kg
+                          <div className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3 py-2 flex items-center gap-1.5 text-[12px] font-medium text-[#78350F]">
+                            <AlertTriangle
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 shrink-0 text-[#B45309]"
+                            />
+                            <span>
+                              Peringatan: Margin hub negatif:{' '}
+                              {formatRupiah(netMargin)}/kg
                             </span>
                           </div>
                         ) : (
-                          <div className="rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] tabular-nums">
+                          <div className="rounded-lg bg-[#EFF1F4] px-3 py-2 text-[12.5px] text-[#141A21]">
                             Margin hub: {formatRupiah(netMargin)} / kg
                           </div>
                         )}
@@ -864,26 +611,26 @@ export default function HubStokPage() {
                     ) : null}
                   </div>
 
-                  {/* Tombol Aksi Bawah Kartu */}
-                  <div className="pt-0.5">
+                  {/* Baris Tombol Bawah Sejajar Rata Lebar */}
+                  <div className="pt-1">
                     {isPendingAlloc ? (
                       <Button
                         variant="primary"
                         size="sm"
                         fullWidth
                         to="/hub/input-setoran?step=3"
-                        className="rounded-xl py-2.5 text-xs font-semibold"
+                        className="rounded-lg py-2.5 text-[13px] font-medium"
                       >
                         Tinjau Alokasi
                       </Button>
-                    ) : isCatalogAvailable ? (
+                    ) : canEditPrice ? (
                       <div className="grid grid-cols-2 gap-2.5">
                         <Button
                           variant="secondary"
                           size="sm"
                           fullWidth
                           onClick={() => setPriceModalBatchId(batch.batch_id)}
-                          className="rounded-xl py-2.5 text-xs font-semibold"
+                          className="rounded-lg py-2 text-[12.5px] font-medium"
                         >
                           Ubah Harga
                         </Button>
@@ -892,7 +639,7 @@ export default function HubStokPage() {
                           size="sm"
                           fullWidth
                           onClick={() => setDetailBatchId(batch.batch_id)}
-                          className="rounded-xl py-2.5 text-xs font-semibold"
+                          className="rounded-lg py-2 text-[12.5px] font-medium"
                         >
                           Detail
                         </Button>
@@ -903,7 +650,7 @@ export default function HubStokPage() {
                         size="sm"
                         fullWidth
                         onClick={() => setDetailBatchId(batch.batch_id)}
-                        className="rounded-xl py-2.5 text-xs font-semibold"
+                        className="rounded-lg py-2 text-[12.5px] font-medium"
                       >
                         Detail
                       </Button>
@@ -915,9 +662,9 @@ export default function HubStokPage() {
           </section>
         )}
 
-        {/* Catatan Kaki Muted Tablet */}
+        {/* Catatan Kaki */}
         <footer className="pt-1">
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-[12.5px] text-[#44474B]">
             Batch yang belum diputuskan alokasinya tidak tampil di katalog dan
             belum masuk rencana pengiriman. Harga dasar hanya terlihat oleh
             pengelola.
@@ -925,329 +672,32 @@ export default function HubStokPage() {
         </footer>
       </div>
 
-      {/* Tampilan Desktop (>= lg) — identik tanpa perubahan */}
-      <div className="hidden lg:block space-y-6">
-        {/* Header Halaman + 5 Filter Pill */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[var(--text-secondary)]">
-            Pengelola Hub
-          </p>
-          <h1 className="mt-0.5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            Stok &amp; Umur Simpan
-          </h1>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Filter kategori stok"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const isActive = activeFilter === option.id
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveFilter(option.id)}
-                className={[
-                  'rounded-[var(--radius-pill)] px-4 py-1.5 text-xs sm:text-sm font-medium border transition-colors',
-                  isActive
-                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border-[var(--btn-primary-bg)]'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-default)] hover:bg-[var(--bg-subtle)]',
-                ].join(' ')}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
-      </header>
-
-      {/* Banner Advisory Batas Simpan di Hub (BR-22) */}
-      {advisoryBatches.length > 0 ? (
-        <section aria-label="Advisory batas simpan di hub" className="space-y-3">
-          {advisoryBatches.map((batch) => {
-            const isBusy = busyAdvisoryBatchId === batch.batch_id
-            return (
-              <article
-                key={`advisory-${batch.batch_id}`}
-                className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-dashed)] bg-[var(--bg-surface)] p-5 space-y-3.5"
-              >
-                <AiBadge />
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
-                    Advisory: {batch.batch_id} melewati batas simpan di hub
-                  </h2>
-                  <Badge uppercase className="shrink-0">
-                    BATAS SIMPAN 4 JAM
-                  </Badge>
-                </div>
-
-                <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {batch.hub_advisory_message ||
-                    `Stok ${MATURITY_LABELS[batch.maturity_level] || batch.maturity_level} ${formatWeight(batch.available_kg)} sudah 4 jam di hub. AI menyarankan memindahkannya ke Cold Storage agar tetap layak jual. Anda yang memutuskan; sistem tidak memindahkan otomatis.`}
-                </p>
-
-                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    loading={isBusy}
-                    disabled={Boolean(busyAdvisoryBatchId)}
-                    onClick={() => handleMoveAdvisoryToColdStorage(batch)}
-                  >
-                    Pindahkan ke Cold Storage
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={Boolean(busyAdvisoryBatchId)}
-                    onClick={() => handleDismissAdvisory(batch)}
-                  >
-                    Biarkan (tunggu pembeli)
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={
-                      Boolean(busyAdvisoryBatchId) ||
-                      Number(batch.available_kg || 0) <= 0
-                    }
-                    onClick={() => setOfflineModalBatchId(batch.batch_id)}
-                  >
-                    Catat Penjualan Offline
-                  </Button>
-                </div>
-              </article>
-            )
-          })}
-        </section>
+        {/* Halaman Detail Batch inline (tanpa mengubah rute URL) */}
+      {detailBatch ? (
+        <BatchDetailModal
+          batch={detailBatch}
+          hasActiveAdvisory={
+            detailBatch.hub_advisory === 'SEGERA_PINDAH_COLD_STORAGE' &&
+            !dismissedAdvisories[detailBatch.batch_id]
+          }
+          disableEscapeClose={Boolean(
+            advisorySheetBatch || priceModalBatch || offlineModalBatch
+          )}
+          onClose={() => setDetailBatchId(null)}
+          onOpenAdvisory={(targetBatch) => {
+            setAdvisorySheetBatchId(targetBatch.batch_id)
+          }}
+          onOpenUpdatePrice={(targetBatch) => {
+            setPriceModalBatchId(targetBatch.batch_id)
+          }}
+          onOpenOfflineSale={(targetBatch) => {
+            setOfflineModalBatchId(targetBatch.batch_id)
+          }}
+          handleApiError={handleApiError}
+        />
       ) : null}
 
-      {/* Grid 3 Kolom Kartu Batch */}
-      {loading && (!batches || batches.length === 0) ? (
-        <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-secondary)]">
-          Memuat daftar stok dan umur simpan batch...
-        </section>
-      ) : filteredBatches.length === 0 ? (
-        <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center space-y-2">
-          <h2 className="text-base font-bold text-[var(--text-primary)]">
-            Belum ada batch pada filter ini
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Pilih filter lain atau catat setoran panen baru melalui menu Input
-            Setoran.
-          </p>
-        </section>
-      ) : (
-        <section
-          aria-label="Daftar batch stroberi"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-        >
-          {filteredBatches.map((batch) => {
-            const isExport = isExportBatch(batch)
-            const isPendingAlloc = batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
-            const isCatalogAvailable = batch.status === 'TERSEDIA_DI_KATALOG'
-            const showPricingSection = !isExport && !isPendingAlloc
-
-            const displayKg =
-              isExport ||
-              isPendingAlloc ||
-              batch.status === 'MENUNGGU_LOGISTIK'
-                ? batch.weight_kg
-                : Number(batch.available_kg || 0) > 0
-                  ? batch.available_kg
-                  : batch.status === 'HABIS_TERJUAL'
-                    ? 0
-                    : batch.weight_kg
-
-            const hours =
-              isExport ||
-              batch.remaining_shelf_life_hours === null ||
-              batch.remaining_shelf_life_hours === undefined
-                ? null
-                : Number(batch.remaining_shelf_life_hours)
-
-            const progressPercent =
-              hours === null
-                ? 0
-                : Math.max(
-                    0,
-                    Math.min(100, (hours / MAX_SHELF_LIFE_HOURS) * 100)
-                  )
-
-            const netMargin = Number(batch.hub_net_margin_per_kg || 0)
-            const isNegativeMargin = netMargin < 0
-
-            return (
-              <article
-                key={batch.batch_id}
-                className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3.5">
-                  {/* Baris Atas: ID Batch + 2 Pill */}
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <h2 className="text-[15px] font-bold text-[var(--text-primary)] whitespace-nowrap">
-                        {batch.batch_id}
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Badge uppercase className="text-[10px] px-2 py-0.5">
-                          {getStatusPillLabel(batch)}
-                        </Badge>
-                        <Badge uppercase className="text-[10px] px-2 py-0.5">
-                          {getCompactMaturityPill(
-                            batch.maturity_level,
-                            batch.grade
-                          )}
-                        </Badge>
-                      </div>
-                    </div>
-
-                    {/* Subjudul: Petani · Berat */}
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      {batch.farmer_name} · {formatWeight(displayKg)}
-                    </p>
-                  </div>
-
-                  {/* Baris Umur Simpan + Progress Bar Monokrom */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[var(--text-secondary)]">
-                        Sisa umur simpan
-                      </span>
-                      <span className="font-bold text-[var(--text-primary)]">
-                        {hours === null ? '—' : formatHours(hours)}
-                      </span>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-label={`Sisa umur simpan ${batch.batch_id}`}
-                      aria-valuenow={hours === null ? 0 : Math.round(hours)}
-                      aria-valuemin={0}
-                      aria-valuemax={MAX_SHELF_LIFE_HOURS}
-                      className="h-1.5 w-full rounded-[var(--radius-pill)] bg-[var(--progress-track)] overflow-hidden"
-                    >
-                      <div
-                        className="h-full rounded-[var(--radius-pill)] bg-[var(--progress-fill)] transition-all"
-                        style={{ width: `${progressPercent}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Dua Pill Info di Bawah Bar */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge className="text-[11px] font-medium">
-                      {getSellabilityPillLabel(batch)}
-                    </Badge>
-                    <Badge uppercase className="text-[10px]">
-                      {getLocationPillLabel(batch)}
-                    </Badge>
-                  </div>
-
-                  {/* Bagian Harga & Margin (untuk non-EKSPOR & non-MENUNGGU_KEPUTUSAN) */}
-                  {showPricingSection ? (
-                    <div className="space-y-2.5 pt-1">
-                      <div className="flex items-end justify-between gap-2">
-                        <div>
-                          <p className="text-[11px] text-[var(--text-secondary)]">
-                            Harga jual
-                          </p>
-                          <p className="text-lg font-bold text-[var(--text-primary)] leading-tight">
-                            {formatRupiah(batch.recommended_price_per_kg)} / kg
-                          </p>
-                        </div>
-                        <div className="text-right space-y-1">
-                          <p className="text-[11px] text-[var(--text-secondary)]">
-                            Harga dasar petani{' '}
-                            {formatRupiah(batch.floor_price_per_kg)}
-                          </p>
-                          <Badge uppercase className="text-[9px] px-2 py-0.5">
-                            HARGA DASAR PETANI TERLINDUNGI
-                          </Badge>
-                        </div>
-                      </div>
-
-                      {isNegativeMargin ? (
-                        <div className="rounded-[var(--radius-md)] border border-[var(--border-warning)] bg-[var(--bg-warning-subtle)] px-3 py-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-primary)]">
-                          <Badge
-                            uppercase
-                            variant="outline"
-                            className="text-[10px]"
-                          >
-                            PERINGATAN
-                          </Badge>
-                          <span className="font-medium">
-                            Margin hub negatif: {formatRupiah(netMargin)} / kg
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="rounded-[var(--radius-md)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-primary)]">
-                          Margin hub: {formatRupiah(netMargin)} / kg
-                        </div>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Tombol Aksi Kanan Bawah */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  {isPendingAlloc ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      to="/hub/input-setoran?step=3"
-                    >
-                      Tinjau Alokasi
-                    </Button>
-                  ) : isCatalogAvailable ? (
-                    <>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setPriceModalBatchId(batch.batch_id)}
-                      >
-                        Ubah Harga
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setDetailBatchId(batch.batch_id)}
-                      >
-                        Detail
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setDetailBatchId(batch.batch_id)}
-                    >
-                      Detail
-                    </Button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
-        </section>
-      )}
-
-      {/* Footer Keterangan */}
-      <footer className="pt-1">
-        <p className="text-xs text-[var(--text-secondary)]">
-          Batch yang belum diputuskan alokasinya tidak tampil di katalog dan
-          belum masuk rencana pengiriman. Harga dasar hanya terlihat oleh
-          pengelola.
-        </p>
-      </footer>
-      </div>
-
-      {/* Bottom Sheet Pilihan Advisory Mobile (< md) */}
+      {/* Bottom Sheet Pilihan Advisory */}
       {advisorySheetBatch ? (
         <AdvisoryChoiceSheet
           batch={advisorySheetBatch}
@@ -1272,32 +722,6 @@ export default function HubStokPage() {
         />
       ) : null}
 
-      {/* Modal Detail Batch */}
-      {detailBatch ? (
-        <BatchDetailModal
-          batch={detailBatch}
-          hasActiveAdvisory={
-            detailBatch.hub_advisory === 'SEGERA_PINDAH_COLD_STORAGE' &&
-            !dismissedAdvisories[detailBatch.batch_id]
-          }
-          disableEscapeClose={Boolean(
-            advisorySheetBatch || priceModalBatch || offlineModalBatch
-          )}
-          onClose={() => setDetailBatchId(null)}
-          onOpenAdvisory={(targetBatch) => {
-            setAdvisorySheetBatchId(targetBatch.batch_id)
-          }}
-          onOpenUpdatePrice={(targetBatch) => {
-            setPriceModalBatchId(targetBatch.batch_id)
-          }}
-          onOpenOfflineSale={(targetBatch) => {
-            setDetailBatchId(null)
-            setOfflineModalBatchId(targetBatch.batch_id)
-          }}
-          handleApiError={handleApiError}
-        />
-      ) : null}
-
       {/* Modal Catat Penjualan Offline */}
       {offlineModalBatch ? (
         <OfflineSaleModal
@@ -1312,38 +736,39 @@ export default function HubStokPage() {
       {/* Dialog Konfirmasi Alokasi Disetujui (dari Langkah 3 Input Setoran) */}
       {approvedAllocations.length > 0 ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--text-primary)]/45 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141A21]/50 p-4"
           onClick={handleCloseApprovedDialog}
           role="dialog"
           aria-modal="true"
           aria-labelledby="approved-allocations-dialog-title"
         >
           <div
-            className="w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4"
+            className="w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-white p-6 shadow-2xl space-y-4"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="space-y-1">
               <h2
                 id="approved-allocations-dialog-title"
-                className="text-lg font-bold tracking-tight text-[var(--text-primary)]"
+                className="font-display text-2xl font-semibold tracking-tight text-[#141A21]"
               >
                 Alokasi disetujui
               </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Rute alokasi untuk {approvedAllocations.length} batch.
+              <p className="text-xs text-[#44474B]">
+                Rute alokasi untuk {approvedAllocations.length} batch berhasil
+                disimpan.
               </p>
             </div>
 
-            <div className="rounded-xl bg-[var(--bg-subtle)] px-4 py-1 divide-y divide-[var(--border-default)]">
+            <div className="rounded-xl bg-[#EFF1F4] px-4 py-1 divide-y divide-[#D8DCE2]">
               {approvedAllocations.map((item) => (
                 <div
                   key={item.batch_id}
                   className="flex items-center justify-between gap-3 py-3 text-sm"
                 >
-                  <span className="font-bold text-[var(--text-primary)]">
+                  <span className="font-mono font-semibold text-[#141A21]">
                     {item.batch_id}
                   </span>
-                  <span className="font-semibold text-[var(--text-primary)] text-right">
+                  <span className="font-semibold text-[#004E5E] text-right">
                     {item.route_label}
                   </span>
                 </div>
@@ -1354,7 +779,7 @@ export default function HubStokPage() {
               variant="primary"
               fullWidth
               onClick={handleCloseApprovedDialog}
-              className="rounded-xl py-3 text-sm font-semibold"
+              className="rounded-lg py-2.5 text-sm font-medium"
             >
               Selesai
             </Button>

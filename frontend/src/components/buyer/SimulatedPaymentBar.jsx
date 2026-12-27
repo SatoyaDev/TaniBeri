@@ -1,25 +1,46 @@
-import Badge from '../ui/Badge'
-
 /**
- * Bar info monokrom standar sesuai wireframe Pembeli:
- * pill "PEMBAYARAN DISIMULASIKAN" + penjelasan prototipe.
+ * Kartu info Pembayaran Disimulasikan bertema Berry Slate sesuai desain Figma.
  */
-export default function SimulatedPaymentBar({ className = '' }) {
+export default function SimulatedPaymentBar({
+  compact = false,
+  className = '',
+}) {
+  if (compact) {
+    return (
+      <div
+        className={[
+          'rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3.5 space-y-0.5',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <p className="text-[13px] font-bold text-[#141A21]">
+          Pembayaran disimulasikan
+        </p>
+        <p className="text-xs leading-relaxed text-[#44474B]">
+          Tidak ada transaksi uang sungguhan. Ini prototipe untuk demonstrasi.
+        </p>
+      </div>
+    )
+  }
+
   return (
-    <div
+    <section
+      aria-label="Informasi simulasi pembayaran"
       className={[
-        'rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-4 py-3 flex flex-wrap items-center gap-3',
+        'rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-1 shadow-[0_1px_2px_rgba(15,23,42,0.03)]',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <Badge variant="outline" uppercase className="shrink-0">
-        PEMBAYARAN DISIMULASIKAN
-      </Badge>
-      <p className="text-xs sm:text-sm text-[var(--text-primary)] leading-snug">
+      <h2 className="text-[15px] font-bold text-[#141A21]">
+        Pembayaran disimulasikan
+      </h2>
+      <p className="text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
         Tidak ada transaksi uang sungguhan. Ini prototipe untuk demonstrasi.
       </p>
-    </div>
+    </section>
   )
 }

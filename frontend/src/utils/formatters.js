@@ -12,6 +12,7 @@ export const DELIVERY_STATUS_LABELS = {
   SIAP_DIKIRIM: 'Pesanan Siap Dikirim',
   SEDANG_DIKIRIM: 'Pesanan dalam Proses Pengiriman',
   SELESAI: 'Pesanan Selesai',
+  DIBATALKAN: 'Pesanan Dibatalkan',
 }
 
 /**
@@ -47,6 +48,18 @@ export function formatRupiah(amount) {
 }
 
 /**
+ * Membulatkan angka berat (kg) maksimal 2 desimal sesuai Numeric(10, 2) API Contract v5.0.
+ */
+export function roundWeight(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) {
+    return 0
+  }
+  const rounded = Math.round(num * 100) / 100
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
+/**
  * Format berat dalam kilogram dengan maks. 2 angka desimal (mis. "14,5 kg", "25 kg").
  */
 export function formatWeight(kg) {
@@ -58,12 +71,168 @@ export function formatWeight(kg) {
     return '0 kg'
   }
 
-  const normalized = Math.round(numericValue * 100) / 100
+  const normalized = roundWeight(numericValue)
   const formattedNumber = normalized.toLocaleString('id-ID', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   })
   return `${formattedNumber} kg`
+}
+
+/**
+ * Mengembalikan alasan singkat bila harga batch tidak boleh diubah (PATCH /api/batches/{id}/price),
+ * atau null jika perubahan harga diizinkan.
+ */
+export function getUpdatePriceDisabledReason(batch) {
+  if (!batch) {
+    return 'Batch tidak tersedia.'
+  }
+  if (batch.storage_route === 'EKSPOR') {
+    return 'Batch ekspor tidak dijual lewat katalog.'
+  }
+  if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
+    return 'Batch masih menunggu keputusan alokasi.'
+  }
+  if (batch.status === 'HABIS_TERJUAL') {
+    return 'Batch sudah habis terjual.'
+  }
+  if (batch.current_location === 'PEMBELI') {
+    return 'Batch sudah berada di pembeli.'
+  }
+  if (batch.current_location === 'ARMADA_EKSPOR') {
+    return 'Batch sudah diserahkan ke armada ekspor.'
+  }
+  return null
+}
+
+/**
+ * True jika tombol/modal Ubah Harga boleh aktif untuk batch ini (Anti-400).
+ */
+export function canUpdateBatchPrice(batch) {
+  return getUpdatePriceDisabledReason(batch) === null
+}
+
+/**
+ * True jika tombol/modal Jual Offline boleh aktif/tampil (Anti-400):
+ * current_location === "HUB", available_kg > 0, status TERSEDIA_DI_KATALOG atau MENUNGGU_LOGISTIK,
+ * dan belum masuk rencana pengiriman yang disetujui (trip_recommendation_id == null).
+ */
+export function canRecordOfflineSale(batch) {
+  if (!batch) {
+    return false
+  }
+  const hasApprovedTrip =
+    batch.trip_recommendation_id !== null &&
+    batch.trip_recommendation_id !== undefined &&
+    batch.trip_recommendation_id !== ''
+  return (
+    batch.current_location === 'HUB' &&
+    Number(batch.available_kg || 0) > 0 &&
+    (batch.status === 'TERSEDIA_DI_KATALOG' ||
+      batch.status === 'MENUNGGU_LOGISTIK') &&
+    !hasApprovedTrip
+  )
+}
+
+/**
+ * True jika pesanan boleh dibatalkan oleh pembeli (§6.4):
+ * delivery_status MENUNGGU_NEGOSIASI atau SEDANG_DISIAPKAN, dan trip_recommendation_id null/kosong.
+ */
+export function canCancelOrder(order) {
+  if (!order) {
+    return false
+  }
+  const isCancellableStatus =
+    order.delivery_status === 'MENUNGGU_NEGOSIASI' ||
+    order.delivery_status === 'SEDANG_DISIAPKAN'
+  const hasApprovedTrip =
+    order.trip_recommendation_id !== null &&
+    order.trip_recommendation_id !== undefined &&
+    order.trip_recommendation_id !== ''
+  return isCancellableStatus && !hasApprovedTrip
+}
+
+/**
+ * Validasi nomor HP penerima sebelum POST /api/orders (§6.4):
+ * wajib 8–15 digit angka, boleh diawali "+", antar digit hanya boleh dipisahkan satu spasi atau "-".
+ * Mengembalikan pesan error Bahasa Indonesia atau null bila valid.
+ */
+export function validateRecipientPhone(rawPhone) {
+  const trimmed = String(rawPhone ?? '').trim()
+  if (!trimmed) {
+    return 'Nomor HP penerima wajib diisi.'
+  }
+  if (!/^\+?\d(?:[ -]?\d)*$/.test(trimmed)) {
+    return 'Format nomor HP tidak valid. Gunakan 8–15 digit angka (boleh diawali "+"), dengan pemisah maksimal satu spasi atau tanda "-" antar digit.'
+  }
+  const digitsOnly = trimmed.replace(/\D/g, '')
+  if (digitsOnly.length < 8 || digitsOnly.length > 15) {
+    return 'Nomor HP penerima wajib berisi 8 hingga 15 digit angka.'
+  }
+  return null
+}
+
+/**
+ * Menghitung jumlah kg yang benar-benar sudah teralokasi pada satu item pesanan
+ * dari penjumlahan item.allocations (bukan dari item.actual_qty_kg).
+ */
+export function getItemAllocatedKg(item) {
+  if (!Array.isArray(item?.allocations)) {
+    return 0
+  }
+  return roundWeight(
+    item.allocations.reduce(
+      (sum, alloc) => sum + Number(alloc?.qty_kg || 0),
+      0
+    )
+  )
+}
+
+/**
+ * Ringkasan alokasi stok untuk satu pesanan.
+ * Pada PRE_ORDER parsial, jumlah stok teralokasi dihitung murni dari Σ item.allocations,
+ * sedangkan porsi menunggu stok/backfill = max(0, billableKg - allocatedKg).
+ * Pada pesanan DIBATALKAN, allocations tetap ada dengan qty_kg: 0 sehingga tidak dianggap stok aktif.
+ */
+export function getOrderAllocationSummary(order) {
+  const items = Array.isArray(order?.items) ? order.items : []
+  const orderedKg = roundWeight(
+    items.reduce((sum, item) => sum + Number(item?.qty_kg || 0), 0)
+  )
+  const billableKg = roundWeight(
+    items.reduce(
+      (sum, item) =>
+        sum +
+        Number(
+          item?.actual_qty_kg !== null && item?.actual_qty_kg !== undefined
+            ? item.actual_qty_kg
+            : item?.qty_kg || 0
+        ),
+      0
+    )
+  )
+  const allocatedKg = roundWeight(
+    items.reduce((sum, item) => sum + getItemAllocatedKg(item), 0)
+  )
+  const isCancelled = order?.delivery_status === 'DIBATALKAN'
+  const isWaitingNegotiation = order?.delivery_status === 'MENUNGGU_NEGOSIASI'
+  const waitingBackfillKg =
+    isCancelled || isWaitingNegotiation
+      ? 0
+      : roundWeight(Math.max(0, billableKg - allocatedKg))
+  const isPartialPreOrder =
+    order?.order_type === 'PRE_ORDER' &&
+    !isCancelled &&
+    !isWaitingNegotiation &&
+    waitingBackfillKg > 0.001
+
+  return {
+    orderedKg,
+    billableKg,
+    allocatedKg,
+    waitingBackfillKg,
+    isPartialPreOrder,
+  }
 }
 
 /**

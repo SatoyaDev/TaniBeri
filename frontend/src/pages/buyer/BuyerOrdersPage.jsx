@@ -1,34 +1,33 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
-import { useCart } from '../../context/CartContext'
-import { confirmOrderReceipt, getOrders, resetDemo } from '../../services/api'
-import { formatRupiah, formatWeight } from '../../utils/formatters'
-import Badge from '../../components/ui/Badge'
-import Button from '../../components/ui/Button'
-import SimulatedPaymentBar from '../../components/buyer/SimulatedPaymentBar'
+import {
+  cancelOrder,
+  confirmOrderReceipt,
+  getOrders,
+} from '../../services/api'
+import {
+  DELIVERY_STATUS_LABELS,
+  canCancelOrder,
+  formatRupiah,
+  formatWeight,
+  formatWitaDateTime,
+  formatWitaTime,
+  getOrderAllocationSummary,
+} from '../../utils/formatters'
 import BuyerOrderDetailMobile from '../../components/buyer/BuyerOrderDetailMobile'
 import CancelOrderSheet from '../../components/buyer/CancelOrderSheet'
 import {
   copyTextToClipboard,
   formatShortDayMonth,
   formatShortProductLabel,
+  getOrderTrackingSteps,
 } from '../../components/buyer/buyerHelpers'
 
-const REGULER_STEPS = [
-  { key: 'SEDANG_DISIAPKAN', label: 'Disiapkan' },
-  { key: 'SIAP_DIKIRIM', label: 'Siap dikirim' },
-  { key: 'SEDANG_DIKIRIM', label: 'Dikirim' },
-  { key: 'SELESAI', label: 'Selesai' },
-]
-
-const PRE_ORDER_STEPS = [
-  { key: 'MENUNGGU_NEGOSIASI', label: 'Menunggu negosiasi' },
-  { key: 'SEDANG_DISIAPKAN', label: 'Disiapkan' },
-  { key: 'SIAP_DIKIRIM', label: 'Siap dikirim' },
-  { key: 'SEDANG_DIKIRIM', label: 'Dikirim' },
-  { key: 'SELESAI', label: 'Selesai' },
-]
+function formatOrderTypeLabel(orderType) {
+  return orderType === 'PRE_ORDER' ? 'Pre-order' : 'Reguler'
+}
 
 function buildOrderSubtitle(order) {
   const buyerLabel =
@@ -38,13 +37,22 @@ function buildOrderSubtitle(order) {
   let itemsText = '-'
   if (items.length === 1) {
     const it = items[0]
-    const billableKg =
-      it.actual_qty_kg !== null && it.actual_qty_kg !== undefined
-        ? it.actual_qty_kg
-        : it.qty_kg
-    itemsText = `${formatWeight(billableKg)} ${formatShortProductLabel(
-      it
-    )} · ${formatRupiah(it.price_per_kg)} / kg`
+    const isReweighed =
+      it.actual_qty_kg !== null &&
+      it.actual_qty_kg !== undefined &&
+      Number(it.actual_qty_kg) < Number(it.qty_kg)
+    const qtyFragment = isReweighed
+      ? `${formatWeight(it.qty_kg)} ${formatShortProductLabel(it)} (aktual ${formatWeight(it.actual_qty_kg)})`
+      : `${formatWeight(it.qty_kg)} ${formatShortProductLabel(it)}`
+
+    const showUnitPrice =
+      order.order_type === 'PRE_ORDER' &&
+      order.delivery_status !== 'MENUNGGU_NEGOSIASI' &&
+      order.delivery_status !== 'DIBATALKAN'
+
+    itemsText = showUnitPrice
+      ? `${qtyFragment} · ${formatRupiah(it.price_per_kg)} / kg`
+      : qtyFragment
   } else if (items.length > 1) {
     const joined = items
       .map((it) => {
@@ -59,7 +67,13 @@ function buildOrderSubtitle(order) {
   }
 
   let dateFragment
-  if (order.delivery_status === 'SELESAI' && order.received_at) {
+  if (order.delivery_status === 'DIBATALKAN') {
+    dateFragment = order.requested_delivery_date
+      ? `diminta kirim ${formatShortDayMonth(order.requested_delivery_date)}`
+      : order.cancelled_at
+        ? `dibatalkan ${formatShortDayMonth(order.cancelled_at)}`
+        : 'dibatalkan'
+  } else if (order.delivery_status === 'SELESAI' && order.received_at) {
     dateFragment = `diterima ${formatShortDayMonth(order.received_at)}`
   } else if (
     order.delivery_status === 'MENUNGGU_NEGOSIASI' ||
@@ -101,13 +115,29 @@ function getShrinkageAdjustmentNote(order) {
   )}.`
 }
 
+function formatCancelledFooterLine(order) {
+  const cancelReason = order.cancel_reason || order.cancellation_reason || null
+  const parts = []
+  if (order.cancelled_at) {
+    const shortDate = formatShortDayMonth(order.cancelled_at)
+    const timeText = formatWitaTime(order.cancelled_at).replace(/\s*WITA$/i, '')
+    parts.push(`Dibatalkan ${shortDate}, ${timeText}`)
+  } else {
+    parts.push('Pesanan dibatalkan')
+  }
+  if (cancelReason) {
+    parts.push(`Alasan: ${cancelReason}`)
+  }
+  return `${parts.join(' · ')}. Pengembalian dana diurus di luar sistem.`
+}
+
 const MOBILE_STATUS_PILL_LABELS = {
-  MENUNGGU_NEGOSIASI: 'MENUNGGU NEGOSIASI',
-  SEDANG_DISIAPKAN: 'DISIAPKAN',
-  SIAP_DIKIRIM: 'SIAP DIKIRIM',
-  SEDANG_DIKIRIM: 'DIKIRIM',
-  SELESAI: 'SELESAI',
-  DIBATALKAN: 'DIBATALKAN',
+  MENUNGGU_NEGOSIASI: 'Menunggu Negosiasi',
+  SEDANG_DISIAPKAN: 'Disiapkan',
+  SIAP_DIKIRIM: 'Siap Dikirim',
+  SEDANG_DIKIRIM: 'Dikirim',
+  SELESAI: 'Selesai',
+  DIBATALKAN: 'Dibatalkan',
 }
 
 function getMobileOrderCompactItems(order) {
@@ -162,7 +192,9 @@ function buildMobileOrderSummary(order) {
   }
 
   if (order.delivery_status === 'DIBATALKAN') {
-    return `${compactItems} · dibatalkan`
+    return order.cancelled_at
+      ? `${compactItems} · dibatalkan ${formatShortDayMonth(order.cancelled_at)}`
+      : `${compactItems} · dibatalkan`
   }
 
   return compactItems
@@ -186,18 +218,15 @@ function getMobileProgressConfig(status) {
 }
 
 /**
- * Halaman Pesanan Saya untuk Pembeli (rute /pembeli/pesanan).
- * Mengikuti wireframe Pembeli – Pesanan Saya.
+ * Halaman Pesanan Saya untuk Pembeli (rute /pembeli/pesanan) bertema Berry Slate.
  */
 export default function BuyerOrdersPage() {
   const { refreshTrigger, triggerRefresh, showToast, handleApiError } =
     useAppData()
-  const { clearCart } = useCart()
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [confirmingOrderId, setConfirmingOrderId] = useState(null)
-  const [resettingDemo, setResettingDemo] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
@@ -253,22 +282,29 @@ export default function BuyerOrdersPage() {
     }
   }
 
-  const handleCancelOrderClick = (orderId) => {
-    showToast(
-      `Pembatalan pesanan (${orderId}) tidak termasuk dalam cakupan API MVP saat ini.`,
-      'info',
-      5000
-    )
-  }
-
-  const handleConfirmCancelMobile = (order) => {
+  const handleConfirmCancelOrder = async (order, reasonText = '') => {
     if (!order) {
       return
     }
     setCancellingOrderId(order.order_id)
     try {
-      handleCancelOrderClick(order.order_id)
+      const updatedOrder = await cancelOrder(
+        order.order_id,
+        reasonText ? reasonText : undefined
+      )
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.order_id === order.order_id ? updatedOrder : item
+        )
+      )
       setCancelTargetOrder(null)
+      showToast(
+        `Pesanan ${order.order_id} berhasil dibatalkan. Stok teralokasi telah dikembalikan.`,
+        'success'
+      )
+      await triggerRefresh()
+    } catch (error) {
+      handleApiError(error, 'Gagal membatalkan pesanan.')
     } finally {
       setCancellingOrderId(null)
     }
@@ -290,78 +326,54 @@ export default function BuyerOrdersPage() {
     }
   }
 
-  const handleResetDemo = async () => {
-    setResettingDemo(true)
-    try {
-      const result = await resetDemo()
-      clearCart()
-      await triggerRefresh()
-      showToast(
-        result?.message || 'Data demo dikembalikan ke kondisi awal.',
-        'success'
-      )
-    } catch (error) {
-      handleApiError(error, 'Gagal mereset data demo.')
-    } finally {
-      setResettingDemo(false)
-    }
-  }
-
   return (
     <>
       {/* ==================== TAMPILAN MOBILE (< md) ==================== */}
-      <div className="md:hidden space-y-3">
-        {/* Banner simulasi monokrom */}
-        <div className="rounded-xl bg-[var(--bg-subtle)] p-3.5 flex items-center gap-3">
-          <span className="inline-flex items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-primary)] shrink-0">
-            PEMBAYARAN DISIMULASIKAN
-          </span>
-          <p className="text-xs leading-snug text-[var(--text-primary)]">
-            Tanpa transaksi uang sungguhan.
-          </p>
-        </div>
+      <div className="md:hidden space-y-4">
+        <header>
+          <h1 className="font-display font-bold text-[28px] leading-tight tracking-[-0.015em] text-[#141A21]">
+            Pesanan Saya
+          </h1>
+        </header>
 
-        {/* Daftar Kartu Pesanan Mobile */}
         {loadingOrders && orders.length === 0 ? (
-          <div className="space-y-3 pb-24">
+          <div className="space-y-3 pb-6">
             {[1, 2, 3].map((idx) => (
               <div
                 key={`mobile-order-skeleton-${idx}`}
-                className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2.5"
+                className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-2.5 animate-pulse"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="h-5 w-36 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-                  <div className="h-5 w-20 rounded-[var(--radius-pill)] bg-[var(--bg-subtle)]" />
+                  <div className="h-5 w-32 rounded bg-[#EFF1F4]" />
+                  <div className="h-5 w-20 rounded-lg bg-[#EFF1F4]" />
                 </div>
-                <div className="h-4 w-3/4 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-                <div className="h-1.5 w-full rounded-full bg-[var(--bg-subtle)]" />
+                <div className="h-4 w-3/4 rounded bg-[#EFF1F4]" />
+                <div className="h-1.5 w-full rounded-full bg-[#EFF1F4]" />
               </div>
             ))}
           </div>
         ) : orders.length === 0 ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center space-y-3">
-            <p className="text-sm font-semibold text-[var(--text-primary)]">
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center space-y-3">
+            <p className="text-sm font-bold text-[#141A21]">
               Belum ada pesanan
             </p>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="text-xs leading-relaxed text-[#44474B]">
               Pesanan stroberi Anda akan muncul di sini setelah checkout dari
               E-Katalog.
             </p>
             <div className="pt-1">
-              <Button
-                variant="primary"
-                fullWidth
+              <Link
                 to="/pembeli/katalog"
-                className="rounded-xl py-3 text-sm font-semibold"
+                className="w-full inline-flex items-center justify-center rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-3 text-sm font-semibold text-white transition-colors"
               >
                 Lihat E-Katalog
-              </Button>
+              </Link>
             </div>
           </section>
         ) : (
           <section
             aria-label="Daftar pesanan pembeli mobile"
-            className="space-y-3 pb-24"
+            className="space-y-3.5 pb-6"
           >
             {orders.map((order) => {
               const statusPillLabel =
@@ -375,8 +387,25 @@ export default function BuyerOrdersPage() {
               const isShippingArrived = isShipping && order.arrived_at != null
               const isWaitingNegotiation =
                 order.delivery_status === 'MENUNGGU_NEGOSIASI'
-              const isPreparing = order.delivery_status === 'SEDANG_DISIAPKAN'
               const isCancelled = order.delivery_status === 'DIBATALKAN'
+              const isCancellable = canCancelOrder(order)
+              const isLockedInDelivery =
+                !isCancellable &&
+                (order.delivery_status === 'SEDANG_DISIAPKAN' ||
+                  order.delivery_status === 'SIAP_DIKIRIM')
+              const allocSummary = getOrderAllocationSummary(order)
+              const allocatedPct =
+                allocSummary.billableKg > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        (allocSummary.allocatedKg / allocSummary.billableKg) *
+                          100
+                      )
+                    )
+                  : 0
+              const cancelReason =
+                order.cancel_reason || order.cancellation_reason || null
 
               return (
                 <article
@@ -390,33 +419,45 @@ export default function BuyerOrdersPage() {
                       setSelectedOrderId(order.order_id)
                     }
                   }}
-                  className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2.5 cursor-pointer active:bg-[var(--bg-subtle)] transition-colors"
+                  className="rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-3 cursor-pointer active:bg-[#F8FAFC] transition-colors"
                 >
-                  {/* Baris 1: ID + tipe di kiri, status pill di kanan */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
-                      <h2 className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
+                      <h2 className="font-mono text-[15px] font-bold tracking-tight text-[#141A21]">
                         {order.order_id}
                       </h2>
-                      <span className="inline-flex items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[var(--text-primary)]">
-                        {order.order_type}
+                      <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#44474B]">
+                        {formatOrderTypeLabel(order.order_type)}
                       </span>
                     </div>
-                    <span className="inline-flex items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-primary)] shrink-0">
+                    <span
+                      className={[
+                        'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold shrink-0',
+                        isCancelled
+                          ? 'bg-[#FDF2F4] text-[#AE2D3F]'
+                          : 'bg-[#E0F4F8] text-[#004E5E]',
+                      ].join(' ')}
+                    >
                       {statusPillLabel}
                     </span>
                   </div>
 
-                  {/* Baris 2: Ringkasan muted */}
-                  <p className="text-xs leading-relaxed text-[var(--text-secondary)] break-words">
+                  <p className="text-xs leading-relaxed text-[#44474B] break-words">
                     {summaryText}
                   </p>
 
-                  {/* Baris 3: Progress bar bersegmen atau keterangan dibatalkan */}
                   {isCancelled ? (
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Pesanan dibatalkan.
-                    </p>
+                    <div className="space-y-1 text-xs text-[#44474B] border-t border-[#F1F5F9] pt-2.5">
+                      <p className="font-semibold text-[#AE2D3F]">
+                        {DELIVERY_STATUS_LABELS.DIBATALKAN}
+                      </p>
+                      {order.cancelled_at ? (
+                        <p className="font-mono text-[11px]">
+                          Dibatalkan: {formatWitaDateTime(order.cancelled_at)}
+                        </p>
+                      ) : null}
+                      {cancelReason ? <p>Alasan: {cancelReason}</p> : null}
+                    </div>
                   ) : progressConfig ? (
                     <div
                       aria-label={`Progres pesanan ${progressConfig.filled} dari ${progressConfig.total}`}
@@ -433,10 +474,10 @@ export default function BuyerOrdersPage() {
                             key={`seg-${order.order_id}-${segIdx}`}
                             aria-hidden="true"
                             className={[
-                              'h-1 rounded-full',
+                              'h-1.5 rounded-full',
                               segIdx < progressConfig.filled
-                                ? 'bg-[var(--progress-fill)]'
-                                : 'bg-[var(--progress-track)]',
+                                ? 'bg-[#004E5E]'
+                                : 'bg-[#E6E9EE]',
                             ].join(' ')}
                           />
                         )
@@ -444,57 +485,95 @@ export default function BuyerOrdersPage() {
                     </div>
                   ) : null}
 
-                  {/* Baris 4: Catatan & tombol aksi sesuai status */}
+                  {allocSummary.isPartialPreOrder ? (
+                    <div className="space-y-2 pt-0.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="rounded-xl bg-[#E0F4F8] px-3 py-2">
+                          <p className="text-[11px] font-semibold text-[#004E5E]">
+                            Sudah tersedia
+                          </p>
+                          <p className="font-mono text-sm font-bold text-[#141A21] tabular-nums">
+                            {formatWeight(allocSummary.allocatedKg)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl bg-[#FEF3C7] px-3 py-2">
+                          <p className="text-[11px] font-semibold text-[#92400E]">
+                            Menunggu stok
+                          </p>
+                          <p className="font-mono text-sm font-bold text-[#141A21] tabular-nums">
+                            {formatWeight(allocSummary.waitingBackfillKg)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[#FDE68A]/75 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#004E5E]"
+                          style={{ width: `${allocatedPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
                   {isShipping ? (
                     <div
-                      className="space-y-2.5 pt-0.5"
+                      className="space-y-2.5 pt-1 border-t border-[#F1F5F9]"
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <p className="text-xs leading-snug text-[var(--text-secondary)]">
+                      <p className="text-xs leading-snug text-[#44474B]">
                         {isShippingArrived
-                          ? 'Tekan setelah pesanan tiba dan Anda terima.'
+                          ? 'Pesanan telah tiba, menunggu konfirmasi Anda.'
                           : 'Pesanan sedang dalam perjalanan. Tombol aktif setelah pesanan tiba.'}
                       </p>
-                      <Button
+                      <button
                         type="button"
-                        variant="primary"
-                        fullWidth
-                        disabled={!isShippingArrived}
-                        loading={confirmingOrderId === order.order_id}
+                        disabled={
+                          !isShippingArrived ||
+                          confirmingOrderId === order.order_id
+                        }
                         onClick={(event) => {
                           event.stopPropagation()
                           handleConfirmReceipt(order.order_id)
                         }}
-                        className="rounded-xl py-3 text-sm font-semibold"
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
                       >
-                        Pesanan Selesai
-                      </Button>
+                        {confirmingOrderId === order.order_id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : null}
+                        <span>Konfirmasi Diterima</span>
+                      </button>
                     </div>
                   ) : null}
 
                   {isWaitingNegotiation ? (
-                    <p className="text-xs leading-snug text-[var(--text-secondary)] pt-0.5">
-                      Pengelola akan menghubungi Anda via WhatsApp.
+                    <p className="text-xs leading-snug text-[#44474B]">
+                      Pengajuan terkirim, menunggu negosiasi. Pengelola akan
+                      menghubungi Anda lewat WhatsApp.
                     </p>
                   ) : null}
 
-                  {isPreparing ? (
+                  {isLockedInDelivery ? (
+                    <div className="rounded-xl bg-[#F1F5F9] px-3.5 py-2.5 text-xs text-[#44474B]">
+                      {order.trip_recommendation_id
+                        ? 'Tidak bisa dibatalkan: pesanan sudah masuk rencana pengiriman.'
+                        : 'Tidak bisa dibatalkan karena pesanan sudah memasuki pengiriman.'}
+                    </div>
+                  ) : null}
+
+                  {isCancellable ? (
                     <div
-                      className="pt-0.5"
+                      className="pt-1 border-t border-[#F1F5F9]"
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <Button
+                      <button
                         type="button"
-                        variant="secondary"
-                        fullWidth
                         onClick={(event) => {
                           event.stopPropagation()
                           setCancelTargetOrder(order)
                         }}
-                        className="rounded-xl py-3 text-sm font-semibold"
+                        className="w-full rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] py-2.5 text-sm font-semibold text-[#AE2D3F] transition-colors"
                       >
                         Batalkan Pesanan
-                      </Button>
+                      </button>
                     </div>
                   ) : null}
                 </article>
@@ -514,7 +593,7 @@ export default function BuyerOrdersPage() {
         onOpenCancelSheet={(order) => setCancelTargetOrder(order)}
       />
 
-      {/* Bottom Sheet Batalkan Pesanan Mobile (< md) */}
+      {/* Dialog / Bottom Sheet Batalkan Pesanan */}
       <CancelOrderSheet
         key={cancelTargetOrder?.order_id || 'cancel-sheet-closed'}
         order={cancelTargetOrder}
@@ -522,82 +601,73 @@ export default function BuyerOrdersPage() {
           Boolean(cancelTargetOrder) &&
           cancellingOrderId === cancelTargetOrder.order_id
         }
-        onConfirm={handleConfirmCancelMobile}
+        onConfirm={handleConfirmCancelOrder}
         onClose={() => setCancelTargetOrder(null)}
       />
 
-      {/* ==================== TAMPILAN TABLET (md sampai < lg) ==================== */}
-      <div className="hidden md:block lg:hidden space-y-5">
-        {/* Header 1 Baris: Pembeli + Pesanan Saya kiri, Reset Demo kanan */}
-        <header className="flex items-end justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--text-secondary)]">
-              Pembeli
-            </p>
-            <h1 className="mt-0.5 text-[28px] font-bold tracking-tight leading-tight text-[var(--text-primary)]">
-              Pesanan Saya
-            </h1>
-          </div>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={resettingDemo}
-            onClick={handleResetDemo}
-            className="rounded-xl px-4 py-2.5 text-xs font-semibold shrink-0"
-          >
-            Reset Demo
-          </Button>
+      {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
+      <div className="hidden md:block space-y-6">
+        {/* Header Halaman */}
+        <header>
+          <h1 className="font-display font-bold text-[34px] sm:text-[38px] leading-[1.1] tracking-[-0.015em] text-[#141A21]">
+            Pesanan Saya
+          </h1>
         </header>
 
-        {/* Banner Simulasi 1 Baris */}
-        <SimulatedPaymentBar className="rounded-xl" />
-
-        {/* Daftar Kartu Pesanan Vertikal */}
+        {/* Daftar Kartu Pesanan */}
         {loadingOrders && orders.length === 0 ? (
           <div className="space-y-4">
             {[1, 2, 3].map((idx) => (
               <div
-                key={`tablet-order-skeleton-${idx}`}
-                className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3"
+                key={idx}
+                className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3 animate-pulse"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="h-5 w-32 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-                  <div className="h-5 w-20 rounded-[var(--radius-pill)] bg-[var(--bg-subtle)]" />
-                </div>
-                <div className="h-4 w-2/3 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-                <div className="h-6 w-full rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
+                <div className="h-5 w-36 rounded bg-[#EFF1F4]" />
+                <div className="h-4 w-2/3 rounded bg-[#EFF1F4]" />
+                <div className="h-7 w-full rounded bg-[#EFF1F4]" />
               </div>
             ))}
           </div>
         ) : orders.length === 0 ? (
-          <section className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
-            <p className="text-sm text-[var(--text-secondary)]">
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-10 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#141A21]">
               Belum ada pesanan yang tercatat.
             </p>
-            <Button
-              variant="primary"
-              size="sm"
-              to="/pembeli/katalog"
-              className="rounded-xl px-5 py-2.5 text-xs font-semibold"
-            >
-              Lihat E-Katalog
-            </Button>
+            <p className="text-xs text-[#64748B]">
+              Mulai pesan stroberi Bedugul melalui E-Katalog.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/pembeli/katalog"
+                className="inline-flex items-center justify-center rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+              >
+                Lihat E-Katalog
+              </Link>
+            </div>
           </section>
         ) : (
-          <section
-            aria-label="Daftar pesanan pembeli tablet"
-            className="space-y-4"
-          >
+          <section aria-label="Daftar pesanan pembeli" className="space-y-4">
             {orders.map((order) => {
-              const steps =
-                order.order_type === 'PRE_ORDER'
-                  ? PRE_ORDER_STEPS
-                  : REGULER_STEPS
+              const steps = getOrderTrackingSteps(order)
               const activeStepIndex = steps.findIndex(
                 (s) => s.key === order.delivery_status
               )
-              const shrinkageNote = getShrinkageAdjustmentNote(order)
+              const isCancelled = order.delivery_status === 'DIBATALKAN'
+              const isCancellable = canCancelOrder(order)
+              const shrinkageNote = isCancelled
+                ? null
+                : getShrinkageAdjustmentNote(order)
+              const allocSummary = getOrderAllocationSummary(order)
+              const allocatedPct =
+                allocSummary.billableKg > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        (allocSummary.allocatedKg / allocSummary.billableKg) *
+                          100
+                      )
+                    )
+                  : 0
 
               const isShippingArrived =
                 order.delivery_status === 'SEDANG_DIKIRIM' &&
@@ -607,166 +677,260 @@ export default function BuyerOrdersPage() {
                 order.arrived_at == null
               const isWaitingNegotiation =
                 order.delivery_status === 'MENUNGGU_NEGOSIASI'
-              const isReadyToShip = order.delivery_status === 'SIAP_DIKIRIM'
+              const isLockedInDelivery =
+                !isCancellable &&
+                (order.delivery_status === 'SEDANG_DISIAPKAN' ||
+                  order.delivery_status === 'SIAP_DIKIRIM')
+
+              const hasFooterSection =
+                isCancelled ||
+                isShippingArrived ||
+                isShippingOnWay ||
+                isWaitingNegotiation ||
+                isCancellable ||
+                isLockedInDelivery
 
               return (
                 <article
-                  key={`tablet-${order.order_id}`}
-                  className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3.5"
+                  key={order.order_id}
+                  className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
-                  {/* Header Kartu + Metadata */}
+                  {/* Header Kartu: ID & Ringkasan Kiri, Pill Tipe Kanan */}
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <h2 className="text-base font-bold text-[var(--text-primary)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className="font-mono text-base font-bold tracking-tight text-[#141A21]">
                         {order.order_id}
                       </h2>
-                      <Badge variant="neutral">{order.order_type}</Badge>
+                      <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-3 py-1 text-xs font-medium text-[#44474B] shrink-0">
+                        {formatOrderTypeLabel(order.order_type)}
+                      </span>
                     </div>
 
-                    <p className="text-xs text-[var(--text-secondary)]">
+                    <p className="text-xs sm:text-[13px] text-[#44474B]">
                       {buildOrderSubtitle(order)}
                     </p>
 
                     {shrinkageNote ? (
-                      <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-default)] rounded-[var(--radius-sm)] px-2.5 py-1.5 inline-block mt-1">
+                      <p className="inline-block mt-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-1.5 text-xs text-[#44474B]">
                         {shrinkageNote}
                       </p>
                     ) : null}
                   </div>
 
-                  {/* Stepper Progres Horizontal Rapi 1 Baris (834px tanpa terpotong) */}
-                  <ol className="flex items-center gap-2 w-full">
-                    {steps.map((step, index) => {
-                      const isDoneOrActive =
-                        activeStepIndex >= 0 && index <= activeStepIndex
-                      const isCurrent = index === activeStepIndex
+                  {/* Stepper Progres Horizontal */}
+                  <div className="overflow-x-auto pb-0.5">
+                    <ol className="flex items-center gap-2.5 min-w-max">
+                      {steps.map((step, index) => {
+                        const isDoneOrActive =
+                          step.done ||
+                          (activeStepIndex >= 0 && index <= activeStepIndex)
+                        const isCurrent =
+                          index === activeStepIndex ||
+                          (isCancelled && step.isCancelled)
+                        const isPastCompleted =
+                          isDoneOrActive && !isCurrent && !step.isCancelled
 
-                      return (
-                        <Fragment key={`tablet-${order.order_id}-${step.key}`}>
-                          <li className="flex items-center gap-1.5 shrink-0">
-                            {isDoneOrActive ? (
+                        return (
+                          <Fragment key={`${step.key}-${index}`}>
+                            <li className="flex items-center gap-2 shrink-0">
+                              {step.isCancelled ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#AE2D3F] text-white"
+                                >
+                                  <X className="w-3.5 h-3.5" strokeWidth={2.6} />
+                                </span>
+                              ) : isDoneOrActive ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={[
+                                    'inline-flex h-6 w-6 items-center justify-center rounded-full text-white',
+                                    isCurrent
+                                      ? 'bg-[#004E5E]'
+                                      : isPastCompleted
+                                        ? 'bg-[#1D3B45]'
+                                        : 'bg-[#004E5E]',
+                                  ].join(' ')}
+                                >
+                                  <Check
+                                    className="w-3.5 h-3.5"
+                                    strokeWidth={2.6}
+                                  />
+                                </span>
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] font-mono text-xs font-medium text-[#64748B]"
+                                >
+                                  {index + 1}
+                                </span>
+                              )}
+
+                              <span
+                                className={[
+                                  'text-xs sm:text-[13px] whitespace-nowrap',
+                                  step.isCancelled
+                                    ? 'font-semibold text-[#AE2D3F]'
+                                    : isCurrent
+                                      ? 'font-bold text-[#141A21]'
+                                      : isDoneOrActive
+                                        ? 'font-medium text-[#141A21]'
+                                        : 'font-normal text-[#64748B]',
+                                ].join(' ')}
+                              >
+                                {step.isCancelled
+                                  ? DELIVERY_STATUS_LABELS.DIBATALKAN
+                                  : step.shortLabel}
+                              </span>
+
+                              {step.time ? (
+                                <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                                  {step.time}
+                                </span>
+                              ) : null}
+                            </li>
+
+                            {index < steps.length - 1 ? (
                               <span
                                 aria-hidden="true"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shrink-0"
-                              >
-                                <Check
-                                  className="w-3.5 h-3.5"
-                                  strokeWidth={2.5}
-                                />
-                              </span>
-                            ) : (
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] shrink-0"
-                              >
-                                {index + 1}
-                              </span>
-                            )}
+                                className="h-px w-8 sm:w-12 bg-[#E2E8F0] shrink-0"
+                              />
+                            ) : null}
+                          </Fragment>
+                        )
+                      })}
+                    </ol>
+                  </div>
 
-                            <span
-                              className={[
-                                'text-xs whitespace-nowrap',
-                                isCurrent
-                                  ? 'font-bold text-[var(--text-primary)]'
-                                  : isDoneOrActive
-                                    ? 'font-medium text-[var(--text-primary)]'
-                                    : 'font-normal text-[var(--text-secondary)]',
-                              ].join(' ')}
-                            >
-                              {step.label}
-                            </span>
-                          </li>
+                  {/* State Pre-Order Terisi Sebagian */}
+                  {allocSummary.isPartialPreOrder ? (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="rounded-xl bg-[#E0F4F8] px-4 py-3">
+                          <p className="text-xs font-semibold text-[#004E5E]">
+                            Sudah tersedia
+                          </p>
+                          <p className="mt-0.5 font-mono text-lg font-bold text-[#141A21] tabular-nums">
+                            {formatWeight(allocSummary.allocatedKg)}
+                          </p>
+                        </div>
 
-                          {index < steps.length - 1 ? (
-                            <span
-                              aria-hidden="true"
-                              className={[
-                                'h-px flex-1 min-w-3 max-w-8',
-                                index < activeStepIndex
-                                  ? 'bg-[var(--border-dashed)]'
-                                  : 'bg-[var(--border-default)]',
-                              ].join(' ')}
-                            />
-                          ) : null}
-                        </Fragment>
-                      )
-                    })}
-                  </ol>
-
-                  {/* Keterangan Status & Tombol Konfirmasi Diterima (tanpa tombol/modal pembatalan) */}
-                  {isShippingArrived ? (
-                    <div className="space-y-3">
-                      <p className="text-xs font-medium text-[var(--text-primary)]">
-                        Pesanan telah tiba. Mohon konfirmasi jika barang sudah
-                        Anda terima.
-                      </p>
-                      <div className="flex justify-end">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={confirmingOrderId === order.order_id}
-                          onClick={() => handleConfirmReceipt(order.order_id)}
-                          className="rounded-xl px-5 py-2.5 text-xs font-semibold"
-                        >
-                          Konfirmasi Diterima
-                        </Button>
+                        <div className="rounded-xl bg-[#FEF3C7] px-4 py-3">
+                          <p className="text-xs font-semibold text-[#92400E]">
+                            Menunggu stok
+                          </p>
+                          <p className="mt-0.5 font-mono text-lg font-bold text-[#141A21] tabular-nums">
+                            {formatWeight(allocSummary.waitingBackfillKg)}
+                          </p>
+                        </div>
                       </div>
+
+                      <div className="h-1.5 w-full rounded-full bg-[#FDE68A]/75 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#004E5E] transition-all"
+                          style={{ width: `${allocatedPct}%` }}
+                        />
+                      </div>
+
+                      <p className="text-xs text-[#44474B]">
+                        Dari {formatWeight(allocSummary.billableKg)} yang
+                        dipesan. Sisanya diisi otomatis saat stok baru tersedia;
+                        pesanan dikirim setelah terisi penuh.
+                      </p>
                     </div>
                   ) : null}
 
-                  {isShippingOnWay ? (
-                    <div className="space-y-3">
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        Pesanan sedang dalam perjalanan. Konfirmasi Diterima
-                        aktif setelah pesanan tiba di lokasi Anda.
-                      </p>
-                      <div className="flex justify-end">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled
-                          className="rounded-xl px-5 py-2.5 text-xs font-semibold"
-                        >
-                          Konfirmasi Diterima
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {isReadyToShip ? (
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Pesanan sudah disiapkan dan menunggu jadwal keberangkatan
-                      armada.
-                    </p>
-                  ) : null}
-
-                  {isWaitingNegotiation ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-[var(--text-primary)]">
-                        Menunggu pengelola menghubungi Anda untuk negosiasi (via
-                        WhatsApp).
-                      </p>
-                      {order.whatsapp_url || order.whatsapp_draft_message ? (
-                        <div className="flex items-center gap-3 shrink-0">
-                          {order.whatsapp_draft_message ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyDraftMessage(order)}
-                              className="text-xs font-medium text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)]"
-                            >
-                              Salin Pesan
-                            </button>
-                          ) : null}
-                          {order.whatsapp_url ? (
-                            <a
-                              href={order.whatsapp_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-semibold text-[var(--text-primary)] underline underline-offset-2"
-                            >
-                              Buka WhatsApp
-                            </a>
-                          ) : null}
+                  {/* Footer Kartu */}
+                  {hasFooterSection ? (
+                    <div className="border-t border-[#F1F5F9] pt-4">
+                      {isCancelled ? (
+                        <p className="text-xs sm:text-[13px] text-[#44474B]">
+                          {formatCancelledFooterLine(order)}
+                        </p>
+                      ) : isShippingArrived ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <p className="text-xs sm:text-[13px] text-[#44474B]">
+                            Pesanan telah tiba, menunggu konfirmasi Anda.
+                          </p>
+                          <button
+                            type="button"
+                            disabled={confirmingOrderId === order.order_id}
+                            onClick={() => handleConfirmReceipt(order.order_id)}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-5 py-2.5 text-[13px] font-semibold text-white transition-colors disabled:opacity-60"
+                          >
+                            {confirmingOrderId === order.order_id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : null}
+                            <span>Konfirmasi Diterima</span>
+                          </button>
+                        </div>
+                      ) : isShippingOnWay ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <p className="text-xs sm:text-[13px] text-[#44474B]">
+                            Pesanan sedang dalam perjalanan. Konfirmasi Diterima
+                            aktif setelah pesanan tiba di lokasi Anda.
+                          </p>
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex items-center justify-center rounded-xl bg-[#AE2D3F] px-5 py-2.5 text-[13px] font-semibold text-white opacity-45 cursor-not-allowed"
+                          >
+                            Konfirmasi Diterima
+                          </button>
+                        </div>
+                      ) : isWaitingNegotiation ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <p className="text-xs sm:text-[13px] text-[#44474B]">
+                            Pengajuan terkirim, menunggu negosiasi. Pengelola
+                            akan menghubungi Anda lewat WhatsApp.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-3 shrink-0">
+                            {order.whatsapp_draft_message ? (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyDraftMessage(order)}
+                                className="text-xs font-medium text-[#44474B] hover:text-[#141A21] underline underline-offset-2"
+                              >
+                                Salin Pesan
+                              </button>
+                            ) : null}
+                            {order.whatsapp_url ? (
+                              <a
+                                href={order.whatsapp_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-semibold text-[#004E5E] hover:underline underline-offset-2"
+                              >
+                                Buka WhatsApp
+                              </a>
+                            ) : null}
+                            {isCancellable ? (
+                              <button
+                                type="button"
+                                onClick={() => setCancelTargetOrder(order)}
+                                className="inline-flex items-center justify-center rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 py-2 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                              >
+                                Batalkan Pesanan
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : isLockedInDelivery ? (
+                        <div className="rounded-xl bg-[#F1F5F9] px-4 py-3 text-xs sm:text-[13px] text-[#44474B]">
+                          {order.delivery_status === 'SEDANG_DISIAPKAN' &&
+                          order.trip_recommendation_id
+                            ? 'Tidak bisa dibatalkan: pesanan sudah masuk rencana pengiriman.'
+                            : 'Tidak bisa dibatalkan karena pesanan sudah memasuki pengiriman.'}
+                        </div>
+                      ) : isCancellable ? (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setCancelTargetOrder(order)}
+                            className="inline-flex items-center justify-center rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 py-2 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                          >
+                            Batalkan Pesanan
+                          </button>
                         </div>
                       ) : null}
                     </div>
@@ -777,246 +941,15 @@ export default function BuyerOrdersPage() {
           </section>
         )}
 
-        {/* Tombol Kembali ke Katalog Rata Kanan */}
+        {/* Tombol Kembali ke Katalog di Kanan Bawah */}
         <div className="flex justify-end pt-1">
-          <Button
-            variant="secondary"
-            size="sm"
+          <Link
             to="/pembeli/katalog"
-            className="rounded-xl px-5 py-2.5 text-xs font-semibold"
+            className="inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-5 py-2.5 text-[13px] font-semibold text-[#141A21] transition-colors"
           >
             Kembali ke Katalog
-          </Button>
+          </Link>
         </div>
-      </div>
-
-      {/* ==================== TAMPILAN DESKTOP (>= lg) ==================== */}
-      <div className="hidden lg:block space-y-6">
-        {/* Header Halaman */}
-      <header>
-        <p className="text-xs font-medium text-[var(--text-secondary)]">
-          Pembeli
-        </p>
-        <h1 className="mt-0.5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-          Pesanan Saya
-        </h1>
-      </header>
-
-      {/* Bar Info Pembayaran Disimulasikan */}
-      <SimulatedPaymentBar />
-
-      {/* Daftar Kartu Pesanan */}
-      {loadingOrders && orders.length === 0 ? (
-        <div className="space-y-4">
-          {[1, 2, 3].map((idx) => (
-            <div
-              key={idx}
-              className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3"
-            >
-              <div className="h-5 w-36 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-              <div className="h-4 w-2/3 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-              <div className="h-6 w-full rounded-[var(--radius-sm)] bg-[var(--bg-subtle)]" />
-            </div>
-          ))}
-        </div>
-      ) : orders.length === 0 ? (
-        <section className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center space-y-3">
-          <p className="text-sm text-[var(--text-secondary)]">
-            Belum ada pesanan yang tercatat.
-          </p>
-          <Button variant="primary" size="sm" to="/pembeli/katalog">
-            Lihat E-Katalog
-          </Button>
-        </section>
-      ) : (
-        <section aria-label="Daftar pesanan pembeli" className="space-y-4">
-          {orders.map((order) => {
-            const steps =
-              order.order_type === 'PRE_ORDER' ? PRE_ORDER_STEPS : REGULER_STEPS
-            const activeStepIndex = steps.findIndex(
-              (s) => s.key === order.delivery_status
-            )
-            const shrinkageNote = getShrinkageAdjustmentNote(order)
-
-            const isShippingArrived =
-              order.delivery_status === 'SEDANG_DIKIRIM' &&
-              order.arrived_at != null
-            const isShippingOnWay =
-              order.delivery_status === 'SEDANG_DIKIRIM' &&
-              order.arrived_at == null
-            const isPreparing = order.delivery_status === 'SEDANG_DISIAPKAN'
-            const isWaitingNegotiation =
-              order.delivery_status === 'MENUNGGU_NEGOSIASI'
-            const isReadyToShip = order.delivery_status === 'SIAP_DIKIRIM'
-
-            return (
-              <article
-                key={order.order_id}
-                className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-4"
-              >
-                {/* Baris Atas: ID Pesanan & Tipe */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-base font-bold text-[var(--text-primary)]">
-                      {order.order_id}
-                    </h2>
-                    <Badge variant="neutral">{order.order_type}</Badge>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-                    {buildOrderSubtitle(order)}
-                  </p>
-
-                  {shrinkageNote ? (
-                    <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-subtle)] border border-[var(--border-default)] rounded-[var(--radius-sm)] px-2.5 py-1.5 inline-block mt-1">
-                      {shrinkageNote}
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* Progress Stepper Horizontal */}
-                <div className="overflow-x-auto pb-1">
-                  <ol className="flex items-center gap-2 min-w-max">
-                    {steps.map((step, index) => {
-                      const isDoneOrActive =
-                        activeStepIndex >= 0 && index <= activeStepIndex
-                      const isCurrent = index === activeStepIndex
-
-                      return (
-                        <Fragment key={step.key}>
-                          <li className="flex items-center gap-2 shrink-0">
-                            {isDoneOrActive ? (
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
-                              >
-                                <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
-                              </span>
-                            ) : (
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)]"
-                              >
-                                {index + 1}
-                              </span>
-                            )}
-
-                            <span
-                              className={[
-                                'text-xs sm:text-sm whitespace-nowrap',
-                                isCurrent
-                                  ? 'font-bold text-[var(--text-primary)]'
-                                  : isDoneOrActive
-                                    ? 'font-medium text-[var(--text-primary)]'
-                                    : 'font-normal text-[var(--text-secondary)]',
-                              ].join(' ')}
-                            >
-                              {step.label}
-                            </span>
-                          </li>
-
-                          {index < steps.length - 1 ? (
-                            <span
-                              aria-hidden="true"
-                              className={[
-                                'h-px w-8 sm:w-12 shrink-0',
-                                index < activeStepIndex
-                                  ? 'bg-[var(--border-dashed)]'
-                                  : 'bg-[var(--border-default)]',
-                              ].join(' ')}
-                            />
-                          ) : null}
-                        </Fragment>
-                      )
-                    })}
-                  </ol>
-                </div>
-
-                {/* Pesan Status & Tombol Aksi */}
-                {isShippingArrived ? (
-                  <div className="space-y-3">
-                    <p className="text-xs sm:text-sm font-semibold text-[var(--text-primary)]">
-                      Pesanan telah tiba. Mohon konfirmasi jika barang sudah
-                      Anda terima.
-                    </p>
-                    <div className="flex justify-end">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        loading={confirmingOrderId === order.order_id}
-                        onClick={() => handleConfirmReceipt(order.order_id)}
-                      >
-                        Konfirmasi Diterima
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {isShippingOnWay ? (
-                  <div className="space-y-3">
-                    <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-                      Pesanan sedang dalam perjalanan. Konfirmasi Diterima aktif
-                      setelah pesanan tiba di lokasi Anda.
-                    </p>
-                    <div className="flex justify-end">
-                      <Button variant="primary" size="sm" disabled>
-                        Konfirmasi Diterima
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-
-                {isPreparing ? (
-                  <div className="flex justify-end">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleCancelOrderClick(order.order_id)}
-                    >
-                      Batalkan Pesanan
-                    </Button>
-                  </div>
-                ) : null}
-
-                {isReadyToShip ? (
-                  <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-                    Pesanan sudah disiapkan dan menunggu jadwal keberangkatan
-                    armada.
-                  </p>
-                ) : null}
-
-                {isWaitingNegotiation ? (
-                  <div className="space-y-3">
-                    <p className="text-xs sm:text-sm font-semibold text-[var(--text-primary)]">
-                      Menunggu pengelola menghubungi Anda untuk negosiasi.
-                    </p>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      {order.whatsapp_draft_message ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleCopyDraftMessage(order)}
-                        >
-                          Salin Pesan
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        href={order.whatsapp_url || undefined}
-                        target="_blank"
-                        disabled={!order.whatsapp_url}
-                      >
-                        Buka WhatsApp
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </article>
-            )
-          })}
-        </section>
-      )}
       </div>
     </>
   )

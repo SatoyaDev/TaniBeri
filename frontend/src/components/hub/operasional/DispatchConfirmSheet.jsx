@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { formatWeight } from '../../../utils/formatters'
-import Badge from '../../ui/Badge'
 import Button from '../../ui/Button'
 
 /**
@@ -20,8 +20,7 @@ function getTaskTotalKg(task) {
 }
 
 /**
- * Bottom Sheet Konfirmasi Pesanan Sudah Dikirim khusus mobile (< md)
- * sesuai wireframe "Operasional – Konfirmasi Pesanan Sudah Dikirim (sheet)".
+ * Sheet/Modal Konfirmasi Keberangkatan Pengiriman (tema Berry Slate).
  */
 export default function DispatchConfirmSheet({
   group,
@@ -47,7 +46,7 @@ export default function DispatchConfirmSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end bg-[var(--text-primary)]/45 md:hidden"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#141A21]/50 md:p-4 overflow-y-auto"
       onClick={() => {
         if (!loading) {
           onClose()
@@ -58,25 +57,25 @@ export default function DispatchConfirmSheet({
       aria-labelledby="dispatch-confirm-sheet-title"
     >
       <div
-        className="w-full max-h-[90vh] overflow-y-auto rounded-t-3xl bg-[var(--bg-surface)] px-5 pt-3 pb-6"
+        className="w-full md:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl md:rounded-2xl border border-[#E2E8F0] bg-white px-5 pt-3 pb-6 md:p-7 shadow-2xl md:my-auto"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Drag handle monokrom */}
+        {/* Drag handle mobile */}
         <div
           aria-hidden="true"
-          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--border-default)]"
+          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#CBD5E1] md:hidden"
         />
 
-        <div className="space-y-4">
+        <div className="space-y-5">
           {/* Judul & subteks */}
           <div className="space-y-1.5">
             <h2
               id="dispatch-confirm-sheet-title"
-              className="text-xl font-bold tracking-tight text-[var(--text-primary)] leading-snug"
+              className="font-display font-bold text-[24px] leading-tight tracking-[-0.01em] text-[#141A21]"
             >
               Konfirmasi: pesanan sudah dikirim?
             </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            <p className="text-xs sm:text-sm leading-relaxed text-[#44474B]">
               {tasks.length} pesanan akan ditandai Sedang Dikirim dan pembeli
               melihat statusnya menjadi Dikirim.
             </p>
@@ -89,61 +88,56 @@ export default function DispatchConfirmSheet({
               return (
                 <div
                   key={`confirm-dispatch-${task.order_id}`}
-                  className="rounded-xl bg-[var(--bg-subtle)] px-4 py-3 flex items-center justify-between gap-2"
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-4 py-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                    <p className="font-mono text-xs sm:text-sm font-semibold text-[#141A21] truncate">
                       {task.order_id} · {formatWeight(totalKg)}
                     </p>
-                    <p className="text-xs text-[var(--text-secondary)] truncate">
+                    <p className="text-xs text-[#44474B] truncate">
                       {task.destination_name}
                     </p>
                   </div>
-                  <Badge
-                    variant="outline"
-                    uppercase
-                    className="bg-[var(--bg-surface)] text-[10px] font-bold text-[var(--text-primary)] shrink-0"
-                  >
-                    SIAP DIKIRIM
-                  </Badge>
+                  <span className="text-xs font-semibold text-[#004E5E] shrink-0">
+                    Siap dikirim
+                  </span>
                 </div>
               )
             })}
           </div>
 
-          {/* Kotak peringatan monokrom */}
-          <div className="rounded-xl border border-[var(--border-warning)] bg-[var(--bg-warning-subtle)] p-3 flex items-start gap-2.5">
-            <span className="inline-flex items-center justify-center rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] shrink-0 mt-0.5">
-              PERINGATAN
-            </span>
-            <p className="text-xs leading-relaxed text-[var(--text-primary)]">
-              Pastikan truk benar-benar sudah berangkat membawa semua pesanan
-              ini.
+          {/* Kotak peringatan amber */}
+          <div className="rounded-xl border border-[#FCD34D] bg-[#FEF3C7] p-3.5 flex items-start gap-2.5 text-[#92400E]">
+            <AlertTriangle
+              className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]"
+              aria-hidden="true"
+            />
+            <p className="text-xs leading-relaxed">
+              <span className="font-semibold">Peringatan:</span> Pastikan truk
+              benar-benar sudah berangkat membawa semua pesanan ini.
             </p>
           </div>
 
-          {/* 2 tombol lebar penuh bertumpuk */}
-          <div className="space-y-2.5 pt-1">
-            <Button
-              type="button"
-              variant="primary"
-              fullWidth
-              loading={loading}
-              disabled={loading || group.trip_status !== 'DISETUJUI'}
-              onClick={onConfirm}
-              className="rounded-xl py-3 text-sm font-semibold"
-            >
-              Ya, Pesanan Sudah Dikirim
-            </Button>
+          {/* Footer tombol */}
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
             <Button
               type="button"
               variant="secondary"
-              fullWidth
               disabled={loading}
               onClick={onClose}
-              className="rounded-xl py-3 text-sm font-semibold"
+              className="w-full sm:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold border-[#E2E8F0]"
             >
               Batal
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              loading={loading}
+              disabled={loading || group.trip_status !== 'DISETUJUI'}
+              onClick={onConfirm}
+              className="w-full sm:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold"
+            >
+              Ya, Pesanan Sudah Dikirim
             </Button>
           </div>
         </div>

@@ -11,8 +11,10 @@ import {
   getAiRecommendations,
   getBatches,
   getEnvironment,
+  getHealth,
   getOperations,
   getOrders,
+  isHealthDegraded,
 } from '../services/api'
 
 const ROLE_STORAGE_KEY = 'coldchain_active_role'
@@ -49,6 +51,7 @@ export function AppDataProvider({ children }) {
   const [buyerProfile, setBuyerProfileState] = useState(readStoredBuyerProfile)
 
   const [environment, setEnvironment] = useState(null)
+  const [health, setHealth] = useState(null)
   const [batches, setBatches] = useState([])
   const [recommendations, setRecommendations] = useState([])
   const [orders, setOrders] = useState([])
@@ -86,10 +89,10 @@ export function AppDataProvider({ children }) {
   const handleApiError = useCallback(
     (error, fallbackMessage = 'Terjadi kesalahan saat memproses permintaan.') => {
       const detail =
-        (typeof error?.detail === 'string' && error.detail) ||
-        (typeof error?.message === 'string' && error.message) ||
+        (typeof error?.detail === 'string' && error.detail.trim()) ||
+        (typeof error?.message === 'string' && error.message.trim()) ||
         fallbackMessage
-      showToast(detail, 'error', 6000)
+      showToast(detail, 'error', 7000)
       return detail
     },
     [showToast]
@@ -134,16 +137,25 @@ export function AppDataProvider({ children }) {
     }
 
     try {
-      const [envData, batchData, recData, orderData, opsData] =
+      const [envData, batchData, recData, orderData, opsData, healthData] =
         await Promise.all([
           getEnvironment(),
           getBatches(),
           getAiRecommendations(),
           getOrders(),
           getOperations(),
+          getHealth().catch(() => null),
         ])
 
       setEnvironment(envData)
+      setHealth(healthData)
+      if (healthData && isHealthDegraded(healthData)) {
+        showToast(
+          'Status kesehatan server bermasalah (degraded / database tidak tersedia).',
+          'error',
+          6000
+        )
+      }
       setBatches(Array.isArray(batchData) ? batchData : [])
       setRecommendations(Array.isArray(recData) ? recData : [])
       setOrders(Array.isArray(orderData) ? orderData : [])
@@ -156,26 +168,35 @@ export function AppDataProvider({ children }) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [handleApiError])
+  }, [handleApiError, showToast])
 
   useEffect(() => {
     let cancelled = false
 
     async function loadInitialData() {
       try {
-        const [envData, batchData, recData, orderData, opsData] =
+        const [envData, batchData, recData, orderData, opsData, healthData] =
           await Promise.all([
             getEnvironment(),
             getBatches(),
             getAiRecommendations(),
             getOrders(),
             getOperations(),
+            getHealth().catch(() => null),
           ])
 
         if (cancelled) {
           return
         }
         setEnvironment(envData)
+        setHealth(healthData)
+        if (healthData && isHealthDegraded(healthData)) {
+          showToast(
+            'Status kesehatan server bermasalah (degraded / database tidak tersedia).',
+            'error',
+            6000
+          )
+        }
         setBatches(Array.isArray(batchData) ? batchData : [])
         setRecommendations(Array.isArray(recData) ? recData : [])
         setOrders(Array.isArray(orderData) ? orderData : [])
@@ -197,10 +218,73 @@ export function AppDataProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [handleApiError])
+  }, [handleApiError, showToast])
+
+  const syncBatchesSilently = useCallback(async () => {
+    try {
+      const latest = await getBatches()
+      if (Array.isArray(latest)) {
+        setBatches(latest)
+        return latest
+      }
+    } catch {
+      // Abaikan error polling latar belakang agar tidak mengganggu UI
+    }
+    return null
+  }, [])
+
+  const syncRecommendationsSilently = useCallback(async () => {
+    try {
+      const latest = await getAiRecommendations()
+      if (Array.isArray(latest)) {
+        setRecommendations(latest)
+        return latest
+      }
+    } catch {
+      // Abaikan error re-fetch latar belakang agar tidak mengganggu UI
+    }
+    return null
+  }, [])
+
+  // Polling berkala ke GET /api/batches tiap 2,5 detik selama ada batch dengan analysis_status === 'MENUNGGU' (BR-24 / Poin E)
+  const hasAnalyzingBatch = useMemo(
+    () =>
+      batches.some(
+        (batch) => batch?.routing_recommendation?.analysis_status === 'MENUNGGU'
+      ),
+    [batches]
+  )
+
+  useEffect(() => {
+    if (!hasAnalyzingBatch) {
+      return undefined
+    }
+
+    let cancelled = false
+    const intervalId = window.setInterval(async () => {
+      try {
+        const latest = await getBatches()
+        if (!cancelled && Array.isArray(latest)) {
+          setBatches(latest)
+        }
+      } catch {
+        // Abaikan kegagalan sementara saat polling
+      }
+    }, 2500)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+    }
+  }, [hasAnalyzingBatch])
 
   const openDemoControl = useCallback(() => setIsDemoControlOpen(true), [])
   const closeDemoControl = useCallback(() => setIsDemoControlOpen(false), [])
+
+  const isServerDegraded = useMemo(
+    () => (health ? isHealthDegraded(health) : false),
+    [health]
+  )
 
   const value = useMemo(
     () => ({
@@ -209,6 +293,8 @@ export function AppDataProvider({ children }) {
       buyerProfile,
       setBuyerProfile,
       environment,
+      health,
+      isServerDegraded,
       batches,
       recommendations,
       orders,
@@ -218,6 +304,8 @@ export function AppDataProvider({ children }) {
       refreshTrigger,
       refreshAllData,
       triggerRefresh: refreshAllData,
+      syncBatchesSilently,
+      syncRecommendationsSilently,
       isDemoControlOpen,
       openDemoControl,
       closeDemoControl,
@@ -232,6 +320,8 @@ export function AppDataProvider({ children }) {
       buyerProfile,
       setBuyerProfile,
       environment,
+      health,
+      isServerDegraded,
       batches,
       recommendations,
       orders,
@@ -240,6 +330,8 @@ export function AppDataProvider({ children }) {
       refreshing,
       refreshTrigger,
       refreshAllData,
+      syncBatchesSilently,
+      syncRecommendationsSilently,
       isDemoControlOpen,
       openDemoControl,
       closeDemoControl,

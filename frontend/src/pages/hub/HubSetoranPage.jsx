@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { createBatch } from '../../services/api'
-import { addDaysWita } from '../../utils/formatters'
+import { addDaysWita, roundWeight } from '../../utils/formatters'
+import AiBadge from '../../components/ui/AiBadge'
 
 const Step1SetoranForm = lazy(
   () => import('../../components/hub/setoran/Step1SetoranForm')
@@ -39,7 +40,7 @@ const DEFAULT_GRADE_PRICING = {
   },
   B: {
     production_cost_per_kg: '22000',
-    farmer_margin_per_kg: '6000',
+    farmer_margin_per_kg: '5500',
     final_price_per_kg: '',
     preview: null,
     previewFloorKey: null,
@@ -53,20 +54,17 @@ const STEP_META = [
   {
     number: 1,
     label: 'Setoran',
-    title: 'Langkah 1: Daftar Setoran',
-    tabletTitle: 'Langkah 1: Daftar Setoran',
+    title: '1. Daftar Setoran',
   },
   {
     number: 2,
     label: 'Harga',
-    title: 'Langkah 2: Penentuan Harga per Grade',
-    tabletTitle: 'Langkah 2: Penentuan Harga',
+    title: '2. Penentuan Harga per Grade',
   },
   {
     number: 3,
     label: 'Alokasi',
-    title: 'Langkah 3: Rekomendasi Alokasi per Batch',
-    tabletTitle: 'Langkah 3: Rekomendasi Alokasi',
+    title: '3. Rekomendasi Alokasi per Batch',
   },
 ]
 
@@ -80,6 +78,7 @@ function createDraftRow(id, overrides = {}) {
     id,
     farmer_name: '',
     farmer_phone: buildDefaultDummyPhone(id),
+    _phoneEdited: false,
     grade: 'A',
     maturity_level: 'CUKUP_MATANG',
     weight_kg: '',
@@ -211,11 +210,20 @@ export default function HubSetoranPage() {
         if (row.id !== rowId) {
           return row
         }
+        if (field === 'farmer_phone') {
+          return {
+            ...row,
+            farmer_phone: value,
+            _phoneEdited: true,
+          }
+        }
         if (field === 'farmer_name') {
           return {
             ...row,
             farmer_name: value,
-            farmer_phone: resolveFarmerPhone(value, row.id),
+            farmer_phone: row._phoneEdited
+              ? row.farmer_phone
+              : resolveFarmerPhone(value, row.id),
           }
         }
         return {
@@ -272,8 +280,19 @@ export default function HubSetoranPage() {
         err.farmer_name = 'Nama petani wajib diisi.'
         firstMessage = firstMessage || `Baris ${rowNum}: nama petani wajib diisi.`
       }
-      const weight = Number(row.weight_kg)
-      if (!Number.isFinite(weight) || weight <= 0) {
+      const rawPhone = String(row.farmer_phone ?? '').trim()
+      const resolvedPhone = row._phoneEdited
+        ? rawPhone
+        : rawPhone || resolveFarmerPhone(row.farmer_name, row.id)
+      if (!/\d/.test(resolvedPhone)) {
+        err.farmer_phone =
+          'Nomor telepon petani wajib mengandung minimal 1 digit angka.'
+        firstMessage =
+          firstMessage ||
+          `Baris ${rowNum}: nomor telepon petani wajib mengandung minimal 1 digit angka.`
+      }
+      const weight = roundWeight(row.weight_kg)
+      if (!Number.isFinite(Number(row.weight_kg)) || weight <= 0) {
         err.weight_kg = 'Jumlah harus > 0 kg.'
         firstMessage =
           firstMessage || `Baris ${rowNum}: jumlah (kg) harus lebih dari 0.`
@@ -283,10 +302,29 @@ export default function HubSetoranPage() {
         todayWita &&
         row.export_handover_date < todayWita
       ) {
-        err.export_handover_date = 'Tanggal tidak boleh di masa lalu.'
+        err.export_handover_date =
+          'Tanggal tidak boleh lebih awal dari hari ini.'
         firstMessage =
           firstMessage ||
-          `Baris ${rowNum}: tanggal serah ekspor tidak boleh di masa lalu.`
+          `Baris ${rowNum}: tanggal serah ekspor harus >= tanggal simulasi (${todayWita}).`
+      }
+      if (
+        row.maturity_percent_assumption !== undefined &&
+        row.maturity_percent_assumption !== null &&
+        row.maturity_percent_assumption !== ''
+      ) {
+        const maturityPct = Number(row.maturity_percent_assumption)
+        if (
+          !Number.isFinite(maturityPct) ||
+          maturityPct < 0 ||
+          maturityPct > 100
+        ) {
+          err.maturity_percent_assumption =
+            'Asumsi kematangan harus di antara 0 sampai 100.'
+          firstMessage =
+            firstMessage ||
+            `Baris ${rowNum}: asumsi persentase kematangan harus berada di rentang 0–100.`
+        }
       }
 
       if (Object.keys(err).length > 0) {
@@ -300,11 +338,13 @@ export default function HubSetoranPage() {
       return
     }
 
-    // Pastikan setiap baris memiliki nomor WA dummy valid sebelum masuk Langkah 2
+    // Pastikan setiap baris memiliki nomor WA valid sebelum masuk Langkah 2
     setDraftRows((prev) =>
       prev.map((row) => ({
         ...row,
-        farmer_phone: resolveFarmerPhone(row.farmer_name, row.id),
+        farmer_phone:
+          String(row.farmer_phone || '').trim() ||
+          resolveFarmerPhone(row.farmer_name, row.id),
       }))
     )
 
@@ -345,12 +385,41 @@ export default function HubSetoranPage() {
         )
         const normalPrice = parseIntegerDigits(gradeConfig?.final_price_per_kg)
         const notes = String(gradeConfig?.confirmation_notes || '').trim()
-        const resolvedPhone = resolveFarmerPhone(row.farmer_name, row.id)
+        const resolvedPhone =
+          String(row.farmer_phone || '').trim() ||
+          resolveFarmerPhone(row.farmer_name, row.id)
+        const roundedWeight = roundWeight(row.weight_kg)
 
-        await createBatch({
+        if (!/\d/.test(resolvedPhone)) {
+          showToast(
+            `Nomor telepon petani (${row.farmer_name}) wajib mengandung minimal 1 digit angka.`,
+            'error'
+          )
+          return
+        }
+        if (roundedWeight <= 0) {
+          showToast(
+            `Jumlah berat untuk ${row.farmer_name} harus lebih dari 0 kg.`,
+            'error'
+          )
+          return
+        }
+        if (
+          row.export_handover_date &&
+          todayWita &&
+          row.export_handover_date < todayWita
+        ) {
+          showToast(
+            `Tanggal serah ekspor untuk ${row.farmer_name} harus >= ${todayWita}.`,
+            'error'
+          )
+          return
+        }
+
+        const batchPayload = {
           farmer_name: String(row.farmer_name).trim(),
           farmer_phone: resolvedPhone,
-          weight_kg: Number(row.weight_kg),
+          weight_kg: roundedWeight,
           grade: row.grade,
           maturity_level: row.maturity_level,
           production_cost_per_kg: prodCost,
@@ -359,7 +428,29 @@ export default function HubSetoranPage() {
           farmer_price_confirmed: true,
           farmer_price_confirmation_notes: notes || null,
           export_handover_date: row.export_handover_date || null,
-        })
+        }
+
+        if (
+          row.maturity_percent_assumption !== undefined &&
+          row.maturity_percent_assumption !== null &&
+          row.maturity_percent_assumption !== ''
+        ) {
+          const maturityPct = Number(row.maturity_percent_assumption)
+          if (
+            !Number.isFinite(maturityPct) ||
+            maturityPct < 0 ||
+            maturityPct > 100
+          ) {
+            showToast(
+              `Asumsi persentase kematangan untuk ${row.farmer_name} harus antara 0 sampai 100.`,
+              'error'
+            )
+            return
+          }
+          batchPayload.maturity_percent_assumption = maturityPct
+        }
+
+        await createBatch(batchPayload)
         createdCount += 1
       }
 
@@ -430,22 +521,22 @@ export default function HubSetoranPage() {
   return (
     <div className="md:space-y-6">
       {/* Header Fokus Mobile (< md) */}
-      <div className="md:hidden sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-surface)]">
+      <div className="md:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
         <div className="flex h-16 items-center justify-between gap-2 px-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={handleMobileBack}
               aria-label="Kembali"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#D8DCE2] bg-white text-[#141A21] hover:bg-[#EFF1F4] shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0 leading-tight">
-              <h1 className="text-base font-bold tracking-tight text-[var(--text-primary)] truncate">
+              <h1 className="font-display text-[20px] font-semibold tracking-[-0.01em] text-[#141A21] truncate">
                 Input Setoran
               </h1>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)] truncate">
+              <p className="mt-0.5 text-xs text-[#44474B] truncate">
                 {mobileStepSubtitle}
               </p>
             </div>
@@ -469,10 +560,10 @@ export default function HubSetoranPage() {
                     aria-selected={isActive}
                     onClick={() => setMobileActiveBatchIndex(idx)}
                     className={[
-                      'w-9 h-9 rounded-lg text-sm font-bold inline-flex items-center justify-center transition-colors',
+                      'w-9 h-9 rounded-lg text-sm font-mono font-semibold inline-flex items-center justify-center transition-colors',
                       isActive
-                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] border border-[var(--btn-primary-bg)]'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-default)]',
+                        ? 'bg-[#AE2D3F] text-white border border-[#AE2D3F]'
+                        : 'bg-white text-[#141A21] border border-[#D8DCE2]',
                     ].join(' ')}
                   >
                     {idx + 1}
@@ -491,85 +582,89 @@ export default function HubSetoranPage() {
             <div
               key={seg}
               className={[
-                'h-1 rounded-[var(--radius-pill)] transition-colors',
-                seg <= step
-                  ? 'bg-[var(--progress-fill)]'
-                  : 'bg-[var(--progress-track)]',
+                'h-1.5 rounded-full transition-colors',
+                seg < step
+                  ? 'bg-[#004E5E]'
+                  : seg === step
+                    ? 'bg-[#AE2D3F]'
+                    : 'bg-[#E6E9EE]',
               ].join(' ')}
             />
           ))}
         </div>
       </div>
 
-      {/* Header Halaman + Stepper 3 Langkah Tablet (md..<lg) & Desktop (>=lg) */}
-      <header className="hidden md:flex items-center lg:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-[var(--text-secondary)]">
-            Input Setoran
-          </p>
-          <h1 className="mt-0.5 text-2xl lg:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            <span className="lg:hidden">{currentStepMeta.tabletTitle}</span>
-            <span className="hidden lg:inline">{currentStepMeta.title}</span>
+      {/* Header Halaman + Stepper 3 Langkah Tablet & Desktop (>= md) */}
+      <header className="hidden md:block space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+            {currentStepMeta.title}
           </h1>
+
+          {/* Stepper Horizontal: 1 Setoran — 2 Harga — 3 Alokasi */}
+          <nav
+            aria-label="Langkah input setoran"
+            className="flex items-center shrink-0"
+          >
+            <ol className="flex items-center gap-2.5 lg:gap-3">
+              {STEP_META.map((item, idx) => {
+                const isActive = item.number === step
+                const isPast = item.number < step
+                return (
+                  <li
+                    key={item.number}
+                    className="flex items-center gap-2.5 lg:gap-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={[
+                          'inline-flex items-center justify-center w-6 h-6 rounded-full font-mono text-[12px] font-semibold transition-colors',
+                          isActive
+                            ? 'bg-[#AE2D3F] text-white'
+                            : isPast
+                              ? 'bg-[#DBF5FF] text-[#004E5E]'
+                              : 'bg-white border border-[#D8DCE2] text-[#44474B]',
+                        ].join(' ')}
+                      >
+                        {item.number}
+                      </span>
+                      <span
+                        className={[
+                          'text-[13px] whitespace-nowrap',
+                          isActive
+                            ? 'font-semibold text-[#141A21]'
+                            : 'font-normal text-[#44474B]',
+                        ].join(' ')}
+                      >
+                        {item.label}
+                      </span>
+                    </div>
+
+                    {idx < STEP_META.length - 1 ? (
+                      <span
+                        aria-hidden="true"
+                        className="h-px w-7 lg:w-10 bg-[#D8DCE2]"
+                      />
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
         </div>
 
-        {/* Stepper (1) Setoran — (2) Harga — (3) Alokasi */}
-        <nav
-          aria-label="Langkah input setoran"
-          className="flex items-center shrink-0"
-        >
-          <ol className="flex items-center gap-2.5 lg:gap-3">
-            {STEP_META.map((item, idx) => {
-              const isActive = item.number === step
-              const isPast = item.number < step
-              return (
-                <li
-                  key={item.number}
-                  className="flex items-center gap-2.5 lg:gap-3"
-                >
-                  <div className="flex items-center gap-1.5 lg:gap-2">
-                    <span
-                      className={[
-                        'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold transition-colors',
-                        isActive
-                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
-                          : isPast
-                            ? 'border border-[var(--text-primary)] text-[var(--text-primary)] bg-[var(--bg-surface)]'
-                            : 'border border-[var(--border-default)] text-[var(--text-secondary)] bg-[var(--bg-surface)]',
-                      ].join(' ')}
-                    >
-                      {item.number}
-                    </span>
-                    <span
-                      className={[
-                        'text-xs lg:text-sm whitespace-nowrap',
-                        isActive
-                          ? 'font-bold text-[var(--text-primary)]'
-                          : 'font-medium text-[var(--text-secondary)]',
-                      ].join(' ')}
-                    >
-                      {item.label}
-                    </span>
-                  </div>
-
-                  {idx < STEP_META.length - 1 ? (
-                    <span
-                      aria-hidden="true"
-                      className="h-px w-6 lg:w-10 bg-[var(--border-default)]"
-                    />
-                  ) : null}
-                </li>
-              )
-            })}
-          </ol>
-        </nav>
+        {step === 3 ? (
+          <div>
+            <AiBadge />
+          </div>
+        ) : null}
       </header>
 
       {/* Konten Langkah Aktif */}
-      <div className="px-4 pt-2.5 md:px-0 md:pt-0">
+      <div className="px-4 pt-3 md:px-0 md:pt-0">
         <Suspense
           fallback={
-            <div className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-sm text-[var(--text-secondary)]">
+            <div className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
               Memuat langkah input setoran...
             </div>
           }

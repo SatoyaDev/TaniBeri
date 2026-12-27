@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { CheckCircle2, CloudSun, Loader2, Package, Plus } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import {
+  generateRecommendation,
   getOperations,
   getOrders,
   submitRoutingDecisions,
@@ -16,21 +17,13 @@ import {
   formatWeight,
 } from '../../utils/formatters'
 import AiBadge from '../../components/ui/AiBadge'
-import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
-import DecisionCard from '../../components/ui/DecisionCard'
-import StatCard from '../../components/ui/StatCard'
+import CapacityWarningBanner from '../../components/hub/CapacityWarningBanner'
 
 const ROUTE_LABELS = {
   COLD_STORAGE: 'Cold Storage',
   LANGSUNG_JUAL: 'Jual Langsung',
   EKSPOR: 'Ekspor',
-}
-
-const RISK_LABELS = {
-  RENDAH: 'rendah',
-  SEDANG: 'sedang',
-  TINGGI: 'tinggi',
 }
 
 const TRIGGER_LABELS = {
@@ -39,6 +32,35 @@ const TRIGGER_LABELS = {
   WAKTU: 'waktu',
   MANUAL: 'manual',
 }
+
+function formatPlanOriginMeta(plan) {
+  const parts = []
+  if (plan?.created_by === 'SISTEM') {
+    parts.push('Sistem')
+  } else if (plan?.created_by === 'PENGELOLA') {
+    parts.push('Pengelola')
+  }
+  if (plan?.trigger) {
+    parts.push(`pemicu ${TRIGGER_LABELS[plan.trigger] || plan.trigger}`)
+  }
+  return parts.join(' · ')
+}
+
+function hasExplainPlanTrace(plan) {
+  return (
+    Array.isArray(plan?.tool_calls) &&
+    plan.tool_calls.some(
+      (tc) => String(tc?.tool_name || '').toLowerCase() === 'explain_plan'
+    )
+  )
+}
+
+const FILTER_TABS = [
+  { id: 'ALL', label: 'Semua' },
+  { id: 'STOK', label: 'Stok & Simpan' },
+  { id: 'PENGIRIMAN', label: 'Pengiriman' },
+  { id: 'PESANAN', label: 'Pesanan' },
+]
 
 function formatTempWithSpace(celsius) {
   const formatted = formatTemp(celsius)
@@ -66,124 +88,95 @@ function formatShortWitaDate(dateOrIso) {
   }).format(parsed)
 }
 
-function formatWitaClockDot(isoString) {
-  if (!isoString) {
-    return ''
-  }
-  const parsed = new Date(isoString)
-  if (Number.isNaN(parsed.getTime())) {
-    return ''
-  }
-  return new Intl.DateTimeFormat('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Makassar',
-  })
-    .format(parsed)
-    .replace(':', '.')
-}
+function getColdStorageStatus(csSim) {
+  const temp = Number(csSim?.current_temp_c)
+  const minSafe = csSim?.safe_min_temp_c ?? 0
+  const maxSafe = csSim?.safe_max_temp_c ?? 4
 
-function getColdStorageTempSubtext(csSim) {
-  if (!csSim) {
-    return 'Aman 0–4 °C'
+  if (!Number.isFinite(temp)) {
+    return {
+      isSafe: true,
+      kpiBadge: 'Aman',
+      roomLabel: 'Optimal',
+      minSafe,
+      maxSafe,
+    }
   }
-  const temp = Number(csSim.current_temp_c)
-  const minSafe = csSim.safe_min_temp_c ?? 0
-  const maxSafe = csSim.safe_max_temp_c ?? 4
   if (temp > 10) {
-    return `Kritis · di atas ${maxSafe} °C`
+    return {
+      isSafe: false,
+      kpiBadge: 'Kritis',
+      roomLabel: 'Kritis',
+      minSafe,
+      maxSafe,
+    }
   }
   if (temp > maxSafe || temp < minSafe) {
-    return `Waspada · aman ${minSafe}–${maxSafe} °C`
+    return {
+      isSafe: false,
+      kpiBadge: 'Waspada',
+      roomLabel: 'Waspada',
+      minSafe,
+      maxSafe,
+    }
   }
-  return `Aman ${minSafe}–${maxSafe} °C`
+  return {
+    isSafe: true,
+    kpiBadge: 'Aman',
+    roomLabel: 'Optimal',
+    minSafe,
+    maxSafe,
+  }
 }
 
-function HubDecisionItem({
-  variant = 'task',
-  title,
-  badge,
-  description,
-  primaryButtonProps,
-  secondaryButtonProps,
-}) {
-  const isAi = variant === 'ai'
-  const { label: primaryLabel, ...primaryRest } = primaryButtonProps
-  const { label: secondaryLabel, ...secondaryRest } = secondaryButtonProps
-
-  return (
-    <>
-      {/* Kartu Keputusan Tablet (md sampai < lg): tombol bertumpuk lebar penuh */}
-      <article
-        className={[
-          'lg:hidden rounded-2xl p-5 space-y-3.5',
-          isAi
-            ? 'border border-dashed border-[var(--border-dashed)] bg-[var(--bg-subtle)]/35'
-            : 'border border-[var(--border-default)] bg-[var(--bg-surface)]',
-        ].join(' ')}
-      >
-        {isAi ? <AiBadge /> : null}
-        <div className="space-y-2">
-          <h3 className="text-[15px] font-bold text-[var(--text-primary)] leading-snug">
-            {title}
-          </h3>
-          {badge ? (
-            <div>
-              <Badge uppercase>{badge}</Badge>
-            </div>
-          ) : null}
-        </div>
-        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-          {description}
-        </p>
-        <div className="pt-1 flex flex-col gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            fullWidth
-            className="rounded-xl py-2.5 text-xs font-semibold"
-            {...primaryRest}
-          >
-            {primaryLabel}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            fullWidth
-            className="rounded-xl py-2.5 text-xs font-semibold"
-            {...secondaryRest}
-          >
-            {secondaryLabel}
-          </Button>
-        </div>
-      </article>
-
-      {/* Kartu Keputusan Desktop (>= lg) — identik tanpa perubahan */}
-      <DecisionCard
-        className="hidden lg:flex"
-        variant={variant}
-        title={title}
-        badge={badge}
-        description={description}
-        actions={
-          <>
-            <Button variant="primary" size="sm" {...primaryRest}>
-              {primaryLabel}
-            </Button>
-            <Button variant="secondary" size="sm" {...secondaryRest}>
-              {secondaryLabel}
-            </Button>
-          </>
-        }
-      />
-    </>
+function extractPlanRouteLabel(plan) {
+  const stops = Array.isArray(plan?.stops) ? plan.stops : []
+  const buyerStop = stops.find(
+    (stop) => stop?.stop_type === 'PEMBELI' && stop?.location_name
   )
+  if (buyerStop?.location_name) {
+    const name = String(buyerStop.location_name)
+    if (name.toLowerCase().includes('denpasar')) {
+      return 'Rute Denpasar'
+    }
+    if (name.toLowerCase().includes('ubud')) {
+      return 'Rute Ubud'
+    }
+    if (name.toLowerCase().includes('kuta') || name.toLowerCase().includes('badung')) {
+      return 'Rute Badung'
+    }
+    return `Rute ${name}`
+  }
+  return 'Rute Pengiriman'
+}
+
+function formatCompactOrderIds(orderIds) {
+  if (!Array.isArray(orderIds) || orderIds.length === 0) {
+    return ''
+  }
+  const shortCodes = orderIds.map((id) => {
+    const str = String(id || '')
+    const match = str.match(/ORD-\d+-(\d+)$/)
+    if (match) {
+      return `ORD-${match[1]}`
+    }
+    return str
+  })
+  if (shortCodes.length === 1) {
+    return shortCodes[0]
+  }
+  if (shortCodes.length === 2) {
+    const secondNum = shortCodes[1].replace(/^ORD-/, '')
+    return `${shortCodes[0]} & ${secondNum}`
+  }
+  return `${shortCodes[0]} +${shortCodes.length - 1}`
 }
 
 /**
- * Halaman Pengelola Hub – Beranda (`/hub`).
- * Merangkai 4 KPI stok/lingkungan dan 5 kartu keputusan + legenda sesuai wireframe.
+ * Halaman Pengelola Hub – Beranda (`/hub`) bertema Berry Slate.
+ * - KPI Strip 4 kolom penuh di pita putih tepat di bawah header
+ * - Banner `capacity_warning` bila ada
+ * - Workspace asimetris 8/4: antrean Keputusan menunggu + sidebar Aksi cepat hub
  */
 export default function HubDashboardPage() {
   const {
@@ -193,6 +186,8 @@ export default function HubDashboardPage() {
     loading,
     refreshTrigger,
     triggerRefresh,
+    syncRecommendationsSilently,
+    openDemoControl,
     showToast,
     handleApiError,
   } = useAppData()
@@ -200,6 +195,7 @@ export default function HubDashboardPage() {
   const [pendingPreOrders, setPendingPreOrders] = useState([])
   const [preparingOperations, setPreparingOperations] = useState([])
   const [busyCardId, setBusyCardId] = useState(null)
+  const [activeFilter, setActiveFilter] = useState('ALL')
 
   useEffect(() => {
     let cancelled = false
@@ -214,9 +210,19 @@ export default function HubDashboardPage() {
           return
         }
         setPendingPreOrders(
-          Array.isArray(negotiationOrders) ? negotiationOrders : []
+          Array.isArray(negotiationOrders)
+            ? negotiationOrders.filter(
+                (order) => order?.delivery_status === 'MENUNGGU_NEGOSIASI'
+              )
+            : []
         )
-        setPreparingOperations(Array.isArray(preparingOps) ? preparingOps : [])
+        setPreparingOperations(
+          Array.isArray(preparingOps)
+            ? preparingOps.filter(
+                (op) => op?.delivery_status === 'SEDANG_DISIAPKAN'
+              )
+            : []
+        )
       } catch (error) {
         if (!cancelled) {
           handleApiError(error, 'Gagal memuat antrean keputusan Beranda.')
@@ -287,6 +293,42 @@ export default function HubDashboardPage() {
 
   const weather = environment?.weather_bmkg
   const csSim = environment?.cold_storage_simulator
+  const csStatus = useMemo(() => getColdStorageStatus(csSim), [csSim])
+
+  const weatherMeta = useMemo(() => {
+    if (!weather) {
+      return {
+        conditionLine: 'Memuat cuaca...',
+        sourceLine: null,
+      }
+    }
+    const conditionLine = [
+      weather.condition,
+      weather.humidity_percent !== null && weather.humidity_percent !== undefined
+        ? `Lembap ${weather.humidity_percent}%`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
+    let sourceLine = null
+    const attrText =
+      weather.attribution !== null && weather.attribution !== undefined
+        ? String(weather.attribution).trim()
+        : ''
+    if (attrText) {
+      sourceLine = weather.is_fallback_static
+        ? `Sumber: ${attrText} (Fallback)`
+        : `Sumber: ${attrText}`
+    } else if (weather.is_fallback_static) {
+      sourceLine = 'Sumber: Fallback statis'
+    }
+
+    return {
+      conditionLine,
+      sourceLine,
+    }
+  }, [weather])
 
   // Antrean 1: Rencana pengiriman menunggu persetujuan / direvisi AI
   const pendingPlans = useMemo(
@@ -297,10 +339,69 @@ export default function HubDashboardPage() {
       ),
     [recommendations]
   )
-  const firstPendingPlan = pendingPlans[0] || null
 
-  // Antrean 2: Pre-order menunggu negosiasi
-  const firstPreOrder = pendingPreOrders[0] || null
+  // Antrean 1b: Rencana ditolak dengan cargo_held: true ("Muatan ditahan")
+  const heldPlans = useMemo(
+    () =>
+      recommendations.filter(
+        (rec) => rec.status === 'DITOLAK' && Boolean(rec.cargo_held)
+      ),
+    [recommendations]
+  )
+
+  // Re-fetch ringan ke GET /api/ai/recommendations untuk menangkap narasi latar belakang `explain_plan` (Poin E)
+  const pendingSystemPlanKey = useMemo(
+    () =>
+      pendingPlans
+        .filter(
+          (plan) => plan.created_by === 'SISTEM' && !hasExplainPlanTrace(plan)
+        )
+        .map((plan) => plan.recommendation_id)
+        .join(','),
+    [pendingPlans]
+  )
+
+  useEffect(() => {
+    if (!pendingSystemPlanKey) {
+      return undefined
+    }
+
+    let cancelled = false
+    let attempt = 0
+    const maxAttempts = 3
+    let timerId = null
+
+    const scheduleNext = () => {
+      if (cancelled || attempt >= maxAttempts) {
+        return
+      }
+      timerId = window.setTimeout(async () => {
+        attempt += 1
+        const latest = await syncRecommendationsSilently()
+        if (cancelled) {
+          return
+        }
+        const ids = pendingSystemPlanKey.split(',')
+        const allExplained =
+          Array.isArray(latest) &&
+          ids.every((id) => {
+            const matched = latest.find((r) => r.recommendation_id === id)
+            return !matched || hasExplainPlanTrace(matched)
+          })
+        if (!allExplained) {
+          scheduleNext()
+        }
+      }, 4000)
+    }
+
+    scheduleNext()
+    return () => {
+      cancelled = true
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+      }
+    }
+  }, [pendingSystemPlanKey, syncRecommendationsSilently])
 
   // Antrean 3: Batch menunggu keputusan alokasi
   const pendingAllocationBatches = useMemo(
@@ -310,7 +411,6 @@ export default function HubDashboardPage() {
       ),
     [batches]
   )
-  const firstPendingBatch = pendingAllocationBatches[0] || null
 
   // Antrean 4: Advisory stok batas simpan di hub
   const advisoryBatches = useMemo(
@@ -320,57 +420,81 @@ export default function HubDashboardPage() {
       ),
     [batches]
   )
-  const firstAdvisoryBatch = advisoryBatches[0] || null
 
-  // Cek apakah sudah ada rencana pengiriman yang disetujui atau sedang berjalan
-  const hasApprovedOrRunningPlan = useMemo(
-    () =>
-      recommendations.some((rec) =>
-        ['DISETUJUI', 'BERJALAN'].includes(rec.status)
-      ),
-    [recommendations]
-  )
-
-  // Antrean 5: Sinkron dengan halaman Operasional (/api/operations) —
-  // hanya hitung dan tampilkan pesanan SEDANG_DISIAPKAN pada rencana yang sudah DISETUJUI/BERJALAN
-  const preparingQueue = useMemo(() => {
+  // Antrean 5: Pesanan SEDANG_DISIAPKAN pada rencana DISETUJUI/BERJALAN, dikelompokkan per trip
+  const preparingGroups = useMemo(() => {
     const recById = new Map(
       recommendations.map((rec) => [rec.recommendation_id, rec])
     )
 
-    return preparingOperations
-      .filter((op) => {
-        const rec = recById.get(op.trip_recommendation_id)
-        const tripStatus = op.trip_status || rec?.status
-        return ['DISETUJUI', 'BERJALAN'].includes(tripStatus)
-      })
-      .map((op) => {
-        const rec = recById.get(op.trip_recommendation_id)
-        const totalKg = (op.batch_items || []).reduce(
-          (sum, item) => sum + Number(item.expected_kg || 0),
-          0
-        )
-        return {
-          order_id: op.order_id,
-          destination_name: op.destination_name,
-          total_kg: totalKg,
-          trip_recommendation_id: op.trip_recommendation_id,
+    const grouped = new Map()
+    preparingOperations.forEach((op) => {
+      if (op.delivery_status !== 'SEDANG_DISIAPKAN') {
+        return
+      }
+      const rec = recById.get(op.trip_recommendation_id)
+      const tripStatus = op.trip_status || rec?.status
+      if (!['DISETUJUI', 'BERJALAN'].includes(tripStatus)) {
+        return
+      }
+
+      const tripId = op.trip_recommendation_id || 'TRIP'
+      if (!grouped.has(tripId)) {
+        grouped.set(tripId, {
+          trip_recommendation_id: tripId,
           trip_date: op.trip_date,
           departure_time: rec?.departure_time || null,
-        }
+          orders: [],
+        })
+      }
+      grouped.get(tripId).orders.push({
+        order_id: op.order_id,
+        destination_name: op.destination_name,
       })
+    })
+
+    return Array.from(grouped.values())
   }, [preparingOperations, recommendations])
 
-  const firstPreparingOrder = preparingQueue[0] || null
+  // Batch paling mendesak untuk sidebar "Prioritas kesegaran"
+  const urgentBatch = useMemo(() => {
+    if (advisoryBatches.length > 0) {
+      return {
+        batch: advisoryBatches[0],
+        isHubAdvisory: true,
+      }
+    }
 
-  const totalWaitingCount =
-    pendingPlans.length +
-    pendingPreOrders.length +
-    pendingAllocationBatches.length +
-    advisoryBatches.length +
-    preparingQueue.length
+    const activeCandidates = batches
+      .filter((batch) => {
+        const isInactive =
+          batch.status === 'HABIS_TERJUAL' ||
+          batch.status === 'DISERAHKAN_KE_ARMADA_EKSPOR'
+        return (
+          !isInactive &&
+          Number(batch.available_kg || 0) > 0 &&
+          batch.remaining_shelf_life_hours !== null &&
+          batch.remaining_shelf_life_hours !== undefined &&
+          Number.isFinite(Number(batch.remaining_shelf_life_hours))
+        )
+      })
+      .sort(
+        (a, b) =>
+          Number(a.remaining_shelf_life_hours) -
+          Number(b.remaining_shelf_life_hours)
+      )
 
-  // Aksi langsung pada kartu keputusan
+    if (activeCandidates.length === 0) {
+      return null
+    }
+
+    return {
+      batch: activeCandidates[0],
+      isHubAdvisory: false,
+    }
+  }, [advisoryBatches, batches])
+
+  // Aksi langsung pada kartu keputusan (handler API dipertahankan penuh)
   const handleApproveAllocation = useCallback(
     async (batch) => {
       const recommendedRoute = batch?.routing_recommendation?.recommended_route
@@ -432,14 +556,20 @@ export default function HubDashboardPage() {
     [triggerRefresh, showToast, handleApiError]
   )
 
-  const handleMarkReadyToShip = useCallback(
-    async (orderId) => {
-      setBusyCardId(`ready-${orderId}`)
+  const handleReplanHeldPlan = useCallback(
+    async (plan) => {
+      if (!plan?.recommendation_id) {
+        return
+      }
+      setBusyCardId(`held-${plan.recommendation_id}`)
       try {
-        await updateOrderStatus(orderId, 'SIAP_DIKIRIM')
+        const generated = await generateRecommendation({
+          trip_date: plan.trip_date,
+          replace_recommendation_id: plan.recommendation_id,
+        })
         await triggerRefresh()
         showToast(
-          `Pesanan ${orderId} ditandai Siap Dikirim.`,
+          `Rencana baru ${generated.recommendation_id} berhasil disusun ulang dari muatan yang ditahan.`,
           'success'
         )
       } catch (error) {
@@ -451,575 +581,686 @@ export default function HubDashboardPage() {
     [triggerRefresh, showToast, handleApiError]
   )
 
-  // Deskripsi Kartu 1
-  const card1Description = useMemo(() => {
-    if (!firstPendingPlan) {
-      return 'Semua rencana pengiriman sudah diproses. Anda dapat meninjau riwayat atau menyusun ulang rencana di menu Rencana.'
-    }
-    const createdByText =
-      firstPendingPlan.created_by === 'SISTEM'
-        ? 'Dibuat otomatis oleh sistem'
-        : 'Disusun ulang oleh pengelola'
-    const triggerText =
-      TRIGGER_LABELS[firstPendingPlan.trigger] ||
-      firstPendingPlan.trigger ||
-      '-'
-    const stopsCount = Array.isArray(firstPendingPlan.stops)
-      ? firstPendingPlan.stops.length
-      : 0
-    return `${firstPendingPlan.recommendation_id} · ${formatShortWitaDate(firstPendingPlan.trip_date)} · Truk ${firstPendingPlan.vehicle?.vehicle_id || '-'} · ${stopsCount} pemberhentian · ${formatRupiah(firstPendingPlan.metrics?.total_cost)} (${formatRupiah(firstPendingPlan.metrics?.cost_per_kg)}/kg). ${createdByText} (pemicu: ${triggerText}).`
-  }, [firstPendingPlan])
-
-  // Deskripsi Kartu 2
-  const card2Description = useMemo(() => {
-    if (!firstPreOrder) {
-      return 'Belum ada pengajuan pre-order yang menunggu negosiasi saat ini.'
-    }
-    const itemsText = (firstPreOrder.items || [])
-      .map((item) => `${formatWeight(item.qty_kg)} ${item.title}`)
-      .join(', ')
-    return `${firstPreOrder.order_id} · ${firstPreOrder.buyer_name} · ${itemsText || '-'} · diminta kirim ${formatShortWitaDate(firstPreOrder.requested_delivery_date)}. Hubungi pembeli via WhatsApp, lalu catat kesepakatan.`
-  }, [firstPreOrder])
-
-  // Deskripsi Kartu 3
-  const card3Description = useMemo(() => {
-    if (!firstPendingBatch) {
-      return 'Semua setoran panen sudah memiliki keputusan alokasi.'
-    }
-    const rec = firstPendingBatch.routing_recommendation
-    const recRoute = rec?.recommended_route
-    const recOption = (rec?.options || []).find((opt) => opt.route === recRoute)
-    const maturityLabel =
-      MATURITY_LABELS[firstPendingBatch.maturity_level] ||
-      firstPendingBatch.maturity_level
-    const routeLabel = ROUTE_LABELS[recRoute] || recRoute || '-'
-    const riskLabel = RISK_LABELS[recOption?.risk] || recOption?.risk || '-'
-
-    const summaryParts = []
-    if (
-      recOption?.projected_remaining_hours_at_sale !== undefined &&
-      recOption?.projected_remaining_hours_at_sale !== null
-    ) {
-      summaryParts.push(
-        `sisa umur ${formatHours(recOption.projected_remaining_hours_at_sale)}`
-      )
-    }
-    if (
-      recOption?.estimated_net_margin_per_kg !== undefined &&
-      recOption?.estimated_net_margin_per_kg !== null
-    ) {
-      summaryParts.push(
-        `margin ${formatRupiah(recOption.estimated_net_margin_per_kg)}/kg`
-      )
-    }
-    if (recOption?.risk) {
-      summaryParts.push(`risiko ${riskLabel}`)
-    }
-
-    const aiDetailText =
-      rec?.analysis_status === 'MENUNGGU'
-        ? 'AI sedang menganalisis pilihan alokasi...'
-        : `AI menyarankan ${routeLabel}${summaryParts.length > 0 ? `: ${summaryParts.join(', ')}` : ''}.`
-
-    const extraText =
-      pendingAllocationBatches.length > 1
-        ? ` (+${pendingAllocationBatches.length - 1} batch lainnya menunggu)`
-        : ''
-
-    return `${firstPendingBatch.batch_id} · ${formatWeight(firstPendingBatch.weight_kg)} Grade ${firstPendingBatch.grade} · ${maturityLabel}. ${aiDetailText}${extraText}`
-  }, [firstPendingBatch, pendingAllocationBatches.length])
-
-  // Deskripsi Kartu 4
-  const card4Description = useMemo(() => {
-    if (!firstAdvisoryBatch) {
-      return 'Belum ada stok hub yang melewati batas simpan 4 jam.'
-    }
-    const maturityLabel =
-      MATURITY_LABELS[firstAdvisoryBatch.maturity_level] ||
-      firstAdvisoryBatch.maturity_level
-    return `${firstAdvisoryBatch.batch_id} · ${maturityLabel} · ${formatWeight(firstAdvisoryBatch.available_kg)} di hub sudah mencapai batas simpan 4 jam. AI menyarankan pindah ke Cold Storage.`
-  }, [firstAdvisoryBatch])
-
-  // Deskripsi Kartu 5
-  const card5Description = useMemo(() => {
-    if (!firstPreparingOrder) {
-      if (!hasApprovedOrRunningPlan) {
-        return 'Belum ada pesanan yang siap dikemas. Setujui rencana pengiriman terlebih dahulu.'
+  const handleMarkGroupReadyToShip = useCallback(
+    async (group) => {
+      const orderIds = (group?.orders || [])
+        .map((item) => item.order_id)
+        .filter(Boolean)
+      if (orderIds.length === 0) {
+        return
       }
-      return 'Semua pesanan pada rencana yang disetujui sudah ditandai Siap Dikirim.'
-    }
-    const departureClock = firstPreparingOrder.departure_time
-      ? ` ${formatWitaClockDot(firstPreparingOrder.departure_time)}`
-      : ''
-    return `${firstPreparingOrder.order_id} · ${firstPreparingOrder.destination_name} · ${formatWeight(firstPreparingOrder.total_kg)}. Rencana ${firstPreparingOrder.trip_recommendation_id} berangkat ${formatShortWitaDate(firstPreparingOrder.departure_time || firstPreparingOrder.trip_date)}${departureClock}; tandai siap sebelum berangkat.`
-  }, [firstPreparingOrder, hasApprovedOrRunningPlan])
 
-  const stockSubtext = `${stockMetrics.hubCount} di hub · ${stockMetrics.coldStorageCount} di cold storage · ${stockMetrics.exportCount} ekspor`
-
-  const firstPendingRecRoute =
-    firstPendingBatch?.routing_recommendation?.recommended_route || null
-  const isFirstBatchAnalyzing =
-    firstPendingBatch?.routing_recommendation?.analysis_status === 'MENUNGGU'
-
-  const shortBatchId = (batchId) => String(batchId || '').replace(/^BATCH-/, '')
-
-  const mobileDecisionCards = useMemo(() => {
-    const planSubtitle = loading
-      ? 'Memuat rencana...'
-      : firstPendingPlan
-        ? `${firstPendingPlan.recommendation_id} · ${formatShortWitaDate(firstPendingPlan.trip_date)} · ${formatRupiah(firstPendingPlan.metrics?.total_cost)}`
-        : 'Semua rencana sudah diproses'
-
-    const preOrderTotalKg = (firstPreOrder?.items || []).reduce(
-      (sum, item) => sum + Number(item.qty_kg || 0),
-      0
-    )
-    const preOrderSubtitle = loading
-      ? 'Memuat pre-order...'
-      : firstPreOrder
-        ? `${firstPreOrder.buyer_name} · ${formatWeight(preOrderTotalKg)}`
-        : 'Belum ada pre-order menunggu'
-
-    const allocSubtitle = loading
-      ? 'Memuat alokasi...'
-      : firstPendingBatch
-        ? `${shortBatchId(firstPendingBatch.batch_id)} · saran: ${
-            isFirstBatchAnalyzing
-              ? 'Menganalisis...'
-              : ROUTE_LABELS[firstPendingRecRoute] || firstPendingRecRoute || '-'
-          }`
-        : 'Semua batch sudah dialokasikan'
-
-    let advisoryHoursAtHub = 4
-    if (
-      firstAdvisoryBatch?.intake_time &&
-      environment?.simulated_now
-    ) {
-      const diffMs =
-        new Date(environment.simulated_now).getTime() -
-        new Date(firstAdvisoryBatch.intake_time).getTime()
-      const computedHours = Math.round(diffMs / (60 * 60 * 1000))
-      if (Number.isFinite(computedHours) && computedHours > 0) {
-        advisoryHoursAtHub = computedHours
+      setBusyCardId(`ready-${group.trip_recommendation_id}`)
+      try {
+        for (const orderId of orderIds) {
+          await updateOrderStatus(orderId, 'SIAP_DIKIRIM')
+        }
+        await triggerRefresh()
+        showToast(
+          orderIds.length === 1
+            ? `Pesanan ${orderIds[0]} ditandai Siap Dikirim.`
+            : `${orderIds.length} pesanan (${formatCompactOrderIds(orderIds)}) ditandai Siap Dikirim.`,
+          'success'
+        )
+      } catch (error) {
+        handleApiError(error)
+      } finally {
+        setBusyCardId(null)
       }
-    }
-    const advisorySubtitle = loading
-      ? 'Memeriksa batas simpan...'
-      : firstAdvisoryBatch
-        ? `${shortBatchId(firstAdvisoryBatch.batch_id)} · ${formatWeight(firstAdvisoryBatch.available_kg)} · ${advisoryHoursAtHub} jam di hub`
-        : 'Belum ada stok melewati batas simpan'
+    },
+    [triggerRefresh, showToast, handleApiError]
+  )
 
-    const preparingClock = firstPreparingOrder?.departure_time
-      ? ` ${formatWitaClockDot(firstPreparingOrder.departure_time)}`
-      : ''
-    const preparingSubtitle = loading
-      ? 'Memuat pesanan...'
-      : firstPreparingOrder
-        ? `${preparingQueue.length} pesanan · berangkat ${formatShortWitaDate(firstPreparingOrder.departure_time || firstPreparingOrder.trip_date)}${preparingClock}`
-        : !hasApprovedOrRunningPlan
-          ? 'Belum ada pesanan · setujui rencana terlebih dahulu'
-          : 'Semua pesanan sudah siap dikirim'
+  // Susun daftar kartu keputusan aktif secara dinamis dari data API (tanpa kartu kosong)
+  const activeDecisionCards = useMemo(() => {
+    const cards = []
 
-    return [
-      {
-        num: 1,
-        isAi: true,
+    // 1. Rencana pengiriman menunggu persetujuan / direvisi AI
+    pendingPlans.forEach((plan) => {
+      const stopsCount = Array.isArray(plan.stops) ? plan.stops.length : 0
+      const originMeta = formatPlanOriginMeta(plan)
+      const summaryParts = [
+        formatShortWitaDate(plan.trip_date),
+        `Truk ${plan.vehicle?.vehicle_id || '-'}`,
+        `${stopsCount} pemberhentian`,
+        `${formatRupiah(plan.metrics?.total_cost)} (${formatRupiah(plan.metrics?.cost_per_kg)}/kg)`,
+      ]
+      if (originMeta) {
+        summaryParts.push(originMeta)
+      }
+      cards.push({
+        id: `plan-${plan.recommendation_id}`,
+        filterKey: 'PENGIRIMAN',
+        code: plan.recommendation_id,
+        tagLabel:
+          plan.status === 'DIREVISI_AI' ? 'Direvisi AI' : 'Pengiriman',
+        tagTone: plan.status === 'DIREVISI_AI' ? 'amber' : 'neutral',
+        contextText: extractPlanRouteLabel(plan),
+        contextTone: 'neutral',
         title: 'Rencana pengiriman menunggu persetujuan',
-        subtitle: planSubtitle,
-        to: '/hub/rencana',
-      },
-      {
-        num: 2,
-        isAi: false,
-        title: 'Pre-order menunggu negosiasi',
-        subtitle: preOrderSubtitle,
-        to: '/hub/negosiasi',
-      },
-      {
-        num: 3,
-        isAi: true,
+        summary: summaryParts.join(' · '),
+        secondaryButton: {
+          label: 'Susun Ulang',
+          disabled: Boolean(busyCardId),
+          to: `/hub/rencana?replan=${encodeURIComponent(plan.recommendation_id)}`,
+        },
+        primaryButton: {
+          label: 'Tinjau Rencana',
+          disabled: Boolean(busyCardId),
+          to: `/hub/rencana?plan=${encodeURIComponent(plan.recommendation_id)}`,
+        },
+      })
+    })
+
+    // 1b. Rencana DITOLAK dengan cargo_held: true ("Muatan ditahan")
+    heldPlans.forEach((plan) => {
+      const batchCount = Array.isArray(plan.batch_ids)
+        ? plan.batch_ids.length
+        : 0
+      const orderCount = Array.isArray(plan.order_ids)
+        ? plan.order_ids.length
+        : 0
+      const originMeta = formatPlanOriginMeta(plan)
+      const summaryParts = [
+        formatShortWitaDate(plan.trip_date),
+        `${batchCount} batch · ${orderCount} pesanan ditahan`,
+        plan.metrics?.total_cost !== undefined && plan.metrics?.total_cost !== null
+          ? `estimasi terakhir ${formatRupiah(plan.metrics.total_cost)}`
+          : null,
+        originMeta || null,
+      ].filter(Boolean)
+
+      const isReplanning = busyCardId === `held-${plan.recommendation_id}`
+      cards.push({
+        id: `held-${plan.recommendation_id}`,
+        filterKey: 'PENGIRIMAN',
+        code: plan.recommendation_id,
+        tagLabel: 'Muatan ditahan',
+        tagTone: 'amber',
+        contextText: 'Ditolak · Perlu disusun ulang',
+        contextTone: 'alert',
+        title: 'Muatan ditahan dari perencanaan otomatis',
+        summary: summaryParts.join(' · '),
+        loadingNote: isReplanning
+          ? 'Agen AI sedang menyusun ulang rencana pengiriman (dapat memakan waktu hingga ~45 detik)...'
+          : null,
+        secondaryButton: {
+          label: 'Tinjau Rencana',
+          disabled: Boolean(busyCardId),
+          to: `/hub/rencana?replan=${encodeURIComponent(plan.recommendation_id)}`,
+        },
+        primaryButton: {
+          label: isReplanning ? 'Menyusun Ulang...' : 'Susun Ulang',
+          loading: isReplanning,
+          disabled: Boolean(busyCardId),
+          onClick: () => handleReplanHeldPlan(plan),
+        },
+      })
+    })
+
+    // 2. Pre-order menunggu negosiasi
+    pendingPreOrders.forEach((order) => {
+      const itemsText = (order.items || [])
+        .map((item) => `${formatWeight(item.qty_kg)} ${item.title}`)
+        .join(', ')
+      const compactOrderCode = formatCompactOrderIds([order.order_id]) || order.order_id
+
+      cards.push({
+        id: `preorder-${order.order_id}`,
+        filterKey: 'PESANAN',
+        code: compactOrderCode,
+        tagLabel: 'Pre-Order',
+        tagTone: 'neutral',
+        contextText: `Kirim ${formatShortWitaDate(order.requested_delivery_date)}`,
+        contextTone: 'neutral',
+        title: `Pre-order ${order.buyer_name} menunggu negosiasi`,
+        summary: `${itemsText || '-'} · Hubungi pembeli via WhatsApp sebelum konfirmasi harga`,
+        secondaryButton: {
+          label: 'Buka WhatsApp',
+          href: order.whatsapp_url || undefined,
+          target: '_blank',
+          disabled: !order.whatsapp_url,
+        },
+        primaryButton: {
+          label: 'Catat Kesepakatan',
+          to: '/hub/negosiasi',
+        },
+      })
+    })
+
+    // 3. Batch menunggu keputusan alokasi
+    pendingAllocationBatches.forEach((batch) => {
+      const rec = batch.routing_recommendation
+      const recRoute = rec?.recommended_route || null
+      const isAnalyzing = rec?.analysis_status === 'MENUNGGU'
+      const recOption = (rec?.options || []).find((opt) => opt.route === recRoute)
+      const maturityLabel =
+        MATURITY_LABELS[batch.maturity_level] || batch.maturity_level
+      const routeLabel = ROUTE_LABELS[recRoute] || recRoute || '-'
+
+      const detailParts = []
+      if (
+        recOption?.projected_remaining_hours_at_sale !== undefined &&
+        recOption?.projected_remaining_hours_at_sale !== null
+      ) {
+        detailParts.push(
+          `sisa umur ${formatHours(recOption.projected_remaining_hours_at_sale)}`
+        )
+      }
+      if (
+        recOption?.estimated_net_margin_per_kg !== undefined &&
+        recOption?.estimated_net_margin_per_kg !== null
+      ) {
+        detailParts.push(
+          `margin ${formatRupiah(recOption.estimated_net_margin_per_kg)}/kg`
+        )
+      }
+
+      const saranText = isAnalyzing
+        ? 'AI sedang menganalisis pilihan alokasi...'
+        : `Saran: ${routeLabel}${detailParts.length > 0 ? ` (${detailParts.join(', ')})` : ''}`
+
+      cards.push({
+        id: `alloc-${batch.batch_id}`,
+        filterKey: 'STOK',
+        code: batch.batch_id,
+        tagLabel: 'Setoran Baru',
+        tagTone: 'neutral',
+        contextText: batch.farmer_name || null,
+        contextTone: 'neutral',
         title: 'Batch menunggu keputusan alokasi',
-        subtitle: allocSubtitle,
-        to: '/hub/input-setoran?step=3',
-      },
-      {
-        num: 4,
-        isAi: true,
-        title: 'Advisory stok: batas simpan',
-        subtitle: advisorySubtitle,
-        to: '/hub/stok',
-      },
-      {
-        num: 5,
-        isAi: false,
-        title: 'Pesanan menunggu "Siap Dikirim"',
-        subtitle: preparingSubtitle,
-        to: '/hub/operasional',
-      },
-    ]
+        summary: `${formatWeight(batch.weight_kg)} Grade ${batch.grade} · ${maturityLabel} · ${saranText}`,
+        secondaryButton: {
+          label: 'Tinjau Alokasi',
+          to: '/hub/input-setoran?step=3',
+        },
+        primaryButton: {
+          label: 'Setujui Saran',
+          loading: busyCardId === `alloc-${batch.batch_id}`,
+          disabled: Boolean(busyCardId) || !recRoute || isAnalyzing,
+          onClick: () => handleApproveAllocation(batch),
+        },
+      })
+    })
+
+    // 4. Advisory stok di hub mencapai batas simpan 4 jam
+    advisoryBatches.forEach((batch) => {
+      const maturityLabel =
+        MATURITY_LABELS[batch.maturity_level] || batch.maturity_level
+      cards.push({
+        id: `adv-${batch.batch_id}`,
+        filterKey: 'STOK',
+        code: batch.batch_id,
+        tagLabel: 'Batas Simpan 4 Jam',
+        tagTone: 'alert',
+        contextText: 'Segera Pindahkan',
+        contextTone: 'alert',
+        title: 'Stok di hub mencapai batas simpan',
+        summary: `${formatWeight(batch.available_kg)} · ${maturityLabel} · Disarankan segera dipindah ke Cold Storage`,
+        secondaryButton: {
+          label: 'Lihat Pilihan',
+          to: '/hub/stok',
+        },
+        primaryButton: {
+          label: 'Pindahkan ke Cold Storage',
+          loading: busyCardId === `adv-${batch.batch_id}`,
+          disabled: Boolean(busyCardId),
+          onClick: () => handleMoveToColdStorage(batch),
+        },
+      })
+    })
+
+    // 5. Pesanan menunggu ditandai siap dikirim (pada rencana DISETUJUI/BERJALAN)
+    preparingGroups.forEach((group) => {
+      const orderIds = group.orders.map((item) => item.order_id)
+      cards.push({
+        id: `ready-${group.trip_recommendation_id}`,
+        filterKey: 'PESANAN',
+        code: group.trip_recommendation_id,
+        tagLabel: 'Siap Dikirim',
+        tagTone: 'alert',
+        contextText: formatCompactOrderIds(orderIds),
+        contextTone: 'alert',
+        title: 'Pesanan menunggu ditandai siap dikirim',
+        summary: `${group.orders.length} pesanan · wajib untuk muatan hub sebelum truk berangkat`,
+        secondaryButton: {
+          label: 'Lihat Rencana',
+          to: '/hub/rencana',
+        },
+        primaryButton: {
+          label: 'Siapkan Pesanan',
+          loading: busyCardId === `ready-${group.trip_recommendation_id}`,
+          disabled: Boolean(busyCardId),
+          onClick: () => handleMarkGroupReadyToShip(group),
+        },
+      })
+    })
+
+    return cards
   }, [
-    loading,
-    firstPendingPlan,
-    firstPreOrder,
-    firstPendingBatch,
-    isFirstBatchAnalyzing,
-    firstPendingRecRoute,
-    firstAdvisoryBatch,
-    environment?.simulated_now,
-    firstPreparingOrder,
-    preparingQueue.length,
-    hasApprovedOrRunningPlan,
+    pendingPlans,
+    heldPlans,
+    pendingPreOrders,
+    pendingAllocationBatches,
+    advisoryBatches,
+    preparingGroups,
+    busyCardId,
+    handleApproveAllocation,
+    handleMoveToColdStorage,
+    handleReplanHeldPlan,
+    handleMarkGroupReadyToShip,
   ])
 
+  const filteredDecisionCards = useMemo(() => {
+    if (activeFilter === 'ALL') {
+      return activeDecisionCards
+    }
+    return activeDecisionCards.filter((card) => card.filterKey === activeFilter)
+  }, [activeDecisionCards, activeFilter])
+
+  const stockSubtext = `${stockMetrics.hubCount} hub · ${stockMetrics.coldStorageCount} cold storage · ${stockMetrics.exportCount} ekspor`
+
   return (
-    <>
-      {/* Tampilan Mobile (< md) persis wireframe Beranda */}
-      <div className="md:hidden space-y-4">
-        {/* Grid 2x2 KPI Ringkas */}
-        <section
-          aria-label="Ringkasan Stok dan Lingkungan Mobile"
-          className="grid grid-cols-2 gap-3"
-        >
-          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              Total stok
-            </p>
-            <p className="mt-1 text-xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+    <div>
+      {/* Pita KPI 4 Kolom Penuh tepat di bawah Header */}
+      <section
+        aria-label="Ringkasan Stok dan Lingkungan"
+        className="w-full bg-white border-b border-[#D8DCE2]"
+      >
+        <div className="mx-auto max-w-[1240px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 divide-[#D8DCE2]">
+          {/* KPI 1: Total Stok */}
+          <div className="px-5 py-5 sm:px-6 lg:py-6 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B]">
+                Total Stok
+              </span>
+              <Package
+                aria-hidden="true"
+                className="w-[17px] h-[17px] text-[#44474B]"
+                strokeWidth={1.7}
+              />
+            </div>
+            <p className="mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21]">
               {loading ? '...' : formatWeight(stockMetrics.totalKg)}
             </p>
-          </div>
-          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              Batch kritis
-            </p>
-            <p className="mt-1 text-xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-              {loading ? '...' : stockMetrics.criticalCount}
+            <p className="mt-2 text-[12px] text-[#44474B]">
+              {loading ? 'Memuat data stok...' : stockSubtext}
             </p>
           </div>
-          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              Cuaca BMKG
+
+          {/* KPI 2: Batch Kritis */}
+          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-l border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B]">
+                Batch Kritis
+              </span>
+              {!loading && stockMetrics.criticalCount > 0 ? (
+                <span className="inline-flex items-center rounded-md bg-[#FDEAE9] px-2.5 py-0.5 text-[11px] font-medium text-[#AE2D3F]">
+                  Perlu Aksi
+                </span>
+              ) : null}
+            </div>
+            <p
+              className={[
+                'mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em]',
+                !loading && stockMetrics.criticalCount > 0
+                  ? 'text-[#AE2D3F]'
+                  : 'text-[#141A21]',
+              ].join(' ')}
+            >
+              {loading ? '...' : `${stockMetrics.criticalCount} batch`}
             </p>
-            <p className="mt-1 text-xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            <p className="mt-2 text-[12px] text-[#44474B]">
+              Sisa umur simpan &lt; 48 jam
+            </p>
+          </div>
+
+          {/* KPI 3: Cuaca Bedugul */}
+          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-t lg:border-t-0 lg:border-l border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B]">
+                Cuaca Bedugul
+              </span>
+              <CloudSun
+                aria-hidden="true"
+                className="w-[18px] h-[18px] text-[#44474B]"
+                strokeWidth={1.7}
+              />
+            </div>
+            <p className="mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21]">
               {loading || !weather
                 ? '...'
                 : formatTempWithSpace(weather.temperature_c)}
             </p>
+            <div className="mt-2 text-[12px] text-[#44474B] space-y-0.5">
+              <p>{loading || !weather ? 'Memuat cuaca...' : weatherMeta.conditionLine}</p>
+              {!loading && weatherMeta.sourceLine ? (
+                <p className="text-[11px] text-[#44474B]">
+                  {weatherMeta.sourceLine}
+                </p>
+              ) : null}
+            </div>
           </div>
-          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Suhu CS</p>
-            <p className="mt-1 text-xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+
+          {/* KPI 4: Suhu Cold Storage */}
+          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-t sm:border-l lg:border-t-0 border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B]">
+                Suhu Cold Storage
+              </span>
+              {!loading && csSim ? (
+                <span
+                  className={[
+                    'inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-medium',
+                    csStatus.isSafe
+                      ? 'bg-[#DBF5FF] text-[#004E5E]'
+                      : 'bg-[#FDEAE9] text-[#AE2D3F]',
+                  ].join(' ')}
+                >
+                  {csStatus.kpiBadge}
+                </span>
+              ) : null}
+            </div>
+            <p
+              className={[
+                'mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em]',
+                !loading && csSim && !csStatus.isSafe
+                  ? 'text-[#AE2D3F]'
+                  : 'text-[#004E5E]',
+              ].join(' ')}
+            >
               {loading || !csSim
                 ? '...'
                 : formatTempWithSpace(csSim.current_temp_c)}
             </p>
+            <p className="mt-2 text-[12px] text-[#44474B]">
+              Rentang target {csStatus.minSafe}–{csStatus.maxSafe} °C
+            </p>
           </div>
-        </section>
-
-        {/* Tombol Primer + Input Setoran */}
-        <Button
-          variant="primary"
-          fullWidth
-          to="/hub/input-setoran"
-          className="rounded-xl py-3 text-sm font-semibold"
-        >
-          + Input Setoran
-        </Button>
-
-        {/* Seksi Keputusan Menunggu */}
-        <section aria-label="Keputusan menunggu Anda" className="space-y-2.5">
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <h2 className="text-base font-bold text-[var(--text-primary)]">
-              Keputusan menunggu Anda
-            </h2>
-            <span className="inline-flex items-center justify-center min-w-[28px] h-6 px-2 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--badge-bg)] text-xs font-bold text-[var(--text-primary)]">
-              {totalWaitingCount}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {mobileDecisionCards.map((card) => (
-              <Link
-                key={card.num}
-                to={card.to}
-                className={[
-                  'flex items-center gap-3 rounded-2xl bg-[var(--bg-surface)] p-3.5 transition-colors active:bg-[var(--bg-subtle)]',
-                  card.isAi
-                    ? 'border border-dashed border-[var(--border-dashed)]'
-                    : 'border border-[var(--border-default)]',
-                ].join(' ')}
-              >
-                <span className="w-8 h-8 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] text-xs font-bold flex items-center justify-center shrink-0">
-                  {card.num}
-                </span>
-
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-[13px] font-bold text-[var(--text-primary)] leading-snug">
-                    {card.title}
-                  </p>
-                  <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] min-w-0">
-                    {card.isAi ? (
-                      <span className="inline-flex items-center justify-center rounded-[var(--radius-sm)] bg-[var(--btn-primary-bg)] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--btn-primary-text)] leading-none shrink-0">
-                        AI
-                      </span>
-                    ) : null}
-                    <span className="truncate">{card.subtitle}</span>
-                  </div>
-                </div>
-
-                <ChevronRight
-                  aria-hidden="true"
-                  className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
-                />
-              </Link>
-            ))}
-          </div>
-
-          <p className="pt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-            Garis putus-putus + AI = rekomendasi AI. Keputusan akhir ada di
-            Anda.
-          </p>
-        </section>
-      </div>
-
-      {/* Tampilan Tablet (md..<lg) & Desktop (>=lg) */}
-      <div className="hidden md:block space-y-5 lg:space-y-7">
-        {/* Header Halaman */}
-        <header>
-          <p className="text-xs font-medium text-[var(--text-secondary)]">
-            Pengelola Hub
-          </p>
-          <h1 className="mt-0.5 text-2xl lg:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            Beranda
-          </h1>
-        </header>
-
-        {/* 4 KPI StatCard Sejajar */}
-        <section
-          aria-label="Ringkasan Stok dan Lingkungan"
-          className="grid grid-cols-4 gap-3 lg:gap-4"
-        >
-          <StatCard
-            label="Total Stok"
-            value={loading ? '...' : formatWeight(stockMetrics.totalKg)}
-            subtext={loading ? 'Memuat data stok...' : stockSubtext}
-            className="px-4 py-3.5 lg:px-5 lg:py-4"
-          />
-          <StatCard
-            label="Batch Kritis"
-            value={loading ? '...' : `${stockMetrics.criticalCount} batch`}
-            subtext="Sisa umur < 48 jam"
-            className="px-4 py-3.5 lg:px-5 lg:py-4"
-          />
-          <StatCard
-            label="Cuaca BMKG"
-            value={
-              loading || !weather
-                ? '...'
-                : formatTempWithSpace(weather.temperature_c)
-            }
-            subtext={
-              loading || !weather
-                ? 'Memuat cuaca...'
-                : `${weather.condition} · lembap ${weather.humidity_percent}%`
-            }
-            alertText={weather?.is_fallback_static ? 'Fallback statis' : null}
-            className="px-4 py-3.5 lg:px-5 lg:py-4"
-          />
-          <StatCard
-            label="Suhu Cold Storage"
-            value={
-              loading || !csSim
-                ? '...'
-                : formatTempWithSpace(csSim.current_temp_c)
-            }
-            subtext={getColdStorageTempSubtext(csSim)}
-            className="px-4 py-3.5 lg:px-5 lg:py-4"
-          />
-        </section>
-
-        {/* Tombol Primer + Input Setoran khusus Tablet (md..<lg) */}
-        <div className="lg:hidden">
-          <Button
-            variant="primary"
-            fullWidth
-            to="/hub/input-setoran"
-            className="rounded-xl py-3 text-sm font-semibold"
-          >
-            + Input Setoran
-          </Button>
         </div>
+      </section>
 
-        {/* Bagian Keputusan yang Menunggu */}
-        <section aria-label="Keputusan yang menunggu Anda" className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">
-              Keputusan yang menunggu Anda
-            </h2>
-            <Badge uppercase>{`${totalWaitingCount} MENUNGGU`}</Badge>
-          </div>
+      {/* Container Utama Workspace Asimetris 8/4 di atas kanvas #EFF1F4 */}
+      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 pt-6 lg:pt-8 space-y-6">
+        {/* Banner capacity_warning dari server (§5.8) */}
+        <CapacityWarningBanner message={environment?.capacity_warning} />
 
-          {/* Grid 2 Kolom: Kiri (1, 3, 5) | Kanan (2, 4, Legenda) */}
-          <div className="grid grid-cols-2 gap-4 items-start">
-            {/* Kolom Kiri */}
-            <div className="space-y-4">
-              {/* Kartu 1 (AI / dashed) */}
-              <HubDecisionItem
-                variant="ai"
-                title="1. Rencana pengiriman menunggu persetujuan"
-                badge={
-                  firstPendingPlan
-                    ? firstPendingPlan.status === 'DIREVISI_AI'
-                      ? 'DIREVISI AI'
-                      : 'MENUNGGU PERSETUJUAN'
-                    : 'SEMUA DIPROSES'
-                }
-                description={
-                  loading ? 'Memuat rencana pengiriman...' : card1Description
-                }
-                primaryButtonProps={{
-                  label: 'Tinjau Rencana',
-                  to: '/hub/rencana',
-                }}
-                secondaryButtonProps={{
-                  label: 'Susun Ulang',
-                  to: firstPendingPlan
-                    ? `/hub/rencana?replan=${encodeURIComponent(firstPendingPlan.recommendation_id)}`
-                    : '/hub/rencana',
-                }}
-              />
-
-              {/* Kartu 3 (AI / dashed) */}
-              <HubDecisionItem
-                variant="ai"
-                title="3. Batch menunggu keputusan alokasi"
-                badge="SETORAN BARU"
-                description={
-                  loading ? 'Memuat antrean setoran...' : card3Description
-                }
-                primaryButtonProps={{
-                  label: 'Tinjau Alokasi',
-                  to: '/hub/input-setoran?step=3',
-                }}
-                secondaryButtonProps={{
-                  label: 'Setujui Rekomendasi',
-                  loading:
-                    Boolean(firstPendingBatch) &&
-                    busyCardId === `alloc-${firstPendingBatch.batch_id}`,
-                  disabled:
-                    Boolean(busyCardId) ||
-                    !firstPendingBatch ||
-                    !firstPendingRecRoute ||
-                    isFirstBatchAnalyzing,
-                  onClick: () => {
-                    if (firstPendingBatch) {
-                      handleApproveAllocation(firstPendingBatch)
-                    }
-                  },
-                }}
-              />
-
-              {/* Kartu 5 (Manual / solid) */}
-              <HubDecisionItem
-                variant="task"
-                title='5. Pesanan menunggu "Siap Dikirim"'
-                badge={`${preparingQueue.length} PESANAN`}
-                description={
-                  loading ? 'Memuat daftar pesanan...' : card5Description
-                }
-                primaryButtonProps={{
-                  label: 'Pesanan Sudah Disiapkan',
-                  loading:
-                    Boolean(firstPreparingOrder) &&
-                    busyCardId === `ready-${firstPreparingOrder.order_id}`,
-                  disabled: Boolean(busyCardId) || !firstPreparingOrder,
-                  onClick: () => {
-                    if (firstPreparingOrder) {
-                      handleMarkReadyToShip(firstPreparingOrder.order_id)
-                    }
-                  },
-                }}
-                secondaryButtonProps={{
-                  label: 'Lihat Operasional',
-                  to: '/hub/operasional',
-                }}
-              />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
+          {/* Kolom Kiri (8 kolom / ~66%): Keputusan menunggu */}
+          <section
+            aria-label="Keputusan menunggu"
+            className="lg:col-span-8 min-w-0"
+          >
+            {/* Header Section + Lencana Jumlah Dinamis */}
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display font-semibold text-[32px] sm:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+                Keputusan menunggu
+              </h1>
+              <span
+                aria-label={`${activeDecisionCards.length} keputusan menunggu`}
+                className="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full bg-[#AE2D3F] text-white font-mono text-[12px] font-medium -mt-2"
+              >
+                {loading ? '·' : activeDecisionCards.length}
+              </span>
             </div>
 
-            {/* Kolom Kanan */}
-            <div className="space-y-4">
-              {/* Kartu 2 (Manual / solid) */}
-              <HubDecisionItem
-                variant="task"
-                title="2. Pre-order menunggu negosiasi"
-                badge="PRE-ORDER"
-                description={
-                  loading ? 'Memuat antrean pre-order...' : card2Description
-                }
-                primaryButtonProps={{
-                  label: 'Catat Kesepakatan',
-                  to: '/hub/negosiasi',
-                }}
-                secondaryButtonProps={{
-                  label: 'Buka WhatsApp',
-                  href: firstPreOrder?.whatsapp_url || undefined,
-                  target: '_blank',
-                  disabled: !firstPreOrder?.whatsapp_url,
-                }}
-              />
+            {/* Sub-header: Pill AI kiri + Tab Filter kanan */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <AiBadge />
 
-              {/* Kartu 4 (AI / dashed) */}
-              <HubDecisionItem
-                variant="ai"
-                title="4. Advisory stok: batas simpan di hub"
-                badge="BATAS SIMPAN"
-                description={
-                  loading ? 'Memeriksa batas simpan hub...' : card4Description
-                }
-                primaryButtonProps={{
-                  label: 'Pindahkan ke Cold Storage',
-                  loading:
-                    Boolean(firstAdvisoryBatch) &&
-                    busyCardId === `adv-${firstAdvisoryBatch.batch_id}`,
-                  disabled: Boolean(busyCardId) || !firstAdvisoryBatch,
-                  onClick: () => {
-                    if (firstAdvisoryBatch) {
-                      handleMoveToColdStorage(firstAdvisoryBatch)
-                    }
-                  },
-                }}
-                secondaryButtonProps={{
-                  label: 'Lihat Pilihan',
-                  to: '/hub/stok',
-                }}
-              />
-
-              {/* Kartu Legenda (solid) */}
-              <aside className="rounded-2xl lg:rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-2">
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  Cara membaca kartu
-                </h3>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Garis putus-putus + penanda AI = rekomendasi AI yang menunggu
-                  keputusan Anda.
-                </p>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Garis solid = tugas yang Anda kerjakan sendiri. Semua
-                  keputusan akhir ada di Anda.
-                </p>
-              </aside>
+              <div
+                role="tablist"
+                aria-label="Filter keputusan menunggu"
+                className="flex items-center gap-5 overflow-x-auto"
+              >
+                {FILTER_TABS.map((tab) => {
+                  const isActive = activeFilter === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveFilter(tab.id)}
+                      className={[
+                        'pb-1.5 text-[13px] whitespace-nowrap transition-colors border-b-2',
+                        isActive
+                          ? 'border-[#AE2D3F] font-semibold text-[#141A21]'
+                          : 'border-transparent font-normal text-[#44474B] hover:text-[#141A21]',
+                      ].join(' ')}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        </section>
 
-        {/* Catatan Kaki */}
-        <footer className="pt-1 lg:pt-2">
-          <p className="text-xs text-[var(--text-secondary)]">
-            Keterangan: AI memberikan rekomendasi beserta alasan; pengelola hub
-            memutuskan. Semua angka adalah data simulasi.
-          </p>
-        </footer>
+            {/* Daftar Kartu Keputusan Horizontal */}
+            <div className="mt-4 space-y-3">
+              {loading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-5 py-4 animate-pulse"
+                    >
+                      <div className="h-3.5 w-44 rounded bg-[#EFF1F4]" />
+                      <div className="mt-2.5 h-4 w-72 rounded bg-[#EFF1F4]" />
+                      <div className="mt-2 h-3.5 w-96 max-w-full rounded bg-[#EFF1F4]" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredDecisionCards.length === 0 ? (
+                <div className="rounded-xl border border-[#D8DCE2] bg-white px-6 py-10 text-center">
+                  <div className="mx-auto w-10 h-10 rounded-full bg-[#DBF5FF] flex items-center justify-center text-[#004E5E]">
+                    <CheckCircle2 aria-hidden="true" className="w-5 h-5" />
+                  </div>
+                  <h2 className="mt-3 text-[15px] font-semibold text-[#141A21]">
+                    Tidak ada keputusan menunggu
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[#44474B] max-w-md mx-auto">
+                    {activeFilter === 'ALL'
+                      ? 'Seluruh rencana pengiriman, negosiasi, alokasi batch, dan pesanan saat ini sudah ditangani.'
+                      : 'Tidak ada antrean yang memerlukan keputusan pada kategori filter ini.'}
+                  </p>
+                </div>
+              ) : (
+                filteredDecisionCards.map((card) => {
+                  const { label: secLabel, ...secRest } = card.secondaryButton
+                  const { label: priLabel, ...priRest } = card.primaryButton
+
+                  return (
+                    <article
+                      key={card.id}
+                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors hover:border-[#C5CBD4]"
+                    >
+                      {/* Kiri: Metadata + Judul + Ringkasan */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-mono text-[12px] text-[#44474B]">
+                            {card.code}
+                          </span>
+                          <span
+                            className={[
+                              'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium leading-tight',
+                              card.tagTone === 'alert'
+                                ? 'bg-white border border-[#AE2D3F] text-[#AE2D3F]'
+                                : card.tagTone === 'amber'
+                                  ? 'bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] font-semibold'
+                                  : 'bg-[#EFF1F4] text-[#44474B]',
+                            ].join(' ')}
+                          >
+                            {card.tagLabel}
+                          </span>
+                          {card.contextText ? (
+                            <span
+                              className={[
+                                'text-[12px]',
+                                card.contextTone === 'alert'
+                                  ? 'font-medium text-[#AE2D3F]'
+                                  : 'text-[#44474B]',
+                              ].join(' ')}
+                            >
+                              · {card.contextText}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <h2 className="mt-1.5 text-[15px] leading-[22px] font-semibold text-[#141A21]">
+                          {card.title}
+                        </h2>
+                        <p className="mt-0.5 text-[12.5px] leading-[1.48] text-[#44474B]">
+                          {card.summary}
+                        </p>
+                        {card.loadingNote ? (
+                          <p
+                            role="status"
+                            aria-live="polite"
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#F0F9FF] border border-[#BAE6FD] px-2.5 py-1 text-[11.5px] font-medium text-[#004E5E]"
+                          >
+                            <Loader2
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 animate-spin shrink-0"
+                            />
+                            <span>{card.loadingNote}</span>
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {/* Kanan: Tombol Sekunder & Primer */}
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="rounded-lg px-3.5 py-2 text-[12.5px] font-medium whitespace-nowrap"
+                          {...secRest}
+                        >
+                          {secLabel}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="rounded-lg px-4 py-2 text-[12.5px] font-medium whitespace-nowrap"
+                          {...priRest}
+                        >
+                          {priLabel}
+                        </Button>
+                      </div>
+                    </article>
+                  )
+                })
+              )}
+            </div>
+          </section>
+
+          {/* Kolom Kanan (4 kolom / ~34%): Sidebar Aksi cepat hub */}
+          <aside
+            aria-label="Aksi cepat hub"
+            className="lg:col-span-4 rounded-xl border border-[#D8DCE2] bg-white p-5"
+          >
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#141A21]">
+                Aksi cepat hub
+              </h2>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#44474B]">
+                Catat setoran petani yang baru tiba atau periksa status ruang
+                dingin.
+              </p>
+
+              <Link
+                to="/hub/input-setoran"
+                className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2.5 text-[13px] font-medium text-white transition-colors"
+              >
+                <Plus aria-hidden="true" className="w-4 h-4" />
+                <span>Catat Setoran Baru</span>
+              </Link>
+            </div>
+
+            {/* Prioritas kesegaran */}
+            <div className="mt-5">
+              <h3 className="text-[13px] font-semibold text-[#141A21]">
+                Prioritas kesegaran
+              </h3>
+
+              <div className="mt-2.5 rounded-lg bg-[#EFF1F4] p-3.5">
+                {loading ? (
+                  <p className="text-[12px] text-[#44474B]">
+                    Memeriksa prioritas kesegaran...
+                  </p>
+                ) : urgentBatch ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[12px] font-medium text-[#141A21] truncate">
+                        {urgentBatch.batch.batch_id}
+                      </span>
+                      <span className="text-[12px] font-medium text-[#AE2D3F] shrink-0">
+                        {urgentBatch.isHubAdvisory
+                          ? 'Batas 4 jam'
+                          : `Sisa ${formatHours(urgentBatch.batch.remaining_shelf_life_hours)}`}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[#44474B]">
+                      {formatWeight(urgentBatch.batch.available_kg)} ·{' '}
+                      {MATURITY_LABELS[urgentBatch.batch.maturity_level] ||
+                        urgentBatch.batch.maturity_level}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[12px] text-[#44474B]">
+                    Seluruh stok aktif dalam batas kesegaran aman.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Pantauan ruang */}
+            <div className="mt-5">
+              <h3 className="text-[13px] font-semibold text-[#141A21]">
+                Pantauan ruang
+              </h3>
+
+              <div className="mt-2.5 space-y-2 text-[12.5px]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#44474B]">Cold Storage 1</span>
+                  <span
+                    className={[
+                      'font-mono text-[12px]',
+                      csStatus.isSafe ? 'text-[#004E5E]' : 'text-[#AE2D3F]',
+                    ].join(' ')}
+                  >
+                    {loading || !csSim
+                      ? '...'
+                      : `${formatTempWithSpace(csSim.current_temp_c)} · ${csStatus.roomLabel}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#44474B]">Area Sortir Hub</span>
+                  <span className="font-mono text-[12px] text-[#44474B]">
+                    {loading || !weather
+                      ? '...'
+                      : `${formatTempWithSpace(weather.temperature_c)} · ${weather.humidity_percent}% RH`}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Sidebar: Data simulasi operasional + Mode Demo */}
+            <div className="mt-5 pt-4 border-t border-[#D8DCE2] flex items-center justify-between gap-3">
+              <span className="text-[12px] text-[#44474B]">
+                Data simulasi operasional
+              </span>
+              <button
+                type="button"
+                onClick={openDemoControl}
+                className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2 text-[12.5px] font-medium text-white transition-colors shrink-0"
+              >
+                Mode Demo
+              </button>
+            </div>
+          </aside>
+        </div>
       </div>
-    </>
+    </div>
   )
 }
