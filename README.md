@@ -114,13 +114,13 @@ npm run build
 
 Jam aplikasi adalah jam simulasi, mulai 19 Desember 2026 12.00 WITA.
 
-1. **Masuk sebagai Pengelola.** Buka menu **Rencana**; sudah ada draf rencana hari ini.
+1. Di halaman awal pilih **Pengelola Hub**. Buka menu **Rencana**; sudah ada draf rencana hari ini.
 2. **Tolak** rencana dengan alasan *"Kapasitas atau jenis kendaraan kurang sesuai"*. Rencana
    direvisi dengan armada lain.
 3. **Setujui Rencana**, lalu di **Operasional** tandai pesanan muatan hub **Siap Dikirim**.
 4. Kembali ke **Rencana** dan tekan **Berangkat**.
 5. Buka **Mode Demo**, tekan **+4 jam** dua kali sampai truk kembali.
-6. **Masuk sebagai Pembeli**, buka **Pesanan Saya**, tekan **Konfirmasi Diterima**.
+6. Keluar, pilih **Pembeli**, buka **Pesanan Saya**, tekan **Konfirmasi Diterima**.
 7. Lihat **Kas & Dampak**: biaya logistik per kg terisi (sebelumnya kosong) dan nota petani
    bertambah.
 
