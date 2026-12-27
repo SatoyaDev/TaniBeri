@@ -1,13 +1,15 @@
 """Lapisan LLM dengan klien tiruan: agen, penjelasan latar belakang, tolak (BR-05, BR-08, BR-24)."""
 
 import json
-from datetime import date
+from datetime import UTC, date
 from decimal import Decimal
 
 import httpx2
 import pytest
 
+from app.core import clock
 from app.domain import routing
+from app.services import recommendation_view
 from app.services.llm import adapter, agent, guard, narrator
 from tests.api.conftest import batch_payload
 
@@ -418,3 +420,29 @@ def test_total_muatan_ikut_dikirim(demo, db_session, use) -> None:
     use(say("Total muatan 58 kg."), say("Aman."))
     narrator.sweep(db_session)
     assert plan(demo, "REC-AI-101")["ai_explanation"] == "Total muatan 58 kg."
+
+
+def test_jam_narator_wita_walau_database_mengembalikan_utc(demo, db_session, use, monkeypatch):
+    """PostgreSQL mengembalikan timestamptz dalam UTC; SQLite tidak, jadi ditiru di sini."""
+    real = recommendation_view.to_out
+
+    def utc(moment):
+        return clock.to_wita(moment).astimezone(UTC)
+
+    def as_utc(db, rec):
+        view = real(db, rec)
+        stops = [s.model_copy(update={"eta": utc(s.eta)}) for s in view.stops]
+        return view.model_copy(
+            update={
+                "departure_time": utc(view.departure_time),
+                "estimated_return_time": utc(view.estimated_return_time),
+                "stops": stops,
+            }
+        )
+
+    monkeypatch.setattr(recommendation_view, "to_out", as_utc)
+    fake = use(say("Aman."), say("Aman."))
+    narrator.sweep(db_session)
+    sent = fake.seen[0]
+    assert "19/12 13.25" in sent and "19/12 17.27" in sent
+    assert "05.25" not in sent
