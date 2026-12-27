@@ -11,7 +11,6 @@ import {
 } from '../../services/api'
 import {
   formatRupiah,
-  formatShortOrderId,
   formatWeight,
   formatWitaDate,
   formatWitaDateTime,
@@ -176,7 +175,6 @@ function formatHeldCargoDescription(cargo, stops, orderMap) {
   const safeStops = Array.isArray(stops) ? stops : []
 
   if (cargo.order_id) {
-    const shortOrder = formatShortOrderId(cargo.order_id)
     const order = orderMap.get(cargo.order_id)
     const matchingUnloadStop = safeStops.find((stop) =>
       (stop.unloads || []).some(
@@ -185,7 +183,7 @@ function formatHeldCargoDescription(cargo, stops, orderMap) {
     )
     const destName =
       order?.delivery_location_name || matchingUnloadStop?.location_name || null
-    return destName ? `${shortOrder} ke ${destName}` : shortOrder
+    return destName ? `${cargo.order_id} ke ${destName}` : cargo.order_id
   }
 
   if (cargo.cargo_type === 'KE_COLD_STORAGE') {
