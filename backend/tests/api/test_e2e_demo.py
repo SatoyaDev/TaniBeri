@@ -76,7 +76,10 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     # Batch yang baru diputuskan masuk draf otomatis (BR-25). Pesanan H+2 di atas belum
     # punya draf karena tanggalnya masih di luar jangkauan perencanaan.
     drafts = call(client, "GET", BASE)
-    assert any(batch["batch_id"] in p["batch_ids"] for p in drafts)
+    assert any(
+        batch["batch_id"] in p["batch_ids"] and p["status"] == "MENUNGGU_PERSETUJUAN"
+        for p in drafts
+    )
 
     # Sebelum ada trip selesai, biaya per kg belum bisa dihitung (bukan Rp0).
     assert call(client, "GET", "/api/impact-summary")["logistics_cost_per_kg"] is None
@@ -123,15 +126,19 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     assert unconfirmed["sold_kg"] == before["sold_kg"]
     assert unconfirmed["logistics_cost_per_kg"] == done["metrics"]["cost_per_kg"]
 
+    floor_price = {
+        b["batch_id"]: b["floor_price_per_kg"] for b in call(client, "GET", "/api/batches")
+    }
     received_kg = Decimal("0")
+    owed = Decimal("0")  # hak petani = kg alokasi x harga dasar batch asal
     for order_id in hub_orders:
         arrived = find_order(client, order_id)
         assert arrived["delivery_status"] == "SEDANG_DIKIRIM" and arrived["arrived_at"]
         received = call(client, "POST", f"/api/orders/{order_id}/confirm-receipt", {})
         assert received["delivery_status"] == "SELESAI"
-        received_kg += sum(
-            Decimal(str(row["qty_kg"])) for item in received["items"] for row in item["allocations"]
-        )
+        for row in (a for item in received["items"] for a in item["allocations"]):
+            received_kg += Decimal(str(row["qty_kg"]))
+            owed += Decimal(str(row["qty_kg"])) * floor_price[row["batch_id"]]
 
     summary = call(client, "GET", "/api/impact-summary")
     cost = summary["kas_kelompok_tani"]["logistics_cost_total"]
@@ -145,6 +152,4 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     )
     per_kg = (Decimal(cost) / carried).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     assert summary["logistics_cost_per_kg"] == per_kg
-    statements = call(client, "GET", "/api/farmer-statements")
-    payable = sum(s["farmer_payable_amount"] for s in statements)
-    assert payable == summary["farmer_payable_total"] > before["farmer_payable_total"]
+    assert summary["farmer_payable_total"] == before["farmer_payable_total"] + owed

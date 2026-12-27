@@ -7,7 +7,8 @@ Penjualan offline tidak mencatat harga sehingga tidak masuk nilai uang.
 * ``surplus bruto = pendapatan - hak petani``; ``kas bersih = surplus - biaya trip SELESAI``.
 * ``susut% = susut / setoran x 100``; ``susut terhindar = setoran x (baseline - susut%) / 100``.
 * ``biaya logistik per kg = biaya trip SELESAI / kg yang dimuat trip itu`` (berat timbang ulang
-  bila ada); ``null`` bila belum ada trip SELESAI (biaya belum diketahui, bukan Rp0).
+  bila ada); ``null`` bila belum ada trip SELESAI atau kg yang dimuat 0 (biaya belum
+  diketahui, bukan Rp0).
 * ``harga baseline`` = rata-rata baseline per grade, ditimbang kg terjual (kg setoran bila
   belum ada penjualan).
 """
