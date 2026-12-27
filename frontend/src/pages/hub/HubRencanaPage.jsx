@@ -1050,10 +1050,11 @@ export default function HubRencanaPage() {
                       <span className="text-[11px] font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2 py-0.5 rounded-md">
                         Mode cadangan
                       </span>
-                    ) : null}
-                    <span className="text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md">
-                      Ringkasan AI
-                    </span>
+                    ) : (
+                      <span className="text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md">
+                        Ringkasan AI
+                      </span>
+                    )}
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed text-[#44474B]">
@@ -1068,13 +1069,19 @@ export default function HubRencanaPage() {
                 ) : null}
               </section>
 
-              {/* 3. Jejak perhitungan sistem */}
+              {/* 3. Jejak kerja agen AI / Jejak perhitungan sistem */}
               <section
-                aria-label="Jejak perhitungan sistem"
+                aria-label={
+                  selectedRec.is_fallback_mode
+                    ? 'Jejak perhitungan sistem'
+                    : 'Jejak kerja agen AI'
+                }
                 className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3.5"
               >
                 <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  Jejak perhitungan sistem
+                  {selectedRec.is_fallback_mode
+                    ? 'Jejak perhitungan sistem'
+                    : 'Jejak kerja agen AI'}
                 </h2>
 
                 {Array.isArray(selectedRec.tool_calls) &&

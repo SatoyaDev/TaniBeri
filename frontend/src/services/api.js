@@ -21,7 +21,7 @@ import {
 export const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000'
 export const USE_MOCK_API =
-  String(import.meta.env?.VITE_USE_MOCK ?? 'true').toLowerCase() !== 'false'
+  String(import.meta.env?.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true'
 
 // Parameter domain dummy sesuai API_CONTRACT.md v5.0 Final (rev. 4)
 const DOMAIN_PARAMS = {

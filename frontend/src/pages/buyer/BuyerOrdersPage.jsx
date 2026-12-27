@@ -2,12 +2,10 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
-import { useCart } from '../../context/CartContext'
 import {
   cancelOrder,
   confirmOrderReceipt,
   getOrders,
-  resetDemo,
 } from '../../services/api'
 import {
   DELIVERY_STATUS_LABELS,
@@ -225,12 +223,10 @@ function getMobileProgressConfig(status) {
 export default function BuyerOrdersPage() {
   const { refreshTrigger, triggerRefresh, showToast, handleApiError } =
     useAppData()
-  const { clearCart } = useCart()
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [confirmingOrderId, setConfirmingOrderId] = useState(null)
-  const [resettingDemo, setResettingDemo] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
@@ -330,42 +326,14 @@ export default function BuyerOrdersPage() {
     }
   }
 
-  const handleResetDemo = async () => {
-    setResettingDemo(true)
-    try {
-      const result = await resetDemo()
-      clearCart()
-      await triggerRefresh()
-      showToast(
-        result?.message || 'Data demo dikembalikan ke kondisi awal.',
-        'success'
-      )
-    } catch (error) {
-      handleApiError(error, 'Gagal mereset data demo.')
-    } finally {
-      setResettingDemo(false)
-    }
-  }
-
   return (
     <>
       {/* ==================== TAMPILAN MOBILE (< md) ==================== */}
       <div className="md:hidden space-y-4">
-        <header className="flex items-center justify-between gap-3">
+        <header>
           <h1 className="font-display font-bold text-[28px] leading-tight tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
           </h1>
-          <button
-            type="button"
-            disabled={resettingDemo}
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#004E5E] hover:bg-[#003A46] px-3.5 py-2 text-xs font-semibold text-white transition-colors disabled:opacity-60 shrink-0"
-          >
-            {resettingDemo ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : null}
-            <span>Reset Data Demo</span>
-          </button>
         </header>
 
         {loadingOrders && orders.length === 0 ? (
@@ -639,23 +607,11 @@ export default function BuyerOrdersPage() {
 
       {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
       <div className="hidden md:block space-y-6">
-        {/* Header: Judul Kiri + Reset Data Demo Kanan */}
-        <header className="flex items-center justify-between gap-4">
+        {/* Header Halaman */}
+        <header>
           <h1 className="font-display font-bold text-[34px] sm:text-[38px] leading-[1.1] tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
           </h1>
-
-          <button
-            type="button"
-            disabled={resettingDemo}
-            onClick={handleResetDemo}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#004E5E] hover:bg-[#003A46] px-5 py-2.5 text-[13px] font-semibold text-white transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E] shrink-0"
-          >
-            {resettingDemo ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : null}
-            <span>Reset Data Demo</span>
-          </button>
         </header>
 
         {/* Daftar Kartu Pesanan */}
