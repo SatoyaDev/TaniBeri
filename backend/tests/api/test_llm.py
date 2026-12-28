@@ -146,6 +146,13 @@ def test_variasi_penulisan_jam_berangkat_diterima(demo, use, jam) -> None:
     assert body["is_fallback_mode"] is False
 
 
+def test_jam_terlalu_awal_menyebut_jam_yang_diminta(demo, use) -> None:
+    use(call("plan_route", departure_time="02:00"), call("plan_route"), submit("Standar."))
+    body = generate(demo)
+    assert body["tool_calls"][0]["status"] == "ERROR"
+    assert body["tool_calls"][0]["summary"].startswith("Jam 02.00 terlalu awal, paling awal")
+
+
 def test_batas_giliran_agen(demo, use) -> None:
     fake = use(*[call("list_vehicles") for _ in range(20)])
     body = generate(demo)
