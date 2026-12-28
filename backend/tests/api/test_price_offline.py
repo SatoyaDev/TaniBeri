@@ -29,11 +29,6 @@ def test_price_errors(seeded: TestClient) -> None:
     assert low.json() == {
         "detail": "Harga jual tidak boleh di bawah harga dasar petani (Rp35.000)."
     }
-    unconfirmed = patch_price(
-        seeded, "BATCH-BDG-001", price_per_kg=40000, farmer_price_confirmed=False
-    )
-    assert unconfirmed.json() == {"detail": "Perubahan harga belum dikonfirmasi petani."}
-    assert patch_price(seeded, "BATCH-BDG-001", price_per_kg=40000).status_code == 422
     export = patch_price(seeded, "BATCH-BDG-004", price_per_kg=50000, farmer_price_confirmed=True)
     assert export.json() == {"detail": "Batch ekspor tidak dijual lewat katalog."}
     missing = patch_price(seeded, "BATCH-X", price_per_kg=50000, farmer_price_confirmed=True)

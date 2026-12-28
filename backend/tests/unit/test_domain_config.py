@@ -30,7 +30,6 @@ def test_pricing_values_and_sorted_tiers(cfg: DomainConfig) -> None:
     assert pr.normal_price_per_kg[Grade.A] == 55000
     assert pr.export_price_per_kg[Grade.B] == 36000
     assert [(t.max_hours, t.discount_percent) for t in pr.flash_sale_tiers] == [
-        (24.0, Decimal("40")),
         (48.0, Decimal("30")),
         (96.0, Decimal("20")),
     ]
@@ -42,15 +41,14 @@ def test_pricing_values_and_sorted_tiers(cfg: DomainConfig) -> None:
     assert pr.premium_share_history == tuple(
         Decimal(x) for x in ("0.55", "0.62", "0.58", "0.65", "0.60")
     )
-    assert pr.escalation_step_percent == Decimal("5.0")
-    assert pr.escalation_max_iterations == 20
+    assert pr.susut_share_history == (Decimal("0.1"),) * 5
 
 
 def test_tiers_sorted_even_if_yaml_unsorted() -> None:
     params = load_domain_params()
     params["pricing"]["flash_sale_discount_tiers"]["tiers"].reverse()
     built = DomainConfig.from_params(params)
-    assert [t.max_hours for t in built.pricing.flash_sale_tiers] == [24.0, 48.0, 96.0]
+    assert [t.max_hours for t in built.pricing.flash_sale_tiers] == [48.0, 96.0]
 
 
 def test_allocation_orders_planning_values(cfg: DomainConfig) -> None:

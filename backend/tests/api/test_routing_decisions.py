@@ -35,7 +35,7 @@ def test_redecision_from_export_rebuilds_schedule(seeded: TestClient, make_batch
     batch = make_batch("EKSPOR", maturity_level="SIAP_EKSPOR")
     body = decide(seeded, (batch["batch_id"], "COLD_STORAGE")).json()[0]
     assert body["category"] == "PREMIUM"
-    assert len(body["flash_sale_schedule"]) == 3
+    assert len(body["flash_sale_schedule"]) == 2
     assert body["remaining_shelf_life_hours"] == 240.0
 
 

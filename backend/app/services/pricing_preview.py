@@ -1,6 +1,6 @@
 """Pratinjau harga (BR-01, BR-18, BR-21); tidak menyimpan apa pun.
 
-``floor = biaya + margin``; rekomendasi = rumus batas atas; harga final bebas di atas floor.
+``floor = biaya + margin``; rekomendasi = harga aman minimum; harga final bebas di atas floor.
 """
 
 from app.core.params import load_domain_config
@@ -9,6 +9,7 @@ from app.domain.pricing import (
     evaluate_final_price,
     floor_price,
     format_rupiah,
+    margin_projection,
     recommend_price,
 )
 from app.schemas.batch import BreakdownOut, PricePreviewIn, PricePreviewOut
@@ -22,6 +23,7 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
     rec = recommend_price(data.grade, floor, cfg)
     check = evaluate_final_price(data.final_price_per_kg, rec)
     schedule = build_flash_sale_schedule(check.final_price_per_kg, floor, cfg.flash_sale_tiers)
+    margin = margin_projection(check.final_price_per_kg, floor, cfg)
     message = url = None
     if data.farmer_phone:
         greeting = f"Halo Bapak/Ibu {data.farmer_name}" if data.farmer_name else "Halo Bapak/Ibu"
@@ -30,9 +32,9 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
         )
         message = (
             f"{greeting}, untuk stroberi Grade {data.grade.value}: harga dasar "
-            f"{format_rupiah(floor)}/kg, harga jual {format_rupiah(check.final_price_per_kg)}/kg, "
-            f"diskon flash sale bertahap menyusul sisa umur simpan ({discounts}, tidak pernah di "
-            "bawah harga dasar). Apakah Bapak/Ibu setuju?"
+            f"{format_rupiah(floor)}/kg dibayarkan untuk seluruh setoran. Harga jual "
+            f"{format_rupiah(check.final_price_per_kg)}/kg, diskon flash sale bertahap menyusul "
+            f"sisa umur simpan ({discounts}, tidak pernah di bawah harga dasar)."
         )
         url = whatsapp_url(data.farmer_phone, message)
     return PricePreviewOut(
@@ -40,7 +42,10 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
         floor_price_per_kg=floor,
         market_reference_price_per_kg=rec.market_reference_price_per_kg,
         recommended_price_per_kg=rec.recommended_price_per_kg,
+        minimum_safe_price_per_kg=rec.recommended_price_per_kg,
         final_price_per_kg=check.final_price_per_kg,
+        expected_margin_per_kg=margin.expected_per_kg,
+        worst_margin_per_kg=margin.worst_per_kg,
         is_feasible=rec.is_feasible,
         breakdown=BreakdownOut(
             forecast_method=rec.forecast_method,
@@ -51,7 +56,11 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
             p_flash_price_per_kg=rec.p_flash_price_per_kg,
             c_logistik_per_kg=rec.c_logistik_per_kg,
             c_operasional_per_kg=rec.c_operasional_per_kg,
-            escalation_steps=rec.escalation_steps,
+            escalation_steps=0,
+            break_even_price_per_kg=rec.break_even_price_per_kg,
+            discount_safe_price_per_kg=rec.discount_safe_price_per_kg,
+            premium_share_history=[float(x) for x in rec.premium_share_history],
+            susut_share_history=[float(x) for x in rec.susut_share_history],
         ),
         flash_sale_schedule=[tier_to_dict(t) for t in schedule],
         warnings=list(rec.warnings + check.warnings),

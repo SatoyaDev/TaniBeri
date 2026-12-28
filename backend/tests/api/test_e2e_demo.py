@@ -152,4 +152,6 @@ def test_alur_demo_utuh(client: TestClient) -> None:
     )
     per_kg = (Decimal(cost) / carried).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     assert summary["logistics_cost_per_kg"] == per_kg
-    assert summary["farmer_payable_total"] == before["farmer_payable_total"] + owed
+    # Seluruh setoran sudah dihitung sejak diterima; penjualan hanya memindahkan dari stok.
+    assert summary["farmer_payable_total"] == before["farmer_payable_total"]
+    assert summary["farmer_payable_unsold"] == before["farmer_payable_unsold"] - owed

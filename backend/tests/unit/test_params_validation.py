@@ -82,7 +82,7 @@ def test_top_tier_must_equal_flash_sale_threshold(params: dict[str, Any]) -> Non
 
 
 def test_duplicate_tier_max_hours_is_rejected(params: dict[str, Any]) -> None:
-    params["pricing"]["flash_sale_discount_tiers"]["tiers"][1]["max_hours"] = 24
+    params["pricing"]["flash_sale_discount_tiers"]["tiers"][1]["max_hours"] = 48
     with pytest.raises(ValueError, match="duplikat"):
         validate_domain_params(params)
 
@@ -194,17 +194,9 @@ def test_reference_flash_discount_must_be_within_0_100(params: dict[str, Any], b
         validate_domain_params(params)
 
 
-def test_negative_escalation_step_is_rejected(params: dict[str, Any]) -> None:
-    params["pricing"]["price_escalation"]["step_percent"]["value"] = -1
-    with pytest.raises(ValueError, match="escalation_step_percent"):
-        validate_domain_params(params)
-
-
-def test_negative_escalation_iterations_rejected_but_zero_is_valid(params: dict[str, Any]) -> None:
-    params["pricing"]["price_escalation"]["max_iterations"]["value"] = 0
-    validate_domain_params(params)  # nol sah: eskalasi dimatikan
-    params["pricing"]["price_escalation"]["max_iterations"]["value"] = -1
-    with pytest.raises(ValueError, match="escalation_max_iterations"):
+def test_susut_history_out_of_range_is_rejected(params: dict[str, Any]) -> None:
+    params["pricing"]["sales_forecast"]["susut_share_history"]["values"] = [1.2]
+    with pytest.raises(ValueError, match="susut_share_history"):
         validate_domain_params(params)
 
 

@@ -45,7 +45,7 @@ Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 + Alembic, Neon PostgreSQL (`p
 | BR-06 | Umur simpan dua fase (luar: suhu BMKG/fallback; dalam: suhu fasilitas). Semantik rumus ada di komentar `domain_params.yaml`. |
 | BR-07 | `grade` dan `maturity_level` dua atribut terpisah. |
 | BR-08 | Setiap panggilan *tool* agen dicatat di `tool_calls` dan `ai_tool_logs`. |
-| BR-09 | `hub_net_margin_per_kg = harga - floor - biaya_per_kg`; boleh negatif. Hub dikelola **kelompok tani**: nilai ini menjadi tambahan **kas kelompok**; petani menerima `floor` untuk kg terjual. |
+| BR-09 | `hub_net_margin_per_kg` = proyeksi margin **kas kelompok** per kg setoran pada harga final (rumus di kontrak); boleh negatif. Petani menerima `floor` untuk seluruh setoran. |
 | BR-10 | `/api/catalog` tidak boleh memuat `floor_price_per_kg`, `upper_bound_price_per_kg`, `production_cost_per_kg`, `farmer_margin_per_kg`. |
 | BR-11 | Satu pesanan satu stop. Alokasi campuran = stop di leg `RETURN`; beri `warnings` bila sisa umur saat tiba di bawah `min_remaining_on_arrival_hours`. |
 | BR-12 | Muatan tiap titik tidak melebihi `capacity_kg` armada. |
@@ -54,16 +54,16 @@ Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 + Alembic, Neon PostgreSQL (`p
 | BR-15 | **Lihat kontrak §3 BR-15 dan §4.1 (tabel state machine).** Inti: `dispatch` mode ketat; "muatan HUB" = pesanan yang punya baris `LOAD` di stop `HUB`; `SELESAI` hanya oleh pembeli via `confirm-receipt` dan hanya setelah `arrived_at` terisi. |
 | BR-16 | **Lihat kontrak.** `PRE_ORDER` khusus `PREMIUM` (seluruh item), `wa.me`, `confirm-negotiation` multi-item, *backfill* alokasi. Diabaikan perencana rute sampai terkonfirmasi. |
 | BR-17 | `REGULER`: lead time **per kategori** dari YAML (dummy `PREMIUM` 2 hari, `FLASH_SALE` 0 hari); pesanan campuran memakai nilai terbesar. |
-| BR-18 | **Lihat kontrak.** Rekomendasi = rumus batas atas dengan `p_premium` dari *exponential smoothing*; bila `< floor`, `P_premium` dinaikkan bertahap (placeholder Yogi); floor → rekomendasi → harga final bebas; satu-satunya batas keras adalah floor; di atas rekomendasi hanya `warnings`. `price-preview` **wajib** dan tidak menyimpan apa pun. |
+| BR-18 | **Lihat kontrak.** Rekomendasi = **harga aman minimum** dari floor, biaya, serta prakiraan porsi premium/susut (*exponential smoothing*, riwayat dummy) dan diskon terdalam; floor → harga aman → harga pasar → harga final bebas; satu-satunya batas keras adalah floor; di bawah harga aman hanya `warnings`. `price-preview` **wajib** dan tidak menyimpan apa pun. |
 | BR-19 | **Lihat kontrak.** Invarian `weight_kg = available_kg + Σ(semua alokasi, termasuk pesanan SELESAI) + total_shrinkage_kg + total_offline_sold_kg`. Baris alokasi tidak pernah dihapus. Surplus ditolak. **Tanpa *top-up* FEFO.** Subtotal dihitung dari `actual_kg`. |
 | BR-20 | `generate` hanya merutekan pesanan yang seluruh item-nya teralokasi penuh; selain itu masuk `unassigned_items`. |
-| BR-21 | **Lihat kontrak.** `flash_sale_schedule` dibuat saat setoran (snapshot per batch) dan disetujui petani **sekali di muka** (`farmer_price_confirmed`). Penurunan tier otomatis tidak butuh konfirmasi ulang; `PATCH .../price` manual wajib konfirmasi lagi. |
+| BR-21 | **Lihat kontrak.** `flash_sale_schedule` dibuat saat setoran (snapshot per batch), tier 30% (≤48 jam) dan 20% (≤96 jam), tidak pernah di bawah floor. Tanpa konfirmasi petani. |
 | BR-22 | **Lihat kontrak.** `SANGAT_MATANG` yang melewati `sangat_matang_max_hours_at_hub` hanya mendapat `hub_advisory`; keputusan pengelola: `routing-decisions` ke `COLD_STORAGE`, biarkan, atau `offline-sale`. **Agen tidak memindahkan otomatis.** |
 | BR-23 | **Lihat kontrak. Aturan keras.** Stok yang sisa umur terproyeksinya (dikurangi `transit_shelf_life_loss_hours`) di bawah `min_remaining_on_arrival_hours` => `is_sellable: false`: keluar dari katalog dan alokasi FEFO, pesanan ditolak `400`. |
 | BR-24 | **Lihat kontrak.** Batch baru `MENUNGGU_KEPUTUSAN_ALOKASI` (tidak masuk katalog/rencana). Rekomendasi rute dihitung deterministik; **LLM hanya boleh memilih rute `feasible: true` yang skornya dalam `tie_margin_percent` dan menulis `summary`; tidak boleh memilih atau mengubah angka/rute di luar pagar itu.** Pengelola memutuskan lewat `POST /api/batches/routing-decisions`. |
 | BR-25 | **Lihat kontrak.** Draf rencana pengiriman dibuat otomatis oleh sistem dari `pickup_deadline` + `planning_horizon_hours`; pemicu: keputusan alokasi, pesanan, `advance-time`, `demo/reset`. LLM menjelaskan di latar belakang dan tidak mengubah angka rute/biaya. |
 | BR-26 | **Lihat kontrak.** Stok katalog dan alokasi dihitung pada tanggal kirim paling awal per kategori (`PREMIUM` H+2 hanya dari *cold storage*; `FLASH_SALE` hari ini dari hub); rekomendasi alokasi memakai horizon yang sama (`CUKUP_MATANG` praktis ke `COLD_STORAGE`). |
-| BR-27 | **Lihat kontrak.** Nota petani (`GET /api/farmer-statements`), kas kelompok tani dan ringkasan dampak (`GET /api/impact-summary`): hanya pencatatan dan tampilan. **Jangan** membangun pembagian kas, pembukuan, atau pembayaran; itu urusan kelompok tani. Angka dampak berlabel estimasi simulasi, baseline dari YAML `impact`. |
+| BR-27 | **Lihat kontrak.** Nota petani (`GET /api/farmer-statements`), kas kelompok tani dan ringkasan dampak (`GET /api/impact-summary`): hanya pencatatan dan tampilan; hak petani = `floor` × seluruh setoran. **Jangan** membangun pembagian kas, pembukuan, atau pembayaran; itu urusan kelompok tani. Angka dampak berlabel estimasi simulasi, baseline dari YAML `impact`. |
 
 ## 5. Aturan arsitektur dan kode
 

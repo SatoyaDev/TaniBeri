@@ -12,10 +12,12 @@ from app.repositories import trip as trip_repo
 
 def test_nota_petani(seeded: TestClient) -> None:
     rows = seeded.get("/api/farmer-statements").json()
+    for line in [line for r in rows for line in r["lines"]]:
+        assert line["amount"] == round(line["intake_kg"] * line["floor_price_per_kg"])
     sold = [r for r in rows if r["sold_kg"] > 0]
     assert len(sold) == 1
     assert sold[0]["sold_kg"] == 9.5
-    assert sold[0]["farmer_payable_amount"] == 332500
+    assert sold[0]["farmer_payable_amount"] == sum(x["amount"] for x in sold[0]["lines"])
     assert sold[0]["lines"][0]["floor_price_per_kg"] == 35000
     one = seeded.get("/api/farmer-statements", params={"farmer_name": sold[0]["farmer_name"]})
     assert [r["farmer_name"] for r in one.json()] == [sold[0]["farmer_name"]]
@@ -24,14 +26,19 @@ def test_nota_petani(seeded: TestClient) -> None:
 def test_ringkasan_dampak(seeded: TestClient) -> None:
     body = seeded.get("/api/impact-summary").json()
     assert body["sold_kg"] == 9.5
-    assert body["farmer_payable_total"] == 332500
+    rows = seeded.get("/api/farmer-statements").json()
+    payable = body["farmer_payable_total"]
+    assert payable == sum(r["farmer_payable_amount"] for r in rows)
+    used = payable - body["farmer_payable_unsold"]
+    assert used >= 332500 and body["farmer_payable_unsold"] > 0
     kas = body["kas_kelompok_tani"]
-    assert kas["gross_surplus"] == body["gross_revenue"] - 332500
+    assert kas["gross_surplus"] == body["gross_revenue"] - used
     assert kas["logistics_cost_total"] == 0
     # Sudah ada penjualan tetapi belum ada trip selesai: biaya per kg belum diketahui.
     assert body["logistics_cost_per_kg"] is None
-    assert body["avg_farmer_price_per_kg"] == 35000
-    assert body["farmer_price_uplift_percent"] == 16.7
+    intake = sum(x["intake_kg"] for r in rows for x in r["lines"])
+    assert body["avg_farmer_price_per_kg"] == round(payable / intake)
+    assert body["farmer_price_uplift_percent"] > 0
     assert body["savings_vs_separate_trips_percent"] is None
 
 

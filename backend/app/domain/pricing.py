@@ -1,26 +1,25 @@
-"""Mesin harga: harga dasar, rekomendasi BR-18, margin BR-09, dan jadwal flash sale BR-21.
+"""Mesin harga: harga dasar, harga aman minimum BR-18, margin BR-09, flash sale BR-21.
 
 Fungsi murni (tanpa I/O). Semua parameter berasal dari ``PricingConfig`` (YAML).
 Uang selalu ``int`` rupiah; hitungan antara memakai ``Decimal`` yang dibuat dari string
 agar pembulatan ``ROUND_HALF_UP`` deterministik (kontrak §1, BR-14).
 
-Alur harga (BR-01, BR-18): ``floor`` (batas bawah mutlak) -> ``rekomendasi`` -> ``harga final``.
+Alur harga (BR-01, BR-18): ``floor`` -> ``harga aman minimum`` -> ``harga final``.
 
-* **Floor (BR-01):** ``floor = biaya_produksi + margin_petani``. Margin petani ditentukan
-  sepenuhnya oleh petani dan membentuk floor; sistem tidak mengubah atau menyarankannya.
-* **Rekomendasi / batas atas (BR-18)**::
+* **Floor (BR-01):** ``floor = biaya_produksi + margin_petani``. Dibayarkan ke petani untuk
+  seluruh kg yang disetor (BR-27), jadi susut ditanggung kas kelompok.
+* **Harga aman minimum (BR-18)**, per kg setoran::
 
-      upper_bound = P_premium*p_premium + P_flash*p_flash - C_logistik - C_operasional
-      P_flash     = P_premium * (1 - diskon_referensi/100)
-      p_premium   = forecast exponential smoothing (dibulatkan 4 desimal)
-      p_flash     = 1 - p_premium - p_susut
+      n = porsi laku harga normal, s = porsi susut  (exponential smoothing atas riwayat)
+      k = 1 - n - s (porsi flash sale), C = logistik + operasional, d = diskon terdalam
+      M = max( (floor + C*(n+k)) / (n + (1-d)*k),  floor / (1-d) )
 
-  Bila ``upper_bound < floor``, ``P_premium`` dinaikkan bertahap (``escalate_market_price``)
-  dan semuanya (termasuk ``P_flash``) dihitung ulang. Bila iterasi habis: ``is_feasible=False``
-  dan rekomendasi = floor. Mekanisme kenaikan itu **placeholder** menunggu Yogi dan hanya
-  berada di satu fungsi.
-* **Harga final:** bebas, satu-satunya batas keras adalah floor; di atas rekomendasi hanya
-  ``warnings``.
+  Suku pertama: kas impas. Suku kedua: diskon terdalam tidak menyentuh floor.
+* **Harga final:** ditolak di bawah floor; di bawah ``M`` hanya ``warnings``.
+* **Margin kas per kg setoran (BR-09)**::
+
+      perkiraan = n*P + k*max((1-d)*P, floor) - floor - C*(n+k)
+      terburuk  = (n+k)*max((1-d)*P, floor)   - floor - C*(n+k)   (semua laku diskon terdalam)
 * **Jadwal flash sale (BR-21):** ``harga_tier = max(ROUND_HALF_UP(final*(1-diskon/100)), floor)``.
 """
 
@@ -48,7 +47,7 @@ class PriceBelowFloorError(DomainRuleError):
 
 @dataclass(frozen=True)
 class PriceRecommendation:
-    """Hasil rekomendasi harga + rincian ``breakdown`` untuk ``price-preview`` (kontrak §6.2)."""
+    """Harga aman minimum (``recommended_price_per_kg``) beserta rinciannya (kontrak §6.2)."""
 
     grade: Grade
     floor_price_per_kg: int
@@ -61,7 +60,10 @@ class PriceRecommendation:
     p_susut: Decimal
     c_logistik_per_kg: int
     c_operasional_per_kg: int
-    escalation_steps: int
+    break_even_price_per_kg: int
+    discount_safe_price_per_kg: int
+    premium_share_history: tuple[Decimal, ...]
+    susut_share_history: tuple[Decimal, ...]
     is_feasible: bool
     is_at_floor_price: bool
     forecast_method: str
@@ -70,11 +72,19 @@ class PriceRecommendation:
 
 @dataclass(frozen=True)
 class FinalPriceCheck:
-    """Hasil pengecekan harga final terhadap floor dan rekomendasi."""
+    """Hasil pengecekan harga final terhadap floor dan harga aman minimum."""
 
     final_price_per_kg: int
     is_at_floor_price: bool
     warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MarginProjection:
+    """Margin kas per kg setoran (BR-09); boleh negatif."""
+
+    expected_per_kg: int
+    worst_per_kg: int
 
 
 @dataclass(frozen=True)
@@ -150,76 +160,94 @@ def forecast_premium_share(history: Sequence[Decimal], alpha: Decimal) -> Decima
     return exponential_smoothing(history, alpha).quantize(_FOUR_PLACES, rounding=ROUND_HALF_UP)
 
 
-# --- rekomendasi BR-18 ---------------------------------------------------------------------
+# --- harga aman minimum BR-18 ----------------------------------------------------------------
 
 
-def escalate_market_price(base_price: Decimal, step: int, step_percent: Decimal) -> Decimal:
-    """MEKANISME KENAIKAN P_premium (PLACEHOLDER menunggu mekanisme final Yogi).
+@dataclass(frozen=True)
+class _Shares:
+    """Porsi per kg setoran: laku normal, laku flash sale, susut."""
 
-    Bertingkat majemuk: ``P = base * (1 + step_percent/100) ** step``. Hanya fungsi ini yang
-    diganti bila Yogi menetapkan mekanisme lain; kontrak dan pemanggilnya tidak berubah.
-    """
-    return base_price * (Decimal(1) + step_percent / Decimal(100)) ** step
+    premium: Decimal
+    flash: Decimal
+    susut: Decimal
+
+
+def _shares(cfg: PricingConfig) -> _Shares:
+    """Prakiraan porsi dari riwayat; susut memakai ``p_susut`` bila riwayat belum ada."""
+    premium = forecast_premium_share(cfg.premium_share_history, cfg.forecast_alpha)
+    susut = (
+        forecast_premium_share(cfg.susut_share_history, cfg.forecast_alpha)
+        if cfg.susut_share_history
+        else cfg.p_susut
+    )
+    return _Shares(premium, Decimal(1) - premium - susut, susut)
+
+
+def _deepest_factor(cfg: PricingConfig) -> Decimal:
+    """``1 - d`` dengan ``d`` = diskon flash sale terdalam."""
+    deepest = max(t.discount_percent for t in cfg.flash_sale_tiers)
+    return Decimal(1) - deepest / Decimal(100)
+
+
+def _costs_per_kg(floor_price_per_kg: int, shares: _Shares, cfg: PricingConfig) -> Decimal:
+    """Floor untuk seluruh setoran + biaya angkut dan operasional untuk kg yang terjual."""
+    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg
+    return Decimal(floor_price_per_kg) + overhead * (shares.premium + shares.flash)
 
 
 def recommend_price(
     grade: Grade, floor_price_per_kg: int, cfg: PricingConfig
 ) -> PriceRecommendation:
-    """Rekomendasi harga premium per grade (BR-18) dengan pengecekan floor (BR-01).
-
-    ``upper_bound`` dihitung dari ``Decimal`` penuh sebelum pembulatan, dan ``p_premium``
-    sudah dibulatkan 4 desimal. Pada eskalasi >= 2 langkah, hasilnya bisa berselisih Rp1
-    dari hitungan tangan yang memakai angka tampilan (``adjusted_market_price_per_kg`` dan
-    ``p_flash_price_per_kg`` yang sudah dibulatkan ke rupiah).
-    """
-    p_premium = forecast_premium_share(cfg.premium_share_history, cfg.forecast_alpha)
-    p_flash = Decimal(1) - p_premium - cfg.p_susut
-    flash_factor = Decimal(1) - cfg.p_flash_reference_discount_percent / Decimal(100)
-    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg
-    base_price = Decimal(cfg.normal_price_per_kg[grade])
-    floor_dec = Decimal(floor_price_per_kg)
-
-    step = 0
-    while True:
-        market = escalate_market_price(base_price, step, cfg.escalation_step_percent)
-        flash_price = market * flash_factor
-        upper_bound = market * p_premium + flash_price * p_flash - overhead
-        if upper_bound >= floor_dec:
-            is_feasible = True
-            break
-        if step >= cfg.escalation_max_iterations:
-            is_feasible = False
-            break
-        step += 1
+    """Harga aman minimum (BR-18): ``max(syarat impas, syarat diskon)``."""
+    shares = _shares(cfg)
+    factor = _deepest_factor(cfg)
+    break_even = round_half_up(
+        _costs_per_kg(floor_price_per_kg, shares, cfg) / (shares.premium + factor * shares.flash)
+    )
+    discount_safe = round_half_up(Decimal(floor_price_per_kg) / factor)
+    safe = max(break_even, discount_safe)
+    market = cfg.normal_price_per_kg[grade]
 
     warnings: tuple[str, ...] = ()
-    if is_feasible:
-        recommended = round_half_up(upper_bound)  # upper_bound >= floor (bilangan bulat)
-    else:
-        recommended = floor_price_per_kg
+    if safe > market:
         warnings = (
-            f"Rekomendasi tidak dapat mencapai harga dasar setelah {step} kali kenaikan harga "
-            f"acuan; rekomendasi dinaikkan ke harga dasar {format_rupiah(floor_price_per_kg)}.",
+            f"Harga aman minimum {format_rupiah(safe)} lebih tinggi daripada harga pasar "
+            f"{format_rupiah(market)}; stroberi mungkin sulit laku.",
         )
-
+    reference = Decimal(1) - cfg.p_flash_reference_discount_percent / Decimal(100)
     return PriceRecommendation(
         grade=grade,
         floor_price_per_kg=floor_price_per_kg,
-        market_reference_price_per_kg=cfg.normal_price_per_kg[grade],
-        adjusted_market_price_per_kg=round_half_up(market),
-        p_flash_price_per_kg=round_half_up(flash_price),
-        recommended_price_per_kg=recommended,
-        p_premium=p_premium,
-        p_flash=p_flash,
-        p_susut=cfg.p_susut,
+        market_reference_price_per_kg=market,
+        adjusted_market_price_per_kg=market,
+        p_flash_price_per_kg=round_half_up(market * reference),
+        recommended_price_per_kg=safe,
+        p_premium=shares.premium,
+        p_flash=shares.flash,
+        p_susut=shares.susut,
         c_logistik_per_kg=cfg.c_logistik_per_kg,
         c_operasional_per_kg=cfg.c_operasional_per_kg,
-        escalation_steps=step,
-        is_feasible=is_feasible,
-        is_at_floor_price=recommended == floor_price_per_kg,
+        break_even_price_per_kg=break_even,
+        discount_safe_price_per_kg=discount_safe,
+        premium_share_history=cfg.premium_share_history,
+        susut_share_history=cfg.susut_share_history,
+        is_feasible=safe <= market,
+        is_at_floor_price=safe == floor_price_per_kg,
         forecast_method=FORECAST_METHOD,
         warnings=warnings,
     )
+
+
+def margin_projection(
+    price_per_kg: int, floor_price_per_kg: int, cfg: PricingConfig
+) -> MarginProjection:
+    """Margin kas per kg setoran (BR-09) pada harga final ``price_per_kg``."""
+    shares = _shares(cfg)
+    flash_price = max(Decimal(price_per_kg) * _deepest_factor(cfg), Decimal(floor_price_per_kg))
+    costs = _costs_per_kg(floor_price_per_kg, shares, cfg)
+    expected = shares.premium * price_per_kg + shares.flash * flash_price - costs
+    worst = (shares.premium + shares.flash) * flash_price - costs
+    return MarginProjection(round_half_up(expected), round_half_up(worst))
 
 
 def evaluate_final_price(
@@ -227,21 +255,18 @@ def evaluate_final_price(
 ) -> FinalPriceCheck:
     """Memeriksa harga final (BR-01, BR-18).
 
-    ``None`` -> ``max(rekomendasi, floor)``. Di bawah floor -> ``PriceBelowFloorError``.
-    Di atas rekomendasi diizinkan dan hanya memberi ``warnings``.
+    ``None`` -> harga aman minimum. Di bawah floor -> ``PriceBelowFloorError``.
+    Di bawah harga aman minimum diizinkan dan hanya memberi ``warnings``.
     """
-    final = (
-        max(rec.recommended_price_per_kg, rec.floor_price_per_kg)
-        if final_price_per_kg is None
-        else final_price_per_kg
-    )
+    safe = rec.recommended_price_per_kg
+    final = safe if final_price_per_kg is None else final_price_per_kg
     if final < rec.floor_price_per_kg:
         raise PriceBelowFloorError(rec.floor_price_per_kg)
     warnings: tuple[str, ...] = ()
-    if final > rec.recommended_price_per_kg:
+    if final < safe:
         warnings = (
-            f"Harga final {format_rupiah(final)} berada di atas rekomendasi "
-            f"{format_rupiah(rec.recommended_price_per_kg)}.",
+            f"Harga final {format_rupiah(final)} di bawah harga aman minimum "
+            f"{format_rupiah(safe)}; hub berpotensi rugi.",
         )
     return FinalPriceCheck(
         final_price_per_kg=final,
