@@ -130,20 +130,25 @@ export default function UpdatePriceModal({
       aria-labelledby="update-price-modal-title"
     >
       <div
-        className="max-w-[540px] w-full bg-white rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5 my-auto"
+        className="max-w-[540px] w-full bg-white rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5 my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
         <header>
           <h2
             id="update-price-modal-title"
-            className="font-display font-semibold text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
+            className="font-display font-semibold text-[24px] md:text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
           >
             Ubah Harga
           </h2>
-          <p className="mt-1 font-mono text-[12px] text-[#44474B]">
-            {batch.batch_id} · {batch.farmer_name} ·{' '}
-            {getCategorySubtitle(batch)}
+          <p className="mt-1 font-mono text-[12px] leading-relaxed md:leading-normal text-[#44474B]">
+            <span className="block md:inline">{batch.batch_id}</span>
+            <span className="hidden md:inline"> · </span>
+            <span className="block md:inline">{batch.farmer_name}</span>
+            <span className="hidden md:inline"> · </span>
+            <span className="block md:inline">
+              {getCategorySubtitle(batch)}
+            </span>
           </p>
         </header>
 
@@ -162,7 +167,7 @@ export default function UpdatePriceModal({
               type="text"
               readOnly
               value={formatRupiah(batch.recommended_price_per_kg)}
-              className="w-full h-[42px] rounded-lg border border-[#D8DCE2] bg-white px-3.5 text-[13.5px] font-mono text-[#141A21] focus:outline-none"
+              className="w-full h-[42px] rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] md:bg-white px-3.5 text-[13.5px] font-mono text-[#141A21] focus:outline-none"
             />
           </div>
 
@@ -176,7 +181,7 @@ export default function UpdatePriceModal({
             </label>
             <div
               className={[
-                'flex items-center h-[42px] rounded-lg border bg-white px-3.5 focus-within:border-[#004E5E] transition-colors',
+                'flex items-center h-[42px] rounded-lg border bg-[#EFF1F4] md:bg-white px-3.5 focus-within:border-[#004E5E] transition-colors',
                 isBelowFloor ? 'border-[#AE2D3F]' : 'border-[#D8DCE2]',
               ].join(' ')}
             >
@@ -240,13 +245,13 @@ export default function UpdatePriceModal({
             </p>
           ) : null}
 
-          {/* Tombol kanan bawah: Batal (putih) + Simpan Harga (solid Berry) */}
-          <div className="pt-2 flex items-center justify-end gap-2.5">
+          {/* Tombol kanan bawah: 2 kolom sejajar di mobile, rata kanan di >= md */}
+          <div className="pt-2 grid grid-cols-2 gap-2.5 w-full md:flex md:w-auto md:items-center md:justify-end">
             <Button
               variant="secondary"
               disabled={saving}
               onClick={onClose}
-              className="rounded-lg px-5 py-2.5 text-[13px] font-medium"
+              className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13px] font-medium"
             >
               Batal
             </Button>
@@ -261,7 +266,7 @@ export default function UpdatePriceModal({
                 isBelowFloor ||
                 !parsedPrice
               }
-              className="rounded-lg px-5 py-2.5 text-[13px] font-medium"
+              className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13px] font-medium"
             >
               Simpan Harga
             </Button>

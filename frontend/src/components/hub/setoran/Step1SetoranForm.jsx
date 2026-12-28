@@ -79,279 +79,224 @@ export default function Step1SetoranForm({
   onCancel,
   onNext,
 }) {
-  const [expandedRowId, setExpandedRowId] = useState(() => rows[0]?.id ?? null)
-
-  const activeExpandedId = rows.some((row) => row.id === expandedRowId)
-    ? expandedRowId
-    : (rows[0]?.id ?? null)
-
-  const handleMobileAddRow = () => {
-    const createdId = onAddRow()
-    if (createdId !== undefined && createdId !== null) {
-      setExpandedRowId(createdId)
-    }
-  }
-
-  const handleMobileNext = () => {
-    const firstInvalid = rows.find((row) => {
-      const weight = Number(row.weight_kg)
-      const hasInvalidDate =
-        row.export_handover_date &&
-        todayWita &&
-        row.export_handover_date < todayWita
-      const hasInvalidPhone = !/\d/.test(String(row.farmer_phone || ''))
-      return (
-        !String(row.farmer_name || '').trim() ||
-        hasInvalidPhone ||
-        !Number.isFinite(weight) ||
-        weight <= 0 ||
-        hasInvalidDate
-      )
-    })
-    if (firstInvalid) {
-      setExpandedRowId(firstInvalid.id)
-    }
-    onNext()
-  }
-
   return (
     <>
-      {/* Tampilan Mobile (< md) */}
-      <div className="md:hidden space-y-3.5 pb-28">
-        <p className="text-xs text-[#44474B]">
-          Catat petani, nomor WhatsApp, grade, kematangan, dan jumlah setoran.
-        </p>
+      {/* Tampilan Mobile (< md) sesuai Figma High-Fi 2128:325 — semua baris terbuka & tombol aksi inline */}
+      <div className="md:hidden space-y-4">
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 space-y-4">
+          <h2 className="text-[16px] font-semibold text-[#141A21] border-b border-[#D8DCE2] pb-3">
+            Setoran panen petani
+          </h2>
 
-        <div className="space-y-3">
-          {rows.map((row, index) => {
-            const err = rowErrors[row.id] || {}
-            const isExpanded = row.id === activeExpandedId
-            const hasRowError = Object.keys(err).length > 0
-
-            if (!isExpanded) {
-              const maturityLabel =
-                MATURITY_LABELS[row.maturity_level] || row.maturity_level
-              const weightLabel = row.weight_kg ? `${row.weight_kg} kg` : '0 kg'
+          <div className="space-y-3.5">
+            {rows.map((row, index) => {
+              const err = rowErrors[row.id] || {}
               return (
-                <section
+                <div
                   key={row.id}
-                  className={[
-                    'rounded-xl border bg-white px-4 py-3.5 flex items-center justify-between gap-3',
-                    hasRowError ? 'border-[#AE2D3F]' : 'border-[#D8DCE2]',
-                  ].join(' ')}
+                  className="rounded-xl border border-[#D8DCE2] bg-[#F7F8FA] p-4 space-y-3"
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#141A21] truncate">
-                      Setoran {index + 1} ·{' '}
-                      {String(row.farmer_name || '').trim() || 'Belum diisi'}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#44474B] truncate">
-                      Grade {row.grade} · {maturityLabel} ·{' '}
-                      <span className="font-mono">{weightLabel}</span>
-                    </p>
-                    {hasRowError ? (
-                      <p className="mt-1 text-[11px] font-medium text-[#AE2D3F]">
-                        Data perlu dilengkapi
+                  {/* Nama petani */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-[#44474B]">
+                      Nama petani
+                    </label>
+                    <input
+                      type="text"
+                      value={row.farmer_name}
+                      placeholder={
+                        index === 0 ? 'I Wayan Sudarma' : 'Nama petani'
+                      }
+                      aria-label={`Nama petani setoran ${index + 1}`}
+                      onChange={(event) =>
+                        onUpdateRow(row.id, 'farmer_name', event.target.value)
+                      }
+                      className={[
+                        'w-full h-[40px] rounded-lg border bg-white px-3 text-sm text-[#141A21] placeholder:text-[#44474B]/60 focus:outline-none focus:border-[#004E5E]',
+                        err.farmer_name
+                          ? 'border-[#AE2D3F]'
+                          : 'border-[#D8DCE2]',
+                      ].join(' ')}
+                    />
+                    {err.farmer_name ? (
+                      <p className="text-[11px] font-medium text-[#AE2D3F]">
+                        {err.farmer_name}
                       </p>
                     ) : null}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setExpandedRowId(row.id)}
-                    className="shrink-0 text-xs font-semibold text-[#004E5E] px-2.5 py-1 rounded-lg hover:bg-[#EFF1F4]"
-                  >
-                    Ubah
-                  </button>
-                </section>
-              )
-            }
-
-            return (
-              <section
-                key={row.id}
-                className="rounded-xl border border-[#D8DCE2] bg-white p-4 space-y-3.5"
-              >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#EFF1F4]">
-                  <h2 className="text-sm font-semibold text-[#141A21]">
-                    Setoran {index + 1}
-                  </h2>
-                  {rows.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRow(row.id)}
-                      className="text-xs font-medium text-[#44474B] hover:text-[#AE2D3F] px-2 py-1 rounded-lg hover:bg-[#FDEAE9]"
-                    >
-                      Hapus
-                    </button>
-                  ) : null}
-                </div>
-
-                {/* Nama petani */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-[#44474B]">
-                    Nama petani
-                  </label>
-                  <input
-                    type="text"
-                    value={row.farmer_name}
-                    placeholder={
-                      index === 0 ? 'I Wayan Sudarma' : 'Nama petani'
-                    }
-                    aria-label={`Nama petani setoran ${index + 1}`}
-                    onChange={(event) =>
-                      onUpdateRow(row.id, 'farmer_name', event.target.value)
-                    }
-                    className={[
-                      'w-full h-[40px] rounded-lg border bg-white px-3 text-sm text-[#141A21] placeholder:text-[#44474B]/60 focus:outline-none focus:border-[#004E5E]',
-                      err.farmer_name ? 'border-[#AE2D3F]' : 'border-[#D8DCE2]',
-                    ].join(' ')}
-                  />
-                  {err.farmer_name ? (
-                    <p className="text-[11px] font-medium text-[#AE2D3F]">
-                      {err.farmer_name}
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* No. WhatsApp petani */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-[#44474B]">
-                    No. WhatsApp petani
-                  </label>
-                  <input
-                    type="tel"
-                    value={row.farmer_phone ?? ''}
-                    placeholder="081200000101"
-                    aria-label={`No. WhatsApp petani setoran ${index + 1}`}
-                    onChange={(event) =>
-                      onUpdateRow(row.id, 'farmer_phone', event.target.value)
-                    }
-                    className={[
-                      'w-full h-[40px] rounded-lg border bg-white px-3 text-sm font-mono text-[#141A21] placeholder:text-[#44474B]/60 focus:outline-none focus:border-[#004E5E]',
-                      err.farmer_phone
-                        ? 'border-[#AE2D3F]'
-                        : 'border-[#D8DCE2]',
-                    ].join(' ')}
-                  />
-                  {err.farmer_phone ? (
-                    <p className="text-[11px] font-medium text-[#AE2D3F]">
-                      {err.farmer_phone}
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* Baris 2 kolom: Grade + Jumlah (kg) */}
-                <div className="grid grid-cols-2 gap-3">
+                  {/* No. WhatsApp petani */}
                   <div className="space-y-1">
                     <label className="block text-xs font-medium text-[#44474B]">
-                      Grade
-                    </label>
-                    <select
-                      value={row.grade}
-                      aria-label={`Grade setoran ${index + 1}`}
-                      onChange={(event) =>
-                        onUpdateRow(row.id, 'grade', event.target.value)
-                      }
-                      className="w-full h-[40px] rounded-lg border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
-                    >
-                      <option value="A">A</option>
-                      <option value="B">B</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-[#44474B]">
-                      Jumlah (kg)
+                      No. WhatsApp petani
                     </label>
                     <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={row.weight_kg}
-                      placeholder="40"
-                      aria-label={`Jumlah kg setoran ${index + 1}`}
+                      type="tel"
+                      value={row.farmer_phone ?? ''}
+                      placeholder="081200000101"
+                      aria-label={`No. WhatsApp petani setoran ${index + 1}`}
                       onChange={(event) =>
-                        onUpdateRow(row.id, 'weight_kg', event.target.value)
+                        onUpdateRow(row.id, 'farmer_phone', event.target.value)
                       }
                       className={[
                         'w-full h-[40px] rounded-lg border bg-white px-3 text-sm font-mono text-[#141A21] placeholder:text-[#44474B]/60 focus:outline-none focus:border-[#004E5E]',
-                        err.weight_kg ? 'border-[#AE2D3F]' : 'border-[#D8DCE2]',
+                        err.farmer_phone
+                          ? 'border-[#AE2D3F]'
+                          : 'border-[#D8DCE2]',
                       ].join(' ')}
                     />
-                    {err.weight_kg ? (
+                    {err.farmer_phone ? (
                       <p className="text-[11px] font-medium text-[#AE2D3F]">
-                        {err.weight_kg}
+                        {err.farmer_phone}
                       </p>
                     ) : null}
                   </div>
+
+                  {/* Baris 2 kolom: Grade + Jumlah (kg) */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-[#44474B]">
+                        Grade
+                      </label>
+                      <select
+                        value={row.grade}
+                        aria-label={`Grade setoran ${index + 1}`}
+                        onChange={(event) =>
+                          onUpdateRow(row.id, 'grade', event.target.value)
+                        }
+                        className="w-full h-[40px] rounded-lg border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
+                      >
+                        <option value="A">A</option>
+                        <option value="B">B</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-medium text-[#44474B]">
+                        Jumlah (kg)
+                      </label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={row.weight_kg}
+                        placeholder="40"
+                        aria-label={`Jumlah kg setoran ${index + 1}`}
+                        onChange={(event) =>
+                          onUpdateRow(row.id, 'weight_kg', event.target.value)
+                        }
+                        className={[
+                          'w-full h-[40px] rounded-lg border bg-white px-3 text-sm font-mono text-[#141A21] placeholder:text-[#44474B]/60 focus:outline-none focus:border-[#004E5E]',
+                          err.weight_kg
+                            ? 'border-[#AE2D3F]'
+                            : 'border-[#D8DCE2]',
+                        ].join(' ')}
+                      />
+                      {err.weight_kg ? (
+                        <p className="text-[11px] font-medium text-[#AE2D3F]">
+                          {err.weight_kg}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Tingkat kematangan */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-[#44474B]">
+                      Tingkat kematangan
+                    </label>
+                    <select
+                      value={row.maturity_level}
+                      aria-label={`Tingkat kematangan setoran ${index + 1}`}
+                      onChange={(event) =>
+                        onUpdateRow(
+                          row.id,
+                          'maturity_level',
+                          event.target.value
+                        )
+                      }
+                      className="w-full h-[40px] rounded-lg border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
+                    >
+                      {MATURITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Tanggal serah ekspor (opsional) */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-[#44474B]">
+                      Tanggal serah ekspor (opsional)
+                    </label>
+                    <OptionalExportDateInput
+                      rowId={index + 1}
+                      value={row.export_handover_date}
+                      minDate={todayWita}
+                      onChange={(nextVal) =>
+                        onUpdateRow(row.id, 'export_handover_date', nextVal)
+                      }
+                    />
+                    {err.export_handover_date ? (
+                      <p className="text-[11px] font-medium text-[#AE2D3F]">
+                        {err.export_handover_date}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* Tombol Hapus rata kanan di bawah sub-kartu */}
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={rows.length <= 1}
+                      onClick={() => onRemoveRow(row.id)}
+                      className="rounded-lg px-4 py-2 text-xs font-semibold"
+                    >
+                      Hapus
+                    </Button>
+                  </div>
                 </div>
+              )
+            })}
+          </div>
 
-                {/* Tingkat kematangan */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-[#44474B]">
-                    Tingkat kematangan
-                  </label>
-                  <select
-                    value={row.maturity_level}
-                    aria-label={`Tingkat kematangan setoran ${index + 1}`}
-                    onChange={(event) =>
-                      onUpdateRow(row.id, 'maturity_level', event.target.value)
-                    }
-                    className="w-full h-[40px] rounded-lg border border-[#D8DCE2] bg-white px-3 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E]"
-                  >
-                    {MATURITY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+          {/* Tombol solid Teal + Tambah setoran lain */}
+          <Button
+            variant="teal"
+            fullWidth
+            onClick={onAddRow}
+            className="rounded-lg py-2.5 text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah setoran lain
+          </Button>
 
-                {/* Tanggal serah ekspor (opsional) */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-[#44474B]">
-                    Tanggal serah ekspor (opsional)
-                  </label>
-                  <OptionalExportDateInput
-                    rowId={index + 1}
-                    value={row.export_handover_date}
-                    minDate={todayWita}
-                    onChange={(nextVal) =>
-                      onUpdateRow(row.id, 'export_handover_date', nextVal)
-                    }
-                  />
-                  {err.export_handover_date ? (
-                    <p className="text-[11px] font-medium text-[#AE2D3F]">
-                      {err.export_handover_date}
-                    </p>
-                  ) : null}
-                </div>
-              </section>
-            )
-          })}
-        </div>
+          <p className="text-xs text-[#44474B] leading-relaxed">
+            Tingkat kematangan: Sangat Matang · Matang · Cukup Matang (siap
+            ekspor). Kematangan menjadi dasar umur simpan awal. Alokasi (jual
+            langsung, cold storage, ekspor) diputuskan di langkah 3.
+          </p>
+        </section>
 
-        {/* Tombol solid Teal + Tambah setoran lain */}
-        <Button
-          variant="teal"
-          fullWidth
-          onClick={handleMobileAddRow}
-          className="rounded-lg py-2.5 text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah setoran lain
-        </Button>
-
-        {/* Sticky Bottom CTA Mobile */}
-        <div className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-[#D8DCE2] bg-white px-4 py-3">
+        {/* Footer Inline 2 Kolom Mobile */}
+        <div className="grid grid-cols-2 gap-3">
+          <Button
+            variant="secondary"
+            fullWidth
+            onClick={onCancel}
+            className="rounded-lg py-2.5 text-sm font-medium"
+          >
+            Batalkan
+          </Button>
           <Button
             variant="primary"
             fullWidth
-            onClick={handleMobileNext}
-            className="rounded-lg py-3 text-sm font-medium"
+            onClick={onNext}
+            className="rounded-lg py-2.5 text-sm font-medium"
           >
-            Berikutnya: Harga
+            Berikutnya
           </Button>
         </div>
       </div>

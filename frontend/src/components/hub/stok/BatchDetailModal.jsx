@@ -164,9 +164,9 @@ export default function BatchDetailModal({
     : '—'
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Header Halaman Detail Batch */}
-      <header className="space-y-2.5">
+      <header className="space-y-2 md:space-y-2.5">
         <button
           type="button"
           onClick={onClose}
@@ -176,11 +176,11 @@ export default function BatchDetailModal({
           <span>Kembali ke Stok</span>
         </button>
 
-        <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+        <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Detail {batch.batch_id}
         </h1>
 
-        <p className="text-[13.5px] text-[#44474B]">
+        <p className="text-[13px] md:text-[13.5px] text-[#44474B]">
           {batch.farmer_name} · {getMaturityMetaLabel(batch.maturity_level)} ·
           Grade {batch.grade} · {weightSummary} · {getCategoryMetaLabel(batch)}
         </p>
@@ -196,9 +196,9 @@ export default function BatchDetailModal({
       </header>
 
       {/* 4 Kartu Putih Bertumpuk */}
-      <div className="space-y-5">
+      <div className="space-y-4 md:space-y-5">
         {/* Kartu 1: Umur simpan dua fase */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 space-y-3">
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-[#141A21]">
             Umur simpan dua fase
           </h2>
@@ -270,7 +270,7 @@ export default function BatchDetailModal({
         </section>
 
         {/* Kartu 2: Harga dan jadwal flash sale */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 space-y-3">
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-[#141A21]">
             Harga dan jadwal flash sale
           </h2>
@@ -325,7 +325,7 @@ export default function BatchDetailModal({
         </section>
 
         {/* Kartu 3: Keputusan alokasi */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 space-y-3">
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-[#141A21]">
             Keputusan alokasi
           </h2>
@@ -359,7 +359,7 @@ export default function BatchDetailModal({
         </section>
 
         {/* Kartu 4: Riwayat timbang ulang */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 space-y-3">
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-[#141A21]">
             Riwayat timbang ulang
           </h2>
@@ -373,17 +373,23 @@ export default function BatchDetailModal({
               Belum ada timbang ulang.
             </p>
           ) : (
-            <ul className="space-y-2.5 text-[13.5px]">
+            <ul className="space-y-2.5 text-[13px] md:text-[13.5px]">
               {weightLogs.map((log) => (
                 <li
                   key={log.log_id}
-                  className="flex flex-wrap items-center justify-between gap-3"
+                  className="flex items-start md:items-center justify-between gap-3"
                 >
-                  <span className="text-[#44474B]">
-                    {log.order_id ? `${log.order_id} · ` : ''}
+                  <span className="text-[#44474B] min-w-0 break-words">
+                    {log.order_id ? (
+                      <>
+                        <span className="font-mono">{log.order_id}</span> ·{' '}
+                      </>
+                    ) : (
+                      ''
+                    )}
                     {SHRINKAGE_REASON_LABELS[log.reason] || log.reason}
                   </span>
-                  <span className="font-mono font-semibold text-[#141A21] shrink-0">
+                  <span className="font-mono font-semibold text-[#141A21] shrink-0 whitespace-nowrap">
                     {formatWeight(log.expected_kg)} →{' '}
                     {formatWeight(log.actual_kg)}
                   </span>

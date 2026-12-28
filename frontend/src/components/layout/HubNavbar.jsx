@@ -1,11 +1,4 @@
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import {
-  LayoutDashboard,
-  Package,
-  Route,
-  Truck,
-  Wallet,
-} from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import BrandLogo from '../ui/BrandLogo'
 
@@ -28,32 +21,10 @@ const HUB_NAV_ITEMS = [
   { label: 'Kas & Dampak', to: '/hub/dampak', end: false },
 ]
 
-const MOBILE_BOTTOM_NAV_ITEMS = [
-  {
-    label: 'Beranda',
-    to: '/hub',
-    end: true,
-    extraPaths: ['/hub/negosiasi'],
-    Icon: LayoutDashboard,
-  },
-  { label: 'Stok', to: '/hub/stok', end: false, Icon: Package },
-  { label: 'Rencana', to: '/hub/rencana', end: false, Icon: Route },
-  { label: 'Operasional', to: '/hub/operasional', end: false, Icon: Truck },
-  { label: 'Kas & Dampak', to: '/hub/dampak', end: false, Icon: Wallet },
-]
-
 export default function HubNavbar() {
   const { openDemoControl, setRole } = useAppData()
   const navigate = useNavigate()
   const location = useLocation()
-
-  const isMobileFocusRoute =
-    location.pathname === '/hub/input-setoran' ||
-    location.pathname.startsWith('/hub/input-setoran/') ||
-    location.pathname === '/hub/setoran' ||
-    location.pathname.startsWith('/hub/setoran/') ||
-    location.pathname === '/hub/negosiasi' ||
-    location.pathname.startsWith('/hub/negosiasi/')
 
   const handleSwitchRole = () => {
     setRole(null)
@@ -87,36 +58,71 @@ export default function HubNavbar() {
 
   return (
     <>
-      {/* Top Bar Mobile (< md), tersembunyi di halaman layar fokus (Input Setoran & Negosiasi) */}
-      {!isMobileFocusRoute ? (
-        <header className="md:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
-          <div className="flex h-16 items-center justify-between gap-3 px-4">
-            <Link to="/hub" className="shrink-0">
-              <BrandLogo
-                iconClassName="w-[19px] h-[21px]"
-                textClassName="text-[16px] font-bold tracking-[-0.015em] text-[#141A21]"
-              />
-            </Link>
+      {/* Mobile App Shell Header 2 Baris (< md) sesuai Figma High-Fi (2128:120) */}
+      <header className="md:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <Link to="/hub" className="shrink-0">
+            <BrandLogo
+              iconClassName="w-[19px] h-[21px]"
+              textClassName="text-[16px] font-bold tracking-[-0.015em] text-[#141A21]"
+            />
+          </Link>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenDemo}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-3 py-1.5 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
-              >
-                Mode Demo
-              </button>
-              <button
-                type="button"
-                onClick={handleSwitchRole}
-                className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-3.5 py-1.5 text-xs font-medium text-white transition-colors"
-              >
-                Keluar
-              </button>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenDemo}
+              className="h-8 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-3 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors whitespace-nowrap"
+            >
+              Mode Demo
+            </button>
+            <button
+              type="button"
+              onClick={handleSwitchRole}
+              className="h-8 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors whitespace-nowrap"
+            >
+              Keluar
+            </button>
           </div>
-        </header>
-      ) : null}
+        </div>
+
+        <nav
+          aria-label="Navigasi Mobile Pengelola Hub"
+          className="border-t border-[#D8DCE2] flex items-center gap-5 overflow-x-auto px-4"
+        >
+          {HUB_NAV_ITEMS.map((item) => (
+            <NavLink
+              key={`mobile-${item.to}`}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => {
+                const active = isNavItemActive(item, isActive)
+                return [
+                  'relative inline-flex h-12 items-center text-[13px] whitespace-nowrap shrink-0 transition-colors',
+                  active
+                    ? 'font-semibold text-[#141A21]'
+                    : 'font-medium text-[#44474B] hover:text-[#141A21]',
+                ].join(' ')
+              }}
+            >
+              {({ isActive }) => {
+                const active = isNavItemActive(item, isActive)
+                return (
+                  <>
+                    <span>{item.label}</span>
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[3px] rounded-t-full bg-[#004E5E]"
+                      />
+                    ) : null}
+                  </>
+                )
+              }}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
 
       {/* Top Navbar Tablet (md sampai < lg) */}
       <header className="hidden md:block lg:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
@@ -252,53 +258,6 @@ export default function HubNavbar() {
           </div>
         </div>
       </header>
-
-      {/* Bottom Navigation Bar Mobile (< md), tersembunyi di halaman layar fokus */}
-      {!isMobileFocusRoute ? (
-        <nav
-          aria-label="Navigasi Bawah Pengelola Hub"
-          className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-[#D8DCE2] bg-white"
-        >
-          <div className="grid grid-cols-5 h-[66px]">
-            {MOBILE_BOTTOM_NAV_ITEMS.map((item) => {
-              const NavIcon = item.Icon
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className="flex flex-col items-center justify-center gap-1 px-1 py-1.5 text-center"
-                >
-                  {({ isActive }) => {
-                    const active = isNavItemActive(item, isActive)
-                    return (
-                      <>
-                        <NavIcon
-                          aria-hidden="true"
-                          className={[
-                            'w-5 h-5 transition-colors',
-                            active ? 'text-[#AE2D3F]' : 'text-[#44474B]',
-                          ].join(' ')}
-                        />
-                        <span
-                          className={[
-                            'text-[10px] leading-tight truncate max-w-full',
-                            active
-                              ? 'font-semibold text-[#AE2D3F]'
-                              : 'font-medium text-[#44474B]',
-                          ].join(' ')}
-                        >
-                          {item.label}
-                        </span>
-                      </>
-                    )
-                  }}
-                </NavLink>
-              )
-            })}
-          </div>
-        </nav>
-      ) : null}
     </>
   )
 }

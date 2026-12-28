@@ -311,17 +311,17 @@ export default function HubStokPage() {
   return (
     <div>
       {/* Daftar Stok & Umur Simpan (tersembunyi saat Detail Batch aktif) */}
-      <div className={detailBatch ? 'hidden' : 'space-y-6'}>
+      <div className={detailBatch ? 'hidden' : 'space-y-4 md:space-y-6'}>
         {/* Header Sejajar: Judul kiri (Afacad Flux 34px) + Pil Filter kanan */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+          <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Stok &amp; Umur Simpan
           </h1>
 
           <div
             role="tablist"
             aria-label="Filter kategori stok"
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-nowrap overflow-x-auto md:flex-wrap items-center gap-2 pb-0.5 md:pb-0"
           >
             {FILTER_OPTIONS.map((option) => {
               const isActive = activeFilter === option.id
@@ -333,7 +333,7 @@ export default function HubStokPage() {
                   aria-selected={isActive}
                   onClick={() => setActiveFilter(option.id)}
                   className={[
-                    'rounded-lg px-4 py-2 text-[13px] font-medium border transition-colors whitespace-nowrap',
+                    'rounded-lg px-3.5 md:px-4 py-2 text-[12.5px] md:text-[13px] font-medium border transition-colors whitespace-nowrap shrink-0',
                     isActive
                       ? 'bg-[#004E5E] text-white border-[#004E5E]'
                       : 'bg-white text-[#44474B] border-[#D8DCE2] hover:bg-[#EFF1F4]',
@@ -360,29 +360,70 @@ export default function HubStokPage() {
               return (
                 <article
                   key={`advisory-${batch.batch_id}`}
-                  className="rounded-xl border border-[#AE2D3F]/30 bg-white p-5 space-y-3.5"
+                  className="rounded-xl border border-[#AE2D3F]/30 bg-white p-4 md:p-5 space-y-3.5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-start md:items-center justify-between gap-2.5 md:gap-3">
+                    <div className="flex items-start md:items-center gap-2 md:gap-2.5 min-w-0">
                       <AlertCircle
                         aria-hidden="true"
-                        className="w-[18px] h-[18px] text-[#AE2D3F] shrink-0"
+                        className="w-[18px] h-[18px] text-[#AE2D3F] shrink-0 mt-0.5 md:mt-0"
                       />
-                      <h2 className="text-[15.5px] font-semibold text-[#141A21] leading-snug">
+                      <h2 className="text-[14.5px] md:text-[15.5px] font-semibold text-[#141A21] leading-snug">
                         Advisory: {batch.batch_id} melewati batas simpan di hub
                       </h2>
                     </div>
-                    <span className="inline-flex items-center rounded-md bg-[#AE2D3F] px-3 py-1 text-[11px] font-semibold text-white shrink-0">
+                    <span className="inline-flex items-center rounded-md bg-[#AE2D3F] px-2.5 md:px-3 py-1 text-[11px] font-semibold text-white shrink-0 whitespace-nowrap">
                       Batas simpan terlewati
                     </span>
                   </div>
 
-                  <p className="text-[13px] leading-relaxed text-[#44474B]">
+                  <p className="text-[12.5px] md:text-[13px] leading-relaxed text-[#44474B]">
                     {batch.hub_advisory_message ||
                       `Stok ${MATURITY_LABELS[batch.maturity_level] || batch.maturity_level} ${formatWeight(batch.available_kg)} melewati batas simpan di hub. Sistem menyarankan memindahkannya ke Cold Storage agar tetap layak jual. Anda yang memutuskan; sistem tidak memindahkan otomatis.`}
                   </p>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-0.5">
+                  {/* Tombol Advisory Mobile (< md): baris 1 full-width, baris 2 grid 2 kolom (Figma 2128:1396) */}
+                  <div className="md:hidden space-y-2 pt-0.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      fullWidth
+                      loading={isBusy}
+                      disabled={Boolean(busyAdvisoryBatchId)}
+                      onClick={() => handleMoveAdvisoryToColdStorage(batch)}
+                      className="rounded-lg px-4 py-2.5 text-[12.5px] font-medium"
+                    >
+                      Pindahkan ke Cold Storage
+                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        fullWidth
+                        disabled={Boolean(busyAdvisoryBatchId)}
+                        onClick={() => handleDismissAdvisory(batch)}
+                        className="rounded-lg px-2.5 py-2 text-[12px] font-medium text-center leading-tight"
+                      >
+                        Biarkan (tunggu pembeli)
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        fullWidth
+                        disabled={
+                          Boolean(busyAdvisoryBatchId) ||
+                          !canRecordOfflineSale(batch)
+                        }
+                        onClick={() => setOfflineModalBatchId(batch.batch_id)}
+                        className="rounded-lg px-2.5 py-2 text-[12px] font-medium text-center leading-tight"
+                      >
+                        Catat Penjualan Offline
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Tombol Advisory Tablet & Desktop (>= md) */}
+                  <div className="hidden md:flex flex-wrap items-center justify-end gap-2.5 pt-0.5">
                     <Button
                       variant="primary"
                       size="sm"
@@ -439,7 +480,7 @@ export default function HubStokPage() {
         ) : (
           <section
             aria-label="Daftar batch stroberi"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5"
           >
             {filteredBatches.map((batch) => {
               const isExport = isExportBatch(batch)
@@ -499,7 +540,7 @@ export default function HubStokPage() {
                 <article
                   key={batch.batch_id}
                   className={[
-                    'rounded-xl bg-white p-5 flex flex-col justify-between gap-4 border transition-colors',
+                    'rounded-xl bg-white p-4 md:p-5 flex flex-col justify-between gap-4 border transition-colors',
                     hasAlertBorder
                       ? 'border-[#AE2D3F]/35'
                       : 'border-[#D8DCE2]',

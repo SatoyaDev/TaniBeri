@@ -20,14 +20,14 @@ export default function HubLayout() {
     location.pathname.startsWith('/hub/stok/')
 
   const mainClassName = isBerandaRoute
-    ? 'flex-1 w-full pb-24 md:pb-12'
+    ? 'flex-1 w-full pb-8 md:pb-12'
     : isSetoranFocusRoute
-      ? 'flex-1 mx-auto w-full max-w-[1240px] px-0 py-0 md:px-6 md:py-7'
+      ? 'flex-1 mx-auto w-full max-w-[1240px] px-4 pt-4 pb-8 md:px-6 md:py-7'
       : isNegosiasiFocusRoute
         ? 'flex-1 mx-auto w-full max-w-[1240px] px-0 py-0 md:px-6 md:pt-7 md:pb-10'
         : isStokRoute
-          ? 'flex-1 mx-auto w-full max-w-[1240px] px-4 pt-4 pb-24 md:px-6 md:pt-7 md:pb-10'
-          : 'flex-1 mx-auto w-full max-w-6xl px-4 pt-4 pb-24 md:px-6 md:pt-7 md:pb-8'
+          ? 'flex-1 mx-auto w-full max-w-[1240px] px-4 pt-4 pb-8 md:px-6 md:pt-7 md:pb-10'
+          : 'flex-1 mx-auto w-full max-w-6xl px-4 pt-4 pb-8 md:px-6 md:pt-7 md:pb-8'
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col">

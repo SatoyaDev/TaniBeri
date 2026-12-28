@@ -408,7 +408,7 @@ export default function DemoControlModal() {
           <button
             type="button"
             onClick={handleClose}
-            className="min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
+            className="w-full md:w-auto min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-3 md:py-2.5 text-[13px] md:text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
           >
             Tutup
           </button>
