@@ -98,9 +98,10 @@ def test_exponential_smoothing_edge_cases() -> None:
 @pytest.mark.parametrize(
     ("grade", "floor", "safe"),
     [
-        (Grade.A, 35000, 50477),  # syarat impas menang: 40.850 / 0,80928
-        (Grade.A, 38000, 54286),  # syarat diskon menang: 38.000 / 0,7
-        (Grade.B, 32000, 46770),
+        (Grade.A, 35000, 52701),  # syarat impas menang: 42.650 / 0,80928
+        (Grade.A, 38000, 56408),
+        (Grade.B, 32000, 48994),
+        (Grade.A, 60000, 85714),  # syarat diskon menang: 60.000 / 0,7
     ],
 )
 def test_minimum_safe_price(cfg: DomainConfig, grade, floor, safe) -> None:
@@ -119,7 +120,7 @@ def test_forecast_shares_come_from_history(cfg: DomainConfig) -> None:
         Decimal("0.3024"),
     )
     worse = dataclasses.replace(cfg.pricing, susut_share_history=(Decimal("0.2"),))
-    assert recommend_price(Grade.A, FLOOR_A, worse).recommended_price_per_kg > 50477
+    assert recommend_price(Grade.A, FLOOR_A, worse).recommended_price_per_kg > 52701
 
 
 def test_default_susut_is_used_without_history(cfg: DomainConfig) -> None:
@@ -129,7 +130,7 @@ def test_default_susut_is_used_without_history(cfg: DomainConfig) -> None:
 
 @pytest.mark.parametrize(
     ("price", "expected", "worst"),
-    [(55000, 3660, -6200), (50477, 0, -9049), (36000, -8752, -9350)],
+    [(55000, 1860, -8000), (52701, 0, -9448), (36000, -10552, -11150)],
 )
 def test_margin_per_kg_deposited(cfg: DomainConfig, price, expected, worst) -> None:
     got = margin_projection(price, FLOOR_A, cfg.pricing)
@@ -138,7 +139,7 @@ def test_margin_per_kg_deposited(cfg: DomainConfig, price, expected, worst) -> N
 
 def test_warns_when_market_below_safe_price(cfg: DomainConfig) -> None:
     rec = recommend_price(Grade.B, 32000, cfg.pricing)
-    assert "Rp46.770" in rec.warnings[0] and "Rp42.000" in rec.warnings[0]
+    assert "Rp48.994" in rec.warnings[0] and "Rp42.000" in rec.warnings[0]
 
 
 # --- harga final -----------------------------------------------------------------------------
@@ -157,11 +158,11 @@ def test_final_price_below_safe_price_only_warns(cfg: DomainConfig) -> None:
     check = evaluate_final_price(36000, rec)
     assert check.final_price_per_kg == 36000
     assert check.warnings == (
-        "Harga final Rp36.000 di bawah harga aman minimum Rp50.477; hub berpotensi rugi.",
+        "Harga final Rp36.000 di bawah harga aman minimum Rp52.701; hub berpotensi rugi.",
     )
 
 
-@pytest.mark.parametrize("price", [50477, 60000])
+@pytest.mark.parametrize("price", [52701, 60000])
 def test_final_price_at_or_above_safe_price_has_no_warning(cfg: DomainConfig, price) -> None:
     rec = recommend_price(Grade.A, FLOOR_A, cfg.pricing)
     assert evaluate_final_price(price, rec).warnings == ()
@@ -169,7 +170,7 @@ def test_final_price_at_or_above_safe_price_has_no_warning(cfg: DomainConfig, pr
 
 def test_final_price_defaults_to_safe_price(cfg: DomainConfig) -> None:
     rec = recommend_price(Grade.A, FLOOR_A, cfg.pricing)
-    assert evaluate_final_price(None, rec).final_price_per_kg == 50477
+    assert evaluate_final_price(None, rec).final_price_per_kg == 52701
 
 
 # --- jadwal flash sale BR-21 -----------------------------------------------------------------
@@ -225,6 +226,15 @@ def test_selling_price_by_remaining_life(cfg: DomainConfig) -> None:
 # =============================================================================================
 
 
+def test_cold_storage_cost_follows_average_storage_days(cfg: DomainConfig) -> None:
+    def safe(days: str) -> int:
+        pricing = dataclasses.replace(cfg.pricing, average_storage_days=Decimal(days))
+        return recommend_price(Grade.A, FLOOR_A, pricing).recommended_price_per_kg
+
+    assert (safe("0"), safe("1"), safe("2")) == (50477, 52701, 54925)
+    assert recommend_price(Grade.A, FLOOR_A, cfg.pricing).c_cold_storage_per_kg == 2000
+
+
 def test_safe_price_changes_with_cost_and_spoilage_params(cfg: DomainConfig) -> None:
     base = cfg.pricing
 
@@ -240,7 +250,7 @@ def test_safe_price_changes_with_cost_and_spoilage_params(cfg: DomainConfig) -> 
 def test_final_price_equal_to_safe_price_has_no_warning(cfg: DomainConfig) -> None:
     rec = recommend_price(Grade.A, FLOOR_A, cfg.pricing)
     check = evaluate_final_price(rec.recommended_price_per_kg, rec)
-    assert check.final_price_per_kg == 50477
+    assert check.final_price_per_kg == 52701
     assert check.warnings == ()
     assert check.is_at_floor_price is False
 

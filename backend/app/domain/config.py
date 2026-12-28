@@ -68,6 +68,7 @@ class PricingConfig:
     forecast_alpha: Decimal
     premium_share_history: tuple[Decimal, ...]
     susut_share_history: tuple[Decimal, ...]
+    average_storage_days: Decimal
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,7 @@ class DomainConfig:
             premium_share_history=tuple(
                 _dec(x) for x in forecast["premium_share_history"]["values"]
             ),
+            average_storage_days=_dec(_value(pr["average_storage_days"])),
             susut_share_history=tuple(_dec(x) for x in forecast["susut_share_history"]["values"]),
         )
 

@@ -56,6 +56,8 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
             p_flash_price_per_kg=rec.p_flash_price_per_kg,
             c_logistik_per_kg=rec.c_logistik_per_kg,
             c_operasional_per_kg=rec.c_operasional_per_kg,
+            c_cold_storage_per_kg=rec.c_cold_storage_per_kg,
+            average_storage_days=float(rec.average_storage_days),
             escalation_steps=0,
             break_even_price_per_kg=rec.break_even_price_per_kg,
             discount_safe_price_per_kg=rec.discount_safe_price_per_kg,

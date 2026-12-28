@@ -2173,6 +2173,14 @@
             "type": "integer",
             "title": "C Operasional Per Kg"
           },
+          "c_cold_storage_per_kg": {
+            "type": "integer",
+            "title": "C Cold Storage Per Kg"
+          },
+          "average_storage_days": {
+            "type": "number",
+            "title": "Average Storage Days"
+          },
           "escalation_steps": {
             "type": "integer",
             "title": "Escalation Steps"
@@ -2210,6 +2218,8 @@
           "p_flash_price_per_kg",
           "c_logistik_per_kg",
           "c_operasional_per_kg",
+          "c_cold_storage_per_kg",
+          "average_storage_days",
           "escalation_steps",
           "break_even_price_per_kg",
           "discount_safe_price_per_kg",

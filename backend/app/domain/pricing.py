@@ -11,7 +11,8 @@ Alur harga (BR-01, BR-18): ``floor`` -> ``harga aman minimum`` -> ``harga final`
 * **Harga aman minimum (BR-18)**, per kg setoran::
 
       n = porsi laku harga normal, s = porsi susut  (exponential smoothing atas riwayat)
-      k = 1 - n - s (porsi flash sale), C = logistik + operasional, d = diskon terdalam
+      k = 1 - n - s (porsi flash sale), d = diskon terdalam
+      C = logistik + operasional + tarif cold storage per hari x rata-rata hari simpan
       M = max( (floor + C*(n+k)) / (n + (1-d)*k),  floor / (1-d) )
 
   Suku pertama: kas impas. Suku kedua: diskon terdalam tidak menyentuh floor.
@@ -60,6 +61,8 @@ class PriceRecommendation:
     p_susut: Decimal
     c_logistik_per_kg: int
     c_operasional_per_kg: int
+    c_cold_storage_per_kg: int
+    average_storage_days: Decimal
     break_even_price_per_kg: int
     discount_safe_price_per_kg: int
     premium_share_history: tuple[Decimal, ...]
@@ -189,9 +192,14 @@ def _deepest_factor(cfg: PricingConfig) -> Decimal:
     return Decimal(1) - deepest / Decimal(100)
 
 
+def _cold_storage_per_kg(cfg: PricingConfig) -> Decimal:
+    """Rata-rata sewa cold storage per kg: tarif harian x rata-rata hari simpan."""
+    return cfg.cold_storage_fee_per_kg_per_day * cfg.average_storage_days
+
+
 def _costs_per_kg(floor_price_per_kg: int, shares: _Shares, cfg: PricingConfig) -> Decimal:
-    """Floor untuk seluruh setoran + biaya angkut dan operasional untuk kg yang terjual."""
-    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg
+    """Floor untuk seluruh setoran + biaya angkut, operasional, simpan untuk kg terjual."""
+    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg + _cold_storage_per_kg(cfg)
     return Decimal(floor_price_per_kg) + overhead * (shares.premium + shares.flash)
 
 
@@ -227,6 +235,8 @@ def recommend_price(
         p_susut=shares.susut,
         c_logistik_per_kg=cfg.c_logistik_per_kg,
         c_operasional_per_kg=cfg.c_operasional_per_kg,
+        c_cold_storage_per_kg=round_half_up(_cold_storage_per_kg(cfg)),
+        average_storage_days=cfg.average_storage_days,
         break_even_price_per_kg=break_even,
         discount_safe_price_per_kg=discount_safe,
         premium_share_history=cfg.premium_share_history,

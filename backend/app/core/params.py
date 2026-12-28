@@ -201,6 +201,7 @@ _BOUNDS: tuple[tuple[str, int, bool], ...] = (
     ("pricing.export_price_per_kg.A.value", 0, False),
     ("pricing.export_price_per_kg.B.value", 0, False),
     ("pricing.cold_storage_fee_per_kg_per_day.value", 0, True),
+    ("pricing.average_storage_days.value", 0, True),
     ("pricing.upper_bound_formula.c_logistik_per_kg.value", 0, True),
     ("pricing.upper_bound_formula.c_operasional_per_kg.value", 0, True),
     ("orders.min_lead_time_days.PREMIUM.value", 0, True),

@@ -68,9 +68,12 @@ pricing:
     A: {value: 48000, unit: "IDR", source: "", status: "dummy"}
     B: {value: 36000, unit: "IDR", source: "", status: "dummy"}
   cold_storage_fee_per_kg_per_day: {value: 2000, unit: "IDR", source: "", status: "dummy"}
+  # Rata-rata lama simpan di cold storage per kg terjual, untuk harga aman minimum (BR-18).
+  average_storage_days: {value: 1, unit: "days", source: "Asumsi awal, menunggu Yogi", status: "dummy"}
   # Harga aman minimum (BR-18), per kg setoran:
   #   M = max((floor + C*(n+k)) / (n + (1-d)*k), floor / (1-d))
-  #   n = porsi premium, k = porsi flash sale, C = c_logistik + c_operasional,
+  #   n = porsi premium, k = porsi flash sale, C = c_logistik + c_operasional
+  #       + cold_storage_fee_per_kg_per_day * average_storage_days,
   #   d = diskon flash sale terdalam. p_susut = porsi susut default bila riwayat kosong.
   # Harga pasar = normal_price_per_kg[grade]; diskon referensi hanya untuk tampilan.
   upper_bound_formula:

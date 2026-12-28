@@ -177,7 +177,7 @@ Ada migrasi baru `e52a9c7d3b10` dan `a7c3e19b4d02` (kolom `holds_cargo`, di API 
 | BR-15 | **Transisi pesanan & `dispatch` mode ketat.** Lihat tabel state machine di §4.1. Ringkas: `REGULER` langsung `LUNAS` + `SEDANG_DISIAPKAN`; `SEDANG_DISIAPKAN → SIAP_DIKIRIM` manual oleh pengelola. **"Pesanan muatan HUB" = pesanan yang punya minimal satu baris `LOAD` di stop `HUB` pada rencana tersebut** (bukan berdasarkan `delivery_leg`). `dispatch` ditolak `400` bila ada pesanan muatan HUB yang belum `SIAP_DIKIRIM`. Pesanan tanpa muatan HUB (murni dari *cold storage*) tidak memblokir `dispatch`. Stop `PEMBELI` selesai otomatis saat `clock.now() >= eta` dan mengisi `orders.arrived_at`. `SELESAI` hanya oleh **pembeli** via `confirm-receipt`, dan hanya setelah `arrived_at` terisi. |
 | BR-16 | **Pre-Order & negosiasi.** Jika ada item `qty_kg > available_stock_kg`, pesanan menjadi `PRE_ORDER`; **seluruh item** harus `PREMIUM` (jika ada `FLASH_SALE`, `400`). Tidak ada alokasi saat dibuat. Kontak lewat `https://wa.me/<recipient_phone ternormalisasi>?text=<draf>` (bukan Meta Cloud API). `confirm-negotiation` wajib memuat **semua** item pesanan; harga kesepakatan diuji terhadap floor tertinggi batch aktif kategori itu, dan saat alokasi hanya batch dengan floor `<=` harga kesepakatan yang dipakai. Alokasi FEFO dicoba saat konfirmasi; kekurangan boleh tetap kosong (alokasi parsial diperbolehkan). **Backfill:** setiap kali sebuah batch menjadi `TERSEDIA_DI_KATALOG` (stop bongkar *cold storage* selesai) atau stok bertambah, sistem melengkapi alokasi `PRE_ORDER` terkonfirmasi yang masih kurang dan **belum** masuk rencana aktif, urut `created_at` terlama dulu. `PRE_ORDER` `MENUNGGU_NEGOSIASI` tidak ditarik perencana rute. |
 | BR-17 | **Lead time per kategori.** `REGULER`: `delivery_date >= tanggal(clock.now()) + min_lead_time_days`, dengan `min_lead_time_days` per kategori dari YAML (dummy: `PREMIUM` 2 hari, `FLASH_SALE` 0 hari karena stok flash sale berumur pendek). Pesanan berisi beberapa kategori memakai nilai **terbesar**. `PRE_ORDER`: `requested_delivery_date` bebas; tanggal kirim final = `agreed_delivery_date`. |
-| BR-18 | **Harga aman minimum** (field `upper_bound_price_per_kg` dan `recommended_price_per_kg` pada `price-preview`). `n` = prakiraan porsi laku harga normal dan `s` = prakiraan porsi susut, keduanya **simple exponential smoothing** atas riwayat mingguan (YAML, **dummy**; bila riwayat susut kosong dipakai `p_susut`); `k = 1 − n − s` (porsi flash sale); `C = c_logistik + c_operasional`; `d` = diskon flash sale terdalam. `M = max( (floor + C×(n+k)) / (n + (1−d)×k), floor / (1−d) )`: suku pertama kas impas, suku kedua menjaga diskon terdalam tidak menyentuh floor. Harga pasar (`P_premium` per grade, YAML) ditampilkan sebagai pembanding; bila `M` > harga pasar: `is_feasible: false` + `warnings`. Harga final bebas asal tidak di bawah floor (BR-01); di bawah `M` hanya `warnings`; default = `M`. Pencatatan porsi mingguan otomatis dari penjualan nyata **belum** dibangun. |
+| BR-18 | **Harga aman minimum** (field `upper_bound_price_per_kg` dan `recommended_price_per_kg` pada `price-preview`). `n` = prakiraan porsi laku harga normal dan `s` = prakiraan porsi susut, keduanya **simple exponential smoothing** atas riwayat mingguan (YAML, **dummy**; bila riwayat susut kosong dipakai `p_susut`); `k = 1 − n − s` (porsi flash sale); `C = c_logistik + c_operasional + cold_storage_fee_per_kg_per_day × average_storage_days` (rata-rata hari simpan, YAML, **dummy**); `d` = diskon flash sale terdalam. `M = max( (floor + C×(n+k)) / (n + (1−d)×k), floor / (1−d) )`: suku pertama kas impas, suku kedua menjaga diskon terdalam tidak menyentuh floor. Harga pasar (`P_premium` per grade, YAML) ditampilkan sebagai pembanding; bila `M` > harga pasar: `is_feasible: false` + `warnings`. Harga final bebas asal tidak di bawah floor (BR-01); di bawah `M` hanya `warnings`; default = `M`. Pencatatan porsi mingguan otomatis dari penjualan nyata **belum** dibangun. |
 | BR-19 | **Timbang ulang (*reweigh*).** **Invarian:** `weight_kg = available_kg + Σ(semua baris order_item_allocations batch itu, termasuk pesanan SELESAI) + total_shrinkage_kg + total_offline_sold_kg`. Baris alokasi **tidak pernah dihapus**. Aturan: (a) `actual_kg <= expected_kg` (surplus ditolak `400`) dan `shrinkage_kg = expected_kg - actual_kg > 0`; (b) **tanpa `order_id` (stok bebas):** `available_kg -= shrinkage_kg`, `total_shrinkage_kg += shrinkage_kg`; (c) **dengan `order_id`:** `order_item_allocations.qty_kg -= shrinkage_kg`, `total_shrinkage_kg += shrinkage_kg`, `available_kg` **tidak** disentuh; (d) *top-up* FEFO **tidak ada** di MVP; (e) `order_items.actual_qty_kg` diperbarui, subtotal dan `total_amount` dihitung ulang dari berat aktual (`qty_kg` tetap jumlah yang dipesan); (f) `shortage_kg` = kekurangan terhadap jumlah dipesan (sama dengan `shrinkage_kg` bila ada `order_id`, `0` bila stok bebas), dikeluarkan sebagai peringatan, **tanpa *refund*** (karena tagihan sudah disesuaikan). Semua hitungan memakai `Decimal` dikuantisasi `0.01` di service, dijumlahkan di Python. |
 | BR-20 | **Filter perencana rute (S7).** `generate` hanya merutekan pesanan `SEDANG_DISIAPKAN`/`SIAP_DIKIRIM` yang **seluruh item-nya teralokasi penuh**. `MENUNGGU_NEGOSIASI` diabaikan; `PRE_ORDER` terkonfirmasi tanpa alokasi penuh masuk `unassigned_items` tanpa menggagalkan `generate`. |
 | BR-21 | **Jadwal harga flash sale.** Saat setoran (non-`EKSPOR`), sistem membuat `flash_sale_schedule`: untuk tiap tier di YAML (`≤48` jam diskon 30%, `≤96` jam diskon 20%; tidak ada tier `≤24` jam karena tidak sempat dikirim) `price_per_kg = max(ROUND_HALF_UP(normal_price_per_kg × (1 − discount_percent/100)), floor_price_per_kg)` dan `is_at_floor_price`. Disimpan sebagai *snapshot* pada batch. **Tidak perlu konfirmasi petani** (hak petani tetap `floor` × setoran). `farmer_price_confirmed` pada request diterima untuk klien lama dan diabaikan; `farmer_price_confirmed_at` = waktu harga ditetapkan. |
@@ -248,7 +248,7 @@ Stop dianggap selesai saat `clock.now() >= eta`. Evaluasi dijalankan pada `advan
   "production_cost_per_kg": 28000,
   "farmer_margin_per_kg": 7000,
   "floor_price_per_kg": 35000,
-  "upper_bound_price_per_kg": 50477,
+  "upper_bound_price_per_kg": 52701,
   "normal_price_per_kg": 55000,
   "flash_sale_price_per_kg": 44000,
   "recommended_price_per_kg": 55000,
@@ -260,7 +260,7 @@ Stop dianggap selesai saat `clock.now() >= eta`. Evaluasi dijalankan pada `advan
   "farmer_price_confirmed_at": "2026-12-15T07:45:00+08:00",
   "farmer_price_confirmation_notes": "Disetujui petani via WA.",
   "estimated_logistics_and_storage_cost_per_kg": 5000,
-  "hub_net_margin_per_kg": 3660,
+  "hub_net_margin_per_kg": 1860,
   "is_at_floor_price": false,
   "storage_route": "COLD_STORAGE",
   "routing_note": "Cukup matang: dialokasikan ke Cold Storage Mitra Tabanan.",
@@ -692,13 +692,13 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
   "grade": "A",
   "floor_price_per_kg": 35000,
   "market_reference_price_per_kg": 55000,
-  "recommended_price_per_kg": 50477,
-  "minimum_safe_price_per_kg": 50477,
-  "expected_margin_per_kg": 3660,
-  "worst_margin_per_kg": -6200,
+  "recommended_price_per_kg": 52701,
+  "minimum_safe_price_per_kg": 52701,
+  "expected_margin_per_kg": 1860,
+  "worst_margin_per_kg": -8000,
   "final_price_per_kg": 55000,
   "is_feasible": true,
-  "breakdown": { "forecast_method": "SIMPLE_EXPONENTIAL_SMOOTHING", "p_premium": 0.5976, "p_flash": 0.3024, "p_susut": 0.1, "adjusted_market_price_per_kg": 55000, "p_flash_price_per_kg": 38500, "c_logistik_per_kg": 5000, "c_operasional_per_kg": 1500, "escalation_steps": 0, "break_even_price_per_kg": 50477, "discount_safe_price_per_kg": 50000, "premium_share_history": [0.55, 0.62, 0.58, 0.65, 0.6], "susut_share_history": [0.1, 0.1, 0.1, 0.1, 0.1] },
+  "breakdown": { "forecast_method": "SIMPLE_EXPONENTIAL_SMOOTHING", "p_premium": 0.5976, "p_flash": 0.3024, "p_susut": 0.1, "adjusted_market_price_per_kg": 55000, "p_flash_price_per_kg": 38500, "c_logistik_per_kg": 5000, "c_operasional_per_kg": 1500, "c_cold_storage_per_kg": 2000, "average_storage_days": 1.0, "escalation_steps": 0, "break_even_price_per_kg": 52701, "discount_safe_price_per_kg": 50000, "premium_share_history": [0.55, 0.62, 0.58, 0.65, 0.6], "susut_share_history": [0.1, 0.1, 0.1, 0.1, 0.1] },
   "flash_sale_schedule": [
     { "max_hours": 48, "discount_percent": 30, "price_per_kg": 38500, "is_at_floor_price": false },
     { "max_hours": 96, "discount_percent": 20, "price_per_kg": 44000, "is_at_floor_price": false }

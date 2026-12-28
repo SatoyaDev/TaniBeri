@@ -42,6 +42,8 @@ class BreakdownOut(BaseModel):
     p_flash_price_per_kg: int
     c_logistik_per_kg: int
     c_operasional_per_kg: int
+    c_cold_storage_per_kg: int
+    average_storage_days: float
     escalation_steps: int
     break_even_price_per_kg: int
     discount_safe_price_per_kg: int
