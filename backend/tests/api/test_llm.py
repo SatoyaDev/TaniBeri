@@ -156,7 +156,7 @@ def test_jam_terlalu_awal_menyebut_jam_yang_diminta(demo, use) -> None:
 def test_batas_giliran_agen(demo, use) -> None:
     fake = use(*[call("list_vehicles") for _ in range(20)])
     body = generate(demo)
-    assert len(fake.seen) == 5 and body["is_fallback_mode"] is True
+    assert len(fake.seen) == 8 and body["is_fallback_mode"] is True
 
 
 def test_tolak_dengan_llm(demo, use) -> None:
