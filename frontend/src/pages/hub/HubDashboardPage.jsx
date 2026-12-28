@@ -1083,42 +1083,42 @@ export default function HubDashboardPage() {
         aria-label="Ringkasan Stok dan Lingkungan"
         className="hidden md:block w-full bg-white border-b border-[#D8DCE2]"
       >
-        <div className="mx-auto max-w-[1240px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 divide-[#D8DCE2]">
+        <div className="mx-auto max-w-[1240px] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 divide-y sm:divide-y-0 divide-[#D8DCE2]">
           {/* KPI 1: Total Stok */}
-          <div className="px-5 py-5 sm:px-6 lg:py-6 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-[#44474B]">
+          <div className="min-w-0 px-5 py-5 sm:px-6 md:px-4 md:py-5 lg:px-6 lg:py-6 flex flex-col justify-between">
+            <div className="flex items-start lg:items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B] leading-snug">
                 Total Stok
               </span>
               <Package
                 aria-hidden="true"
-                className="w-[17px] h-[17px] text-[#44474B]"
+                className="w-[17px] h-[17px] text-[#44474B] shrink-0"
                 strokeWidth={1.7}
               />
             </div>
-            <p className="mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21]">
+            <p className="mt-2 font-display font-semibold text-[40px] md:text-[32px] lg:text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21] tabular-nums">
               {loading ? '...' : formatWeight(stockMetrics.totalKg)}
             </p>
-            <p className="mt-2 text-[12px] text-[#44474B]">
+            <p className="mt-2 text-[12px] text-[#44474B] break-words">
               {loading ? 'Memuat data stok...' : stockSubtext}
             </p>
           </div>
 
           {/* KPI 2: Batch Kritis */}
-          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-l border-[#D8DCE2] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-[#44474B]">
+          <div className="min-w-0 px-5 py-5 sm:px-6 md:px-4 md:py-5 lg:px-6 lg:py-6 sm:border-l border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-start lg:items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B] leading-snug">
                 Batch Kritis
               </span>
               {!loading && stockMetrics.criticalCount > 0 ? (
-                <span className="inline-flex items-center rounded-[5px] bg-[#FFEDEC] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#680018]">
+                <span className="inline-flex items-center rounded-[5px] bg-[#FFEDEC] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#680018] shrink-0 whitespace-nowrap">
                   Perlu Aksi
                 </span>
               ) : null}
             </div>
             <p
               className={[
-                'mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em]',
+                'mt-2 font-display font-semibold text-[40px] md:text-[32px] lg:text-[40px] leading-[1.06] tracking-[-0.01em] tabular-nums',
                 !loading && stockMetrics.criticalCount > 0
                   ? 'text-[#AE2D3F]'
                   : 'text-[#141A21]',
@@ -1126,29 +1126,29 @@ export default function HubDashboardPage() {
             >
               {loading ? '...' : `${stockMetrics.criticalCount} batch`}
             </p>
-            <p className="mt-2 text-[12px] text-[#44474B]">
+            <p className="mt-2 text-[12px] text-[#44474B] break-words">
               Sisa umur simpan &lt; 48 jam
             </p>
           </div>
 
           {/* KPI 3: Cuaca Bedugul */}
-          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-t lg:border-t-0 lg:border-l border-[#D8DCE2] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-[#44474B]">
+          <div className="min-w-0 px-5 py-5 sm:px-6 md:px-4 md:py-5 lg:px-6 lg:py-6 sm:border-t md:border-t-0 md:border-l border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-start lg:items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B] leading-snug">
                 Cuaca Bedugul
               </span>
               <CloudSun
                 aria-hidden="true"
-                className="w-[18px] h-[18px] text-[#44474B]"
+                className="w-[18px] h-[18px] text-[#44474B] shrink-0"
                 strokeWidth={1.7}
               />
             </div>
-            <p className="mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21]">
+            <p className="mt-2 font-display font-semibold text-[40px] md:text-[32px] lg:text-[40px] leading-[1.06] tracking-[-0.01em] text-[#141A21] tabular-nums">
               {loading || !weather
                 ? '...'
                 : formatTempWithSpace(weather.temperature_c)}
             </p>
-            <div className="mt-2 text-[12px] text-[#44474B] space-y-0.5">
+            <div className="mt-2 text-[12px] text-[#44474B] space-y-0.5 break-words">
               <p>{loading || !weather ? 'Memuat cuaca...' : weatherMeta.conditionLine}</p>
               {!loading && weatherMeta.sourceLine ? (
                 <p className="text-[11px] text-[#44474B]">
@@ -1159,15 +1159,15 @@ export default function HubDashboardPage() {
           </div>
 
           {/* KPI 4: Suhu Cold Storage */}
-          <div className="px-5 py-5 sm:px-6 lg:py-6 sm:border-t sm:border-l lg:border-t-0 border-[#D8DCE2] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-medium text-[#44474B]">
+          <div className="min-w-0 px-5 py-5 sm:px-6 md:px-4 md:py-5 lg:px-6 lg:py-6 sm:border-t sm:border-l md:border-t-0 border-[#D8DCE2] flex flex-col justify-between">
+            <div className="flex items-start lg:items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[#44474B] leading-snug">
                 Suhu Cold Storage
               </span>
               {!loading && csSim ? (
                 <span
                   className={[
-                    'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
+                    'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] shrink-0 whitespace-nowrap',
                     csStatus.isSafe
                       ? 'bg-[#DBF5FF] text-[#001F27]'
                       : 'bg-[#FFEDEC] text-[#680018]',
@@ -1179,7 +1179,7 @@ export default function HubDashboardPage() {
             </div>
             <p
               className={[
-                'mt-2 font-display font-semibold text-[40px] leading-[1.06] tracking-[-0.01em]',
+                'mt-2 font-display font-semibold text-[40px] md:text-[32px] lg:text-[40px] leading-[1.06] tracking-[-0.01em] tabular-nums',
                 !loading && csSim && !csStatus.isSafe
                   ? 'text-[#AE2D3F]'
                   : 'text-[#004E5E]',
@@ -1189,7 +1189,7 @@ export default function HubDashboardPage() {
                 ? '...'
                 : formatTempWithSpace(csSim.current_temp_c)}
             </p>
-            <p className="mt-2 text-[12px] text-[#44474B]">
+            <p className="mt-2 text-[12px] text-[#44474B] break-words">
               Rentang target {csStatus.minSafe}–{csStatus.maxSafe} °C
             </p>
           </div>
@@ -1197,7 +1197,7 @@ export default function HubDashboardPage() {
       </section>
 
       {/* Container Utama Workspace Asimetris 8/4 di atas kanvas #EFF1F4 */}
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 pt-5 md:pt-6 lg:pt-8 space-y-5 md:space-y-6">
+      <div className="mx-auto md:max-w-[754px] lg:max-w-[1240px] px-4 sm:px-6 md:px-8 lg:px-6 pt-5 md:pt-8 space-y-5 md:space-y-6">
         {/* Banner capacity_warning dari server (§5.8) — Tablet & Desktop (>= md) */}
         <div className="hidden md:block">
           <CapacityWarningBanner message={environment?.capacity_warning} />
@@ -1515,6 +1515,11 @@ export default function HubDashboardPage() {
                 </div>
               </div>
             </div>
+
+            {/* Catatan kaki khusus Tablet (md sampai < lg) sesuai Figma 2187:75 */}
+            <p className="hidden md:block lg:hidden mt-4 pt-3.5 border-t border-[#D8DCE2] text-[12px] text-[#44474B]">
+              Data simulasi operasional
+            </p>
           </aside>
         </div>
       </div>

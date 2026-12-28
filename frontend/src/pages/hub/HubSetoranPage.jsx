@@ -468,9 +468,9 @@ export default function HubSetoranPage() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      {/* Header Halaman + Stepper 3 Langkah seragam Mobile, Tablet & Desktop (Figma 2128:325, 2128:536, 2128:742) */}
+      {/* Header Halaman + Stepper 3 Langkah seragam Mobile, Tablet & Desktop (Figma 2187:314, 2187:502, 2187:724) */}
       <header className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
           <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             {currentStepMeta.title}
           </h1>
@@ -478,7 +478,7 @@ export default function HubSetoranPage() {
           {/* Stepper Horizontal: 1 Setoran — 2 Harga — 3 Alokasi */}
           <nav
             aria-label="Langkah input setoran"
-            className="flex items-center justify-center md:justify-end shrink-0"
+            className="flex items-center justify-center md:justify-start lg:justify-end shrink-0"
           >
             <ol className="flex items-center gap-2 sm:gap-2.5 lg:gap-3">
               {STEP_META.map((item, idx) => {

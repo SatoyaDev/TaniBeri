@@ -207,7 +207,7 @@ export default function DemoControlModal() {
       aria-labelledby="demo-control-title"
     >
       <div
-        className="w-full max-w-[920px] max-h-[92vh] overflow-y-auto rounded-xl border border-[#D8DCE2] bg-white p-6 sm:p-8 shadow-2xl my-auto"
+        className="w-full max-w-[520px] lg:max-w-[920px] max-h-[92vh] overflow-y-auto rounded-xl border border-[#D8DCE2] bg-white p-6 sm:p-8 shadow-2xl my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header Modal */}
@@ -224,8 +224,8 @@ export default function DemoControlModal() {
           </p>
         </header>
 
-        {/* Grid 3 Kolom Sama Lebar */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        {/* Grid 3 Kolom Sama Lebar di Desktop (>= lg), 1 Kolom Bertumpuk di Mobile & Tablet (Figma 2187:2686) */}
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
           {/* Kolom 1: Simulasi suhu cold storage */}
           <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
             <div>
@@ -408,7 +408,7 @@ export default function DemoControlModal() {
           <button
             type="button"
             onClick={handleClose}
-            className="w-full md:w-auto min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-3 md:py-2.5 text-[13px] md:text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
+            className="w-full lg:w-auto min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-3 lg:py-2.5 text-[13px] lg:text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
           >
             Tutup
           </button>

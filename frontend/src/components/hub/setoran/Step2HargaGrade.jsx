@@ -496,7 +496,7 @@ export default function Step2HargaGrade({
                     type="button"
                     disabled
                     onClick={(event) => event.stopPropagation()}
-                    className="rounded-lg border border-[#328539]/40 md:border-[#D8DCE2] bg-white px-3 py-1.5 text-[12px] font-semibold md:font-medium text-[#328539] md:text-[#004E5E] opacity-50 cursor-not-allowed whitespace-nowrap"
+                    className="rounded-lg border border-[#328539]/40 md:border-[#D8DCE2] bg-white px-3 py-1.5 text-[12px] font-semibold md:font-medium text-[#328539] md:text-[#328539] lg:text-[#004E5E] opacity-50 cursor-not-allowed whitespace-nowrap"
                   >
                     Kirim via WhatsApp
                   </button>
@@ -509,7 +509,7 @@ export default function Step2HargaGrade({
                       event.stopPropagation()
                       markFarmerWhatsAppSent(activeGrade, farmer.key)
                     }}
-                    className="rounded-lg border border-[#328539]/50 md:border-[#D8DCE2] bg-white px-3 py-1.5 text-[12px] font-semibold md:font-medium text-[#328539] md:text-[#004E5E] hover:bg-[#EFF1F4] transition-colors whitespace-nowrap"
+                    className="rounded-lg border border-[#328539]/50 md:border-[#D8DCE2] bg-white px-3 py-1.5 text-[12px] font-semibold md:font-medium text-[#328539] md:text-[#328539] lg:text-[#004E5E] hover:bg-[#EFF1F4] transition-colors whitespace-nowrap"
                   >
                     Kirim via WhatsApp
                   </a>
@@ -844,7 +844,7 @@ export default function Step2HargaGrade({
                     confirmed: event.target.checked,
                   }))
                 }
-                className="mt-0.5 md:mt-0 h-4 w-4 rounded border border-[#D8DCE2] accent-[#004E5E] md:accent-[#AE2D3F] cursor-pointer disabled:opacity-50 shrink-0"
+                className="mt-0.5 md:mt-0 h-4 w-4 rounded border border-[#D8DCE2] accent-[#004E5E] md:accent-[#004E5E] lg:accent-[#AE2D3F] cursor-pointer disabled:opacity-50 shrink-0"
               />
               <span className="text-[13px] font-medium text-[#141A21]">
                 Semua petani Grade {activeGrade} sudah menyetujui harga dan
