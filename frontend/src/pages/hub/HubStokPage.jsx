@@ -321,7 +321,7 @@ export default function HubStokPage() {
           <div
             role="tablist"
             aria-label="Filter kategori stok"
-            className="flex flex-nowrap overflow-x-auto md:flex-wrap items-center gap-2 pb-0.5 md:pb-0"
+            className="flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap items-center gap-2 pb-0.5 md:pb-0"
           >
             {FILTER_OPTIONS.map((option) => {
               const isActive = activeFilter === option.id

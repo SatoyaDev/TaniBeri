@@ -299,9 +299,28 @@ export default function HubRencanaPage() {
   const [busyAction, setBusyAction] = useState(null)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [explanationPollSeed, setExplanationPollSeed] = useState(0)
+  const [isDesktopGrid, setIsDesktopGrid] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 1024px)').matches
+  )
 
   const instructionInputRef = useRef(null)
   const focusedReplanRef = useRef(null)
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return undefined
+    }
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const handleChange = (event) => setIsDesktopGrid(event.matches)
+    mq.addEventListener('change', handleChange)
+    return () => mq.removeEventListener('change', handleChange)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -759,7 +778,7 @@ export default function HubRencanaPage() {
     return (
       <div
         key={stop.stop_id ?? `${stop.leg}-${stop.stop_no}`}
-        className="rounded-xl border border-[#E2E8F0] bg-white p-4 flex items-start gap-3.5"
+        className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 md:p-4 flex items-start gap-3 md:gap-3.5"
       >
         {/* Lingkaran nomor urut: slate gelap #0F172A untuk Outbound, abu terang #E2E8F0 untuk Return */}
         <span
@@ -774,8 +793,8 @@ export default function HubRencanaPage() {
           {stop.stop_no}
         </span>
 
-        {/* Kolom Jam (Chivo Mono) */}
-        <div className="w-14 shrink-0 pt-0.5">
+        {/* Kolom Jam Tablet & Desktop (>= md) */}
+        <div className="hidden md:block w-14 shrink-0 pt-0.5">
           <p className="font-mono text-xs font-semibold text-[#141A21] leading-tight">
             {formatClockDot(stop.eta)}
           </p>
@@ -791,7 +810,25 @@ export default function HubRencanaPage() {
 
         {/* Detail Tipe Titik, Lokasi & Muatan */}
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-[11px] font-medium text-[#44474B] leading-none">
+          {/* Baris Jam + Status + Chip Tipe Stop khusus Mobile (< md) sesuai Figma 2128:937 */}
+          <div className="md:hidden flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono text-xs font-semibold text-[#141A21]">
+              {formatClockDot(stop.eta)}
+            </span>
+            <span
+              className={[
+                'font-mono text-[11px]',
+                isCompleted ? 'text-[#004E5E] font-medium' : 'text-[#64748B]',
+              ].join(' ')}
+            >
+              {isCompleted ? 'Selesai' : 'ETA'}
+            </span>
+            <span className="inline-flex items-center rounded border border-[#D8DCE2] bg-white px-2 py-0.5 text-[11px] leading-[14px] font-semibold text-[#141A21]">
+              {STOP_TYPE_LABELS[stop.stop_type] || stop.stop_type}
+            </span>
+          </div>
+
+          <p className="hidden md:block text-[11px] font-medium text-[#44474B] leading-none">
             {STOP_TYPE_LABELS[stop.stop_type] || stop.stop_type}
           </p>
           <p className="text-sm font-semibold text-[#141A21] leading-snug">
@@ -803,7 +840,7 @@ export default function HubRencanaPage() {
               Kembali ke hub · rencana selesai saat truk tiba
             </p>
           ) : (
-            <div className="space-y-0.5 text-xs text-[#44474B] leading-relaxed">
+            <div className="space-y-0.5 text-xs text-[#44474B] leading-relaxed break-words">
               {loads.length > 0 ? (
                 <p>
                   Muat:{' '}
@@ -834,21 +871,589 @@ export default function HubRencanaPage() {
   const isFinalRejectedWithoutHold =
     selectedRec?.status === 'DITOLAK' && !isCargoHeld
 
+  // Komponen kartu terpisah agar urutan Mobile (Figma 2128:937) dan Grid 7/5 Desktop (>= lg) akurat tanpa duplikasi DOM
+  const heldCargoPanel = isCargoHeld ? (
+    <section
+      aria-label="Muatan ditahan"
+      className="rounded-[12px] border border-[#D9A633] bg-[#FFF5DB] p-4 md:p-6 space-y-3"
+    >
+      <h2 className="text-[16px] font-semibold leading-snug text-[#6B4005]">
+        Muatan ditahan
+      </h2>
+      <p className="text-[13px] font-medium leading-relaxed text-[#6B4005]">
+        Rencana ditolak dan tidak ada rencana pengganti yang memenuhi syarat.
+        Muatan di bawah ini tidak direncanakan otomatis sampai Anda menekan
+        Susun Ulang.
+      </p>
+
+      <div className="rounded-[8px] border border-[#D8DCE2] bg-white px-3 py-1 divide-y divide-[#D8DCE2]">
+        {heldLoads.length > 0 ? (
+          heldLoads.map((cargo, idx) => (
+            <div
+              key={`${cargo.batch_id || 'load'}-${cargo.order_id || 'no-order'}-${idx}`}
+              className="py-2.5 md:py-2 flex items-center justify-between gap-3"
+            >
+              <div className="flex flex-col md:flex-row md:items-center gap-0.5 md:gap-3 min-w-0 flex-1">
+                <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0">
+                  {cargo.batch_id}
+                </span>
+                <span className="text-[12.5px] md:text-[13px] leading-[18px] md:leading-[19px] text-[#44474B] break-words md:truncate">
+                  {formatHeldCargoDescription(
+                    cargo,
+                    selectedRec.stops,
+                    orderMap
+                  )}
+                </span>
+              </div>
+              <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0 tabular-nums">
+                {formatWeight(cargo.actual_qty_kg ?? cargo.qty_kg)}
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="py-2 text-[13px] text-[#44474B]">
+            Tidak ada rincian muatan yang tercatat pada rencana ini.
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-1.5 pt-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="held-cargo-replan-instruction"
+            className="block text-[12px] font-medium leading-[16px] md:leading-[14px] tracking-[0.2px] text-[#44474B]"
+          >
+            Instruksi untuk &quot;Susun Ulang&quot; (opsional, maks. 300
+            karakter)
+          </label>
+          {instruction.length > 0 ? (
+            <span className="font-mono text-[11px] text-[#44474B]">
+              {instruction.length}/300
+            </span>
+          ) : null}
+        </div>
+        <input
+          ref={instructionInputRef}
+          id="held-cargo-replan-instruction"
+          type="text"
+          maxLength={300}
+          disabled={Boolean(busyAction)}
+          value={instruction}
+          onChange={(event) =>
+            setInstruction(String(event.target.value || '').slice(0, 300))
+          }
+          placeholder="Mis. berangkat lebih siang dan utamakan pesanan hotel"
+          className="w-full rounded-[8px] border border-[#D8DCE2] bg-white px-3.5 md:px-4 py-2.5 text-[14px] leading-[21px] text-[#141A21] placeholder:text-[#6B7280] focus:outline-none focus:border-[#004E5E] disabled:opacity-60"
+        />
+      </div>
+
+      <div className="pt-0.5">
+        <button
+          type="button"
+          disabled={Boolean(busyAction)}
+          onClick={handleReplan}
+          className="w-full md:w-auto inline-flex items-center justify-center rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] h-[42px] md:h-[40px] px-6 text-[13px] md:text-[12px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+        >
+          {busyAction === 'replan' ? 'Menyusun Ulang...' : 'Susun Ulang'}
+        </button>
+      </div>
+    </section>
+  ) : null
+
+  const summaryCard = selectedRec ? (
+    <section
+      aria-label="Ringkasan rencana pengiriman"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4 md:space-y-5"
+    >
+      <div className="space-y-1.5">
+        <h2 className="font-display font-semibold text-[20px] md:text-[22px] leading-snug tracking-[-0.01em] text-[#141A21]">
+          <span className="font-mono text-[17px] md:text-[19px]">
+            {selectedRec.recommendation_id}
+          </span>{' '}
+          · {formatTripHeaderDate(selectedRec.trip_date)}
+        </h2>
+        <p className="text-xs text-[#44474B] leading-relaxed">
+          {selectedRec.created_by === 'PENGELOLA'
+            ? 'Disusun ulang pengelola'
+            : selectedRec.created_by === 'SISTEM'
+              ? 'Dibuat otomatis oleh sistem'
+              : 'Rencana pengiriman'}
+          {selectedRec.trigger
+            ? ` · pemicu: ${TRIGGER_LABELS[selectedRec.trigger] || selectedRec.trigger}`
+            : ''}{' '}
+          · berangkat{' '}
+          <span className="font-mono">
+            {formatClockDot(
+              selectedRec.dispatched_at || selectedRec.departure_time
+            )}
+          </span>{' '}
+          · perkiraan kembali{' '}
+          <span className="font-mono">
+            {formatClockDot(selectedRec.estimated_return_time)}
+          </span>{' '}
+          WITA
+        </p>
+        {statusMeta ? (
+          <div className="pt-1 flex flex-wrap items-center gap-2">
+            <span
+              className={[
+                'inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold',
+                statusMeta.className,
+              ].join(' ')}
+            >
+              {statusMeta.label}
+            </span>
+            {isCargoHeld ? (
+              <span className="inline-flex items-center rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2.5 py-1 text-xs font-semibold">
+                Muatan ditahan
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {/* KPI Mobile (< md): Grid 2x2 dengan Utilisasi pergi/pulang gabungan + bar penuh Hemat (Figma 2128:937) */}
+      <div className="md:hidden space-y-2.5">
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-3.5 py-3">
+            <p className="text-[11.5px] text-[#44474B]">Total jarak</p>
+            <p className="mt-0.5 font-display font-bold text-[20px] leading-tight text-[#141A21] tabular-nums">
+              {selectedRec.metrics?.total_distance_km ?? 0} km
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-3.5 py-3">
+            <p className="text-[11.5px] text-[#44474B]">Total biaya</p>
+            <p className="mt-0.5 font-display font-bold text-[20px] leading-tight text-[#141A21] tabular-nums">
+              {formatRupiah(selectedRec.metrics?.total_cost)}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-3.5 py-3">
+            <p className="text-[11.5px] text-[#44474B]">Biaya per kg</p>
+            <p className="mt-0.5 font-display font-bold text-[20px] leading-tight text-[#141A21] tabular-nums">
+              {formatRupiah(selectedRec.metrics?.cost_per_kg)}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-3.5 py-3">
+            <p className="text-[11.5px] text-[#44474B]">
+              Utilisasi pergi / pulang
+            </p>
+            <p className="mt-0.5 font-display font-bold text-[20px] leading-tight text-[#141A21] tabular-nums">
+              {selectedRec.metrics?.outbound_load_utilization_percent ?? 0}% /{' '}
+              {selectedRec.metrics?.return_load_utilization_percent ?? 0}%
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#E0F4F8] border border-[#BAE6FD] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-[#004E5E]">
+            Hemat vs perjalanan terpisah
+          </p>
+          <p className="font-display font-bold text-[18px] leading-tight text-[#004E5E] tabular-nums shrink-0">
+            {savingsDisplay}
+          </p>
+        </div>
+      </div>
+
+      {/* Grid 3x2 Tablet & Desktop (>= md): 6 Kotak KPI terpisah */}
+      <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
+          <p className="text-xs text-[#44474B]">Total jarak</p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
+            {selectedRec.metrics?.total_distance_km ?? 0} km
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
+          <p className="text-xs text-[#44474B]">Total biaya</p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
+            {formatRupiah(selectedRec.metrics?.total_cost)}
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
+          <p className="text-xs text-[#44474B]">Biaya per kg</p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
+            {formatRupiah(selectedRec.metrics?.cost_per_kg)}
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
+          <p className="text-xs text-[#44474B]">Utilisasi berangkat</p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
+            {selectedRec.metrics?.outbound_load_utilization_percent ?? 0}%
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
+          <p className="text-xs text-[#44474B]">Utilisasi pulang</p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
+            {selectedRec.metrics?.return_load_utilization_percent ?? 0}%
+          </p>
+        </div>
+
+        {/* Kotak ke-6: Hemat vs perjalanan terpisah (Ice Cyan + Deep Teal) */}
+        <div className="rounded-xl bg-[#E0F4F8] border border-[#BAE6FD] px-4 py-3.5">
+          <p className="text-xs font-medium text-[#004E5E] leading-snug">
+            Hemat vs perjalanan terpisah
+          </p>
+          <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#004E5E] tabular-nums">
+            {savingsDisplay}
+          </p>
+        </div>
+      </div>
+    </section>
+  ) : null
+
+  const timelineCard = selectedRec ? (
+    <section
+      aria-label="Linimasa perjalanan dua arah"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4 md:space-y-5"
+    >
+      <h2 className="font-display font-semibold text-[18px] md:text-[20px] leading-snug text-[#141A21]">
+        Linimasa perjalanan dua arah
+      </h2>
+
+      {/* Sub-bagian Berangkat (Outbound) */}
+      <div className="space-y-2.5 md:space-y-3">
+        <h3 className="text-xs font-semibold text-[#141A21]">
+          Berangkat (Outbound)
+        </h3>
+        <div className="space-y-2.5 md:space-y-3">
+          {outboundStops.map((stop) => renderStopCard(stop, 'OUTBOUND'))}
+        </div>
+      </div>
+
+      {/* Sub-bagian Pulang (Return) */}
+      <div className="space-y-2.5 md:space-y-3 pt-1">
+        <h3 className="text-xs font-semibold text-[#141A21]">
+          Pulang (Return)
+        </h3>
+        <div className="space-y-2.5 md:space-y-3">
+          {returnStops.map((stop) => renderStopCard(stop, 'RETURN'))}
+        </div>
+      </div>
+    </section>
+  ) : null
+
+  const vehicleCard = selectedRec ? (
+    <section
+      aria-label="Kendaraan sewa"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+          Kendaraan sewa
+        </h2>
+        <span className="font-mono text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md shrink-0">
+          {selectedRec.vehicle?.vehicle_id || '-'}
+        </span>
+      </div>
+      <p className="text-xs leading-relaxed text-[#44474B]">
+        {selectedRec.vehicle ? (
+          <>
+            {selectedRec.vehicle.vehicle_type} ·{' '}
+            <span className="font-mono">
+              {selectedRec.vehicle.plate_number}
+            </span>{' '}
+            · {selectedRec.vehicle.vendor_name} · kapasitas{' '}
+            <span className="font-mono">
+              {formatWeight(selectedRec.vehicle.capacity_kg)}
+            </span>{' '}
+            · biaya dasar{' '}
+            <span className="font-mono">
+              {formatRupiah(selectedRec.vehicle.base_fee)}
+            </span>{' '}
+            +{' '}
+            <span className="font-mono">
+              {formatRupiah(selectedRec.vehicle.per_km_fee)}/km
+            </span>
+          </>
+        ) : (
+          'Informasi kendaraan tidak tersedia.'
+        )}
+      </p>
+    </section>
+  ) : null
+
+  const aiReasonCard = selectedRec ? (
+    <section
+      aria-label="Alasan AI"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+          Alasan AI
+        </h2>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {selectedRec.is_fallback_mode ? (
+            <span className="text-[12px] leading-[14px] font-semibold bg-[#FFEDC2] text-[#001F27] px-2 py-0.5 rounded">
+              Mode cadangan
+            </span>
+          ) : (
+            <span className="text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md">
+              Ringkasan AI
+            </span>
+          )}
+        </div>
+      </div>
+      <p className="text-xs leading-relaxed text-[#44474B]">
+        {selectedRec.ai_explanation ||
+          'Rute, biaya, dan kapasitas dihitung secara deterministik oleh sistem.'}
+      </p>
+    </section>
+  ) : null
+
+  const traceCard = selectedRec ? (
+    <section
+      aria-label={
+        selectedRec.is_fallback_mode === false
+          ? 'Jejak kerja agen AI'
+          : 'Jejak perhitungan sistem'
+      }
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-3.5"
+    >
+      <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+        {selectedRec.is_fallback_mode === false
+          ? 'Jejak kerja agen AI'
+          : 'Jejak perhitungan sistem'}
+      </h2>
+
+      {Array.isArray(selectedRec.tool_calls) &&
+      selectedRec.tool_calls.length > 0 ? (
+        <div className="space-y-2.5">
+          <ol className="space-y-2.5">
+            {selectedRec.tool_calls.map((tc, idx) => {
+              const tcMeta = getToolCallStatusMeta(tc?.status)
+              const hasDuration =
+                tc?.duration_ms !== null &&
+                tc?.duration_ms !== undefined &&
+                Number.isFinite(Number(tc.duration_ms))
+              return (
+                <li
+                  key={`${tc?.step ?? idx}-${tc?.tool_name ?? 'tool'}-${idx}`}
+                  className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-semibold text-[#141A21] break-all">
+                      {tc?.step ?? idx + 1}. {tc?.tool_name || 'tool'}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#44474B] break-words">
+                      {tc?.summary || '—'}
+                    </p>
+                  </div>
+                  <span
+                    className={[
+                      'font-mono text-xs font-semibold px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap',
+                      tcMeta.className,
+                    ].join(' ')}
+                  >
+                    {hasDuration
+                      ? `${tcMeta.label} · ${tc.duration_ms} ms`
+                      : tcMeta.label}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+          {selectedRec.tool_calls.some(
+            (tc) => String(tc?.status || '').toUpperCase() === 'ERROR'
+          ) ? (
+            <p className="rounded-xl bg-[#FDF2F4] border border-[#AE2D3F]/20 px-3 py-2 text-[11px] leading-relaxed text-[#44474B]">
+              Sebagian langkah percobaan agen mengembalikan status ERROR dan
+              dikoreksi otomatis; rencana akhir tetap valid berdasarkan
+              verifikasi perencana deterministik.
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-xs text-[#44474B]">
+          Belum ada catatan pemanggilan tool.
+        </p>
+      )}
+    </section>
+  ) : null
+
+  const warningsCard = selectedRec ? (
+    <section
+      aria-label="Peringatan rencana"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2.5"
+    >
+      <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+        Peringatan rencana
+      </h2>
+      <div className="text-xs leading-relaxed text-[#44474B] space-y-2">
+        {Array.isArray(selectedRec.warnings) &&
+        selectedRec.warnings.length > 0 ? (
+          <ul className="space-y-1.5 text-[#141A21]">
+            {selectedRec.warnings.map((warning, idx) => (
+              <li key={idx}>{warning}</li>
+            ))}
+          </ul>
+        ) : !(
+            Array.isArray(selectedRec.unassigned_items) &&
+            selectedRec.unassigned_items.length > 0
+          ) ? (
+          <p>
+            Tidak ada peringatan. Semua muatan masuk rencana. Muatan yang tidak
+            terangkut akan tampil di sini beserta alasannya.
+          </p>
+        ) : null}
+
+        {Array.isArray(selectedRec.unassigned_items) &&
+        selectedRec.unassigned_items.length > 0 ? (
+          <div
+            className={[
+              'space-y-2',
+              Array.isArray(selectedRec.warnings) &&
+              selectedRec.warnings.length > 0
+                ? 'pt-2 border-t border-[#E2E8F0]'
+                : '',
+            ].join(' ')}
+          >
+            <p className="text-[13px] font-semibold text-[#141A21]">
+              Tidak terangkut ({selectedRec.unassigned_items.length})
+            </p>
+            <div className="space-y-2">
+              {selectedRec.unassigned_items.map((item, idx) => {
+                const itemType = String(item.type || '').toUpperCase()
+                const matchedBatch = batchMap.get(item.id)
+                const matchedOrder = orderMap.get(item.id)
+
+                let suffix = ''
+                if (itemType === 'BATCH' || matchedBatch) {
+                  const kgVal =
+                    matchedBatch?.weight_kg ?? matchedBatch?.available_kg
+                  if (kgVal !== null && kgVal !== undefined) {
+                    suffix = formatWeight(kgVal)
+                  }
+                } else if (itemType === 'ORDER' || matchedOrder) {
+                  if (matchedOrder?.order_type === 'PRE_ORDER') {
+                    suffix = 'Pre-order'
+                  } else if (matchedOrder?.order_type === 'REGULER') {
+                    suffix = 'Reguler'
+                  } else if (matchedOrder?.order_type) {
+                    suffix = matchedOrder.order_type
+                  }
+                }
+
+                return (
+                  <div
+                    key={`${item.type}-${item.id}-${idx}`}
+                    className="rounded-lg bg-[#FFF5DB] px-3 py-2.5 space-y-1"
+                  >
+                    <p className="text-[12px] font-semibold text-[#141A21] break-words">
+                      <span className="font-mono">{item.id}</span>
+                      {suffix ? ` · ${suffix}` : ''}
+                    </p>
+                    <p className="text-[13px] leading-snug text-[#8C5705]">
+                      {item.reason}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  ) : null
+
+  const historyCard = selectedRec ? (
+    <section
+      aria-label="Riwayat penyesuaian"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2.5"
+    >
+      <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+        Riwayat penyesuaian
+      </h2>
+
+      {displayedDiscussionHistory.length > 0 ? (
+        <div className="space-y-2">
+          {displayedDiscussionHistory.map((entry, idx) => {
+            const isHub = entry.role === 'HUB'
+            return (
+              <div
+                key={`${entry.role}-${entry.timestamp || idx}-${idx}`}
+                className="text-xs leading-relaxed text-[#44474B]"
+              >
+                <p>
+                  <span className="font-semibold text-[#141A21]">
+                    {isHub ? 'Anda:' : 'AI:'}
+                  </span>{' '}
+                  {isHub ? `"${entry.message}"` : entry.message}
+                </p>
+                {entry.timestamp ? (
+                  <p className="mt-0.5 font-mono text-[10px] text-[#64748B]">
+                    {formatWitaDateTime(entry.timestamp)}
+                  </p>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="text-xs leading-relaxed text-[#44474B]">
+          Belum ada penyesuaian. Setelah Anda menolak atau menyusun ulang,
+          alasan Anda dan pembaruan rute tampil di sini.
+        </p>
+      )}
+    </section>
+  ) : null
+
+  const approvedDecisionCard = isApprovedOnly ? (
+    <section
+      aria-label="Keputusan Anda"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 md:gap-4"
+    >
+      <div className="space-y-1">
+        <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
+          Keputusan Anda
+        </h2>
+        <p className="text-xs leading-relaxed text-[#44474B] break-words">
+          {hubDispatchCheck.notReadyOrderIds.length > 0
+            ? `Belum berstatus Siap Dikirim (muatan hub): ${hubDispatchCheck.notReadyOrderIds.join(', ')}. Tandai siap di menu Operasional.`
+            : 'Rencana disetujui. Berangkat bisa ditekan setelah semua pesanan muatan hub Siap Dikirim.'}
+        </p>
+      </div>
+      <Button
+        variant="primary"
+        size="sm"
+        loading={busyAction === 'dispatch'}
+        disabled={!hubDispatchCheck.canDispatch || Boolean(busyAction)}
+        onClick={handleDispatch}
+        className="w-full sm:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold shrink-0"
+      >
+        Berangkat
+      </Button>
+    </section>
+  ) : null
+
   return (
-    <div className="space-y-6">
-      {/* Header Halaman + Pill AI & Filter Status */}
+    <div className="space-y-4 md:space-y-6">
+      {/* Header Halaman + Pill AI & Filter Status (Mobile: Filter di atas AiBadge sesuai Figma 2128:937) */}
       <header className="space-y-3">
-        <h1 className="font-display font-bold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+        <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Rencana Pengiriman
         </h1>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col-reverse md:flex-row md:items-center justify-between gap-3">
           <div>
-            <AiBadge text="AI merekomendasikan, Anda memutuskan" />
+            <AiBadge
+              text="AI merekomendasikan, Anda memutuskan"
+              className="w-full justify-center md:w-auto"
+            />
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-2"
+            className={[
+              'items-center gap-2',
+              filterPills.length <= 3
+                ? 'grid grid-cols-3 md:flex md:flex-wrap'
+                : 'flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap',
+            ].join(' ')}
             role="tablist"
             aria-label="Filter status rencana pengiriman"
           >
@@ -862,7 +1467,7 @@ export default function HubRencanaPage() {
                   aria-selected={isActive}
                   onClick={() => handleSelectTab(pill.id)}
                   className={[
-                    'rounded-lg border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap',
+                    'rounded-lg border px-2.5 md:px-4 py-2 md:py-1.5 text-xs font-medium transition-colors whitespace-nowrap text-center shrink-0',
                     isActive
                       ? 'bg-[#004E5E] text-white border-[#004E5E]'
                       : 'bg-white text-[#44474B] border-[#E2E8F0] hover:bg-[#F1F5F9]',
@@ -939,544 +1544,44 @@ export default function HubRencanaPage() {
         </div>
       ) : (
         <>
-          {/* Grid Utama 2 Kolom Desktop (12 kolom: 7 kiri, 5 kanan) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* KOLOM KIRI (7 kolom) */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* Panel Muatan ditahan saat status DITOLAK & cargo_held === true (Figma 2404:772) */}
-              {isCargoHeld ? (
-                <section
-                  aria-label="Muatan ditahan"
-                  className="rounded-[12px] border border-[#D9A633] bg-[#FFF5DB] p-6 space-y-3"
-                >
-                  <h2 className="text-[16px] font-semibold leading-snug text-[#6B4005]">
-                    Muatan ditahan
-                  </h2>
-                  <p className="text-[13px] font-medium leading-relaxed text-[#6B4005]">
-                    Rencana ditolak dan tidak ada rencana pengganti yang
-                    memenuhi syarat. Muatan di bawah ini tidak direncanakan
-                    otomatis sampai Anda menekan Susun Ulang.
-                  </p>
+          {isDesktopGrid ? (
+            /* Grid Utama 2 Kolom Desktop (>= lg: 7 kiri, 5 kanan) */
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 space-y-6">
+                {heldCargoPanel}
+                {summaryCard}
+                {timelineCard}
+              </div>
 
-                  <div className="rounded-[8px] border border-[#D8DCE2] bg-white px-3 py-1 divide-y divide-[#D8DCE2]">
-                    {heldLoads.length > 0 ? (
-                      heldLoads.map((cargo, idx) => (
-                        <div
-                          key={`${cargo.batch_id || 'load'}-${cargo.order_id || 'no-order'}-${idx}`}
-                          className="py-2 flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0">
-                              {cargo.batch_id}
-                            </span>
-                            <span className="text-[13px] leading-[19px] text-[#44474B] truncate">
-                              {formatHeldCargoDescription(
-                                cargo,
-                                selectedRec.stops,
-                                orderMap
-                              )}
-                            </span>
-                          </div>
-                          <span className="font-mono text-[12px] font-semibold leading-[16px] text-[#141A21] whitespace-nowrap shrink-0 tabular-nums">
-                            {formatWeight(cargo.actual_qty_kg ?? cargo.qty_kg)}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="py-2 text-[13px] text-[#44474B]">
-                        Tidak ada rincian muatan yang tercatat pada rencana ini.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 pt-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="held-cargo-replan-instruction"
-                        className="block text-[12px] font-medium leading-[14px] tracking-[0.2px] text-[#44474B]"
-                      >
-                        Instruksi untuk &quot;Susun Ulang&quot; (opsional, maks.
-                        300 karakter)
-                      </label>
-                      {instruction.length > 0 ? (
-                        <span className="font-mono text-[11px] text-[#44474B]">
-                          {instruction.length}/300
-                        </span>
-                      ) : null}
-                    </div>
-                    <input
-                      ref={instructionInputRef}
-                      id="held-cargo-replan-instruction"
-                      type="text"
-                      maxLength={300}
-                      disabled={Boolean(busyAction)}
-                      value={instruction}
-                      onChange={(event) =>
-                        setInstruction(
-                          String(event.target.value || '').slice(0, 300)
-                        )
-                      }
-                      placeholder="Mis. berangkat lebih siang dan utamakan pesanan hotel"
-                      className="w-full rounded-[8px] border border-[#D8DCE2] bg-white px-4 py-2.5 text-[14px] leading-[21px] text-[#141A21] placeholder:text-[#6B7280] focus:outline-none focus:border-[#004E5E] disabled:opacity-60"
-                    />
-                  </div>
-
-                  <div className="pt-0.5">
-                    <button
-                      type="button"
-                      disabled={Boolean(busyAction)}
-                      onClick={handleReplan}
-                      className="inline-flex items-center justify-center rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] h-[40px] px-6 text-[12px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
-                    >
-                      {busyAction === 'replan'
-                        ? 'Menyusun Ulang...'
-                        : 'Susun Ulang'}
-                    </button>
-                  </div>
-                </section>
-              ) : null}
-
-              {/* Kartu Ringkasan & 6 KPI */}
-              <section
-                aria-label="Ringkasan rencana pengiriman"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-5"
-              >
-                <div className="space-y-1.5">
-                  <h2 className="font-display font-semibold text-[22px] leading-snug tracking-[-0.01em] text-[#141A21]">
-                    <span className="font-mono text-[19px]">
-                      {selectedRec.recommendation_id}
-                    </span>{' '}
-                    · {formatTripHeaderDate(selectedRec.trip_date)}
-                  </h2>
-                  <p className="text-xs text-[#44474B] leading-relaxed">
-                    {selectedRec.created_by === 'PENGELOLA'
-                      ? 'Disusun ulang pengelola'
-                      : selectedRec.created_by === 'SISTEM'
-                        ? 'Dibuat otomatis oleh sistem'
-                        : 'Rencana pengiriman'}
-                    {selectedRec.trigger
-                      ? ` · pemicu: ${TRIGGER_LABELS[selectedRec.trigger] || selectedRec.trigger}`
-                      : ''}{' '}
-                    · berangkat{' '}
-                    <span className="font-mono">
-                      {formatClockDot(
-                        selectedRec.dispatched_at || selectedRec.departure_time
-                      )}
-                    </span>{' '}
-                    · perkiraan kembali{' '}
-                    <span className="font-mono">
-                      {formatClockDot(selectedRec.estimated_return_time)}
-                    </span>{' '}
-                    WITA
-                  </p>
-                  {statusMeta ? (
-                    <div className="pt-1 flex flex-wrap items-center gap-2">
-                      <span
-                        className={[
-                          'inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold',
-                          statusMeta.className,
-                        ].join(' ')}
-                      >
-                        {statusMeta.label}
-                      </span>
-                      {isCargoHeld ? (
-                        <span className="inline-flex items-center rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2.5 py-1 text-xs font-semibold">
-                          Muatan ditahan
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Grid 3x2: 6 Kotak KPI */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
-                    <p className="text-xs text-[#44474B]">Total jarak</p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
-                      {selectedRec.metrics?.total_distance_km ?? 0} km
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
-                    <p className="text-xs text-[#44474B]">Total biaya</p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
-                      {formatRupiah(selectedRec.metrics?.total_cost)}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
-                    <p className="text-xs text-[#44474B]">Biaya per kg</p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
-                      {formatRupiah(selectedRec.metrics?.cost_per_kg)}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
-                    <p className="text-xs text-[#44474B]">
-                      Utilisasi berangkat
-                    </p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
-                      {selectedRec.metrics?.outbound_load_utilization_percent ??
-                        0}
-                      %
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
-                    <p className="text-xs text-[#44474B]">Utilisasi pulang</p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
-                      {selectedRec.metrics?.return_load_utilization_percent ?? 0}
-                      %
-                    </p>
-                  </div>
-
-                  {/* Kotak ke-6: Hemat vs perjalanan terpisah (Ice Cyan + Deep Teal) */}
-                  <div className="rounded-xl bg-[#E0F4F8] border border-[#BAE6FD] px-4 py-3.5">
-                    <p className="text-xs font-medium text-[#004E5E] leading-snug">
-                      Hemat vs perjalanan terpisah
-                    </p>
-                    <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#004E5E] tabular-nums">
-                      {savingsDisplay}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              {/* Kartu Linimasa perjalanan dua arah */}
-              <section
-                aria-label="Linimasa perjalanan dua arah"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-5"
-              >
-                <h2 className="font-display font-semibold text-[20px] leading-snug text-[#141A21]">
-                  Linimasa perjalanan dua arah
-                </h2>
-
-                {/* Sub-bagian Berangkat (Outbound) */}
-                <div className="space-y-3">
-                  <h3 className="text-xs font-semibold text-[#141A21]">
-                    Berangkat (Outbound)
-                  </h3>
-                  <div className="space-y-3">
-                    {outboundStops.map((stop) =>
-                      renderStopCard(stop, 'OUTBOUND')
-                    )}
-                  </div>
-                </div>
-
-                {/* Sub-bagian Pulang (Return) */}
-                <div className="space-y-3 pt-1">
-                  <h3 className="text-xs font-semibold text-[#141A21]">
-                    Pulang (Return)
-                  </h3>
-                  <div className="space-y-3">
-                    {returnStops.map((stop) => renderStopCard(stop, 'RETURN'))}
-                  </div>
-                </div>
-              </section>
+              <div className="lg:col-span-5 space-y-5">
+                {vehicleCard}
+                {aiReasonCard}
+                {traceCard}
+                {warningsCard}
+                {historyCard}
+                {approvedDecisionCard}
+              </div>
             </div>
-
-            {/* KOLOM KANAN (5 kolom, kartu tersusun vertikal space-y-5) */}
-            <div className="lg:col-span-5 space-y-5">
-              {/* 1. Kendaraan sewa */}
-              <section
-                aria-label="Kendaraan sewa"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                    Kendaraan sewa
-                  </h2>
-                  <span className="font-mono text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md shrink-0">
-                    {selectedRec.vehicle?.vehicle_id || '-'}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-[#44474B]">
-                  {selectedRec.vehicle ? (
-                    <>
-                      {selectedRec.vehicle.vehicle_type} ·{' '}
-                      <span className="font-mono">
-                        {selectedRec.vehicle.plate_number}
-                      </span>{' '}
-                      · {selectedRec.vehicle.vendor_name} · kapasitas{' '}
-                      <span className="font-mono">
-                        {formatWeight(selectedRec.vehicle.capacity_kg)}
-                      </span>{' '}
-                      · biaya dasar{' '}
-                      <span className="font-mono">
-                        {formatRupiah(selectedRec.vehicle.base_fee)}
-                      </span>{' '}
-                      +{' '}
-                      <span className="font-mono">
-                        {formatRupiah(selectedRec.vehicle.per_km_fee)}/km
-                      </span>
-                    </>
-                  ) : (
-                    'Informasi kendaraan tidak tersedia.'
-                  )}
-                </p>
-              </section>
-
-              {/* 2. Alasan AI */}
-              <section
-                aria-label="Alasan AI"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                    Alasan AI
-                  </h2>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {selectedRec.is_fallback_mode ? (
-                      <span className="text-[12px] leading-[14px] font-semibold bg-[#FFEDC2] text-[#001F27] px-2 py-0.5 rounded">
-                        Mode cadangan
-                      </span>
-                    ) : (
-                      <span className="text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md">
-                        Ringkasan AI
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <p className="text-xs leading-relaxed text-[#44474B]">
-                  {selectedRec.ai_explanation ||
-                    'Rute, biaya, dan kapasitas dihitung secara deterministik oleh sistem.'}
-                </p>
-              </section>
-
-              {/* 3. Jejak kerja agen AI / Jejak perhitungan sistem */}
-              <section
-                aria-label={
-                  selectedRec.is_fallback_mode === false
-                    ? 'Jejak kerja agen AI'
-                    : 'Jejak perhitungan sistem'
-                }
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3.5"
-              >
-                <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  {selectedRec.is_fallback_mode === false
-                    ? 'Jejak kerja agen AI'
-                    : 'Jejak perhitungan sistem'}
-                </h2>
-
-                {Array.isArray(selectedRec.tool_calls) &&
-                selectedRec.tool_calls.length > 0 ? (
-                  <div className="space-y-2.5">
-                    <ol className="space-y-2.5">
-                      {selectedRec.tool_calls.map((tc, idx) => {
-                        const tcMeta = getToolCallStatusMeta(tc?.status)
-                        const hasDuration =
-                          tc?.duration_ms !== null &&
-                          tc?.duration_ms !== undefined &&
-                          Number.isFinite(Number(tc.duration_ms))
-                        return (
-                          <li
-                            key={`${tc?.step ?? idx}-${tc?.tool_name ?? 'tool'}-${idx}`}
-                            className="rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-3 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-mono text-xs font-semibold text-[#141A21] break-all">
-                                {tc?.step ?? idx + 1}. {tc?.tool_name || 'tool'}
-                              </p>
-                              <p className="mt-0.5 text-xs leading-relaxed text-[#44474B]">
-                                {tc?.summary || '—'}
-                              </p>
-                            </div>
-                            <span
-                              className={[
-                                'font-mono text-xs font-semibold px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap',
-                                tcMeta.className,
-                              ].join(' ')}
-                            >
-                              {hasDuration
-                                ? `${tcMeta.label} · ${tc.duration_ms} ms`
-                                : tcMeta.label}
-                            </span>
-                          </li>
-                        )
-                      })}
-                    </ol>
-                    {selectedRec.tool_calls.some(
-                      (tc) => String(tc?.status || '').toUpperCase() === 'ERROR'
-                    ) ? (
-                      <p className="rounded-xl bg-[#FDF2F4] border border-[#AE2D3F]/20 px-3 py-2 text-[11px] leading-relaxed text-[#44474B]">
-                        Sebagian langkah percobaan agen mengembalikan status
-                        ERROR dan dikoreksi otomatis; rencana akhir tetap valid
-                        berdasarkan verifikasi perencana deterministik.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="text-xs text-[#44474B]">
-                    Belum ada catatan pemanggilan tool.
-                  </p>
-                )}
-              </section>
-
-              {/* 4. Peringatan rencana */}
-              <section
-                aria-label="Peringatan rencana"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-2.5"
-              >
-                <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  Peringatan rencana
-                </h2>
-                <div className="text-xs leading-relaxed text-[#44474B] space-y-2">
-                  {Array.isArray(selectedRec.warnings) &&
-                  selectedRec.warnings.length > 0 ? (
-                    <ul className="space-y-1.5 text-[#141A21]">
-                      {selectedRec.warnings.map((warning, idx) => (
-                        <li key={idx}>{warning}</li>
-                      ))}
-                    </ul>
-                  ) : !(
-                      Array.isArray(selectedRec.unassigned_items) &&
-                      selectedRec.unassigned_items.length > 0
-                    ) ? (
-                    <p>
-                      Tidak ada peringatan. Semua muatan masuk rencana. Muatan
-                      yang tidak terangkut akan tampil di sini beserta
-                      alasannya.
-                    </p>
-                  ) : null}
-
-                  {Array.isArray(selectedRec.unassigned_items) &&
-                  selectedRec.unassigned_items.length > 0 ? (
-                    <div
-                      className={[
-                        'space-y-2',
-                        Array.isArray(selectedRec.warnings) &&
-                        selectedRec.warnings.length > 0
-                          ? 'pt-2 border-t border-[#E2E8F0]'
-                          : '',
-                      ].join(' ')}
-                    >
-                      <p className="text-[13px] font-semibold text-[#141A21]">
-                        Tidak terangkut ({selectedRec.unassigned_items.length})
-                      </p>
-                      <div className="space-y-2">
-                        {selectedRec.unassigned_items.map((item, idx) => {
-                          const itemType = String(item.type || '').toUpperCase()
-                          const matchedBatch = batchMap.get(item.id)
-                          const matchedOrder = orderMap.get(item.id)
-
-                          let suffix = ''
-                          if (itemType === 'BATCH' || matchedBatch) {
-                            const kgVal =
-                              matchedBatch?.weight_kg ??
-                              matchedBatch?.available_kg
-                            if (kgVal !== null && kgVal !== undefined) {
-                              suffix = formatWeight(kgVal)
-                            }
-                          } else if (itemType === 'ORDER' || matchedOrder) {
-                            if (matchedOrder?.order_type === 'PRE_ORDER') {
-                              suffix = 'Pre-order'
-                            } else if (matchedOrder?.order_type === 'REGULER') {
-                              suffix = 'Reguler'
-                            } else if (matchedOrder?.order_type) {
-                              suffix = matchedOrder.order_type
-                            }
-                          }
-
-                          return (
-                            <div
-                              key={`${item.type}-${item.id}-${idx}`}
-                              className="rounded-lg bg-[#FFF5DB] px-3 py-2.5 space-y-1"
-                            >
-                              <p className="text-[12px] font-semibold text-[#141A21]">
-                                <span className="font-mono">{item.id}</span>
-                                {suffix ? ` · ${suffix}` : ''}
-                              </p>
-                              <p className="text-[13px] leading-snug text-[#8C5705]">
-                                {item.reason}
-                              </p>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-
-              {/* 5. Riwayat penyesuaian */}
-              <section
-                aria-label="Riwayat penyesuaian"
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-2.5"
-              >
-                <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  Riwayat penyesuaian
-                </h2>
-
-                {displayedDiscussionHistory.length > 0 ? (
-                  <div className="space-y-2">
-                    {displayedDiscussionHistory.map((entry, idx) => {
-                      const isHub = entry.role === 'HUB'
-                      return (
-                        <div
-                          key={`${entry.role}-${entry.timestamp || idx}-${idx}`}
-                          className="text-xs leading-relaxed text-[#44474B]"
-                        >
-                          <p>
-                            <span className="font-semibold text-[#141A21]">
-                              {isHub ? 'Anda:' : 'AI:'}
-                            </span>{' '}
-                            {isHub ? `"${entry.message}"` : entry.message}
-                          </p>
-                          {entry.timestamp ? (
-                            <p className="mt-0.5 font-mono text-[10px] text-[#64748B]">
-                              {formatWitaDateTime(entry.timestamp)}
-                            </p>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs leading-relaxed text-[#44474B]">
-                    Belum ada penyesuaian. Setelah Anda menolak atau menyusun
-                    ulang, alasan Anda dan pembaruan rute tampil di sini.
-                  </p>
-                )}
-              </section>
-
-              {/* State DISETUJUI: Kartu Keputusan Anda ringkas di kolom kanan */}
-              {isApprovedOnly ? (
-                <section
-                  aria-label="Keputusan Anda"
-                  className="rounded-2xl border border-[#E2E8F0] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                      Keputusan Anda
-                    </h2>
-                    <p className="text-xs leading-relaxed text-[#44474B]">
-                      {hubDispatchCheck.notReadyOrderIds.length > 0
-                        ? `Belum berstatus Siap Dikirim (muatan hub): ${hubDispatchCheck.notReadyOrderIds.join(', ')}. Tandai siap di menu Operasional.`
-                        : 'Rencana disetujui. Berangkat bisa ditekan setelah semua pesanan muatan hub Siap Dikirim.'}
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    loading={busyAction === 'dispatch'}
-                    disabled={
-                      !hubDispatchCheck.canDispatch || Boolean(busyAction)
-                    }
-                    onClick={handleDispatch}
-                    className="rounded-xl px-5 py-2.5 text-xs font-semibold shrink-0"
-                  >
-                    Berangkat
-                  </Button>
-                </section>
-              ) : null}
+          ) : (
+            /* Urutan 9 Seksi Vertikal Mobile/Tablet (< lg) sesuai Figma High-Fi 2128:937 & 2404:2221 */
+            <div className="space-y-4 md:space-y-5">
+              {heldCargoPanel}
+              {summaryCard}
+              {vehicleCard}
+              {aiReasonCard}
+              {warningsCard}
+              {historyCard}
+              {timelineCard}
+              {traceCard}
+              {approvedDecisionCard}
             </div>
-          </div>
+          )}
 
           {/* Panel Bawah Penuh: Keputusan Anda (State Menunggu persetujuan / Direvisi AI / Muatan ditahan) */}
           {showFullDecisionPanel ? (
             <section
               aria-label="Keputusan Anda"
-              className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4"
+              className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
@@ -1529,7 +1634,58 @@ export default function HubRencanaPage() {
                 />
               </div>
 
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+              {/* Tombol Keputusan Mobile (< md): Grid 2x2 sejajar (Figma 2128:937) */}
+              <div className="md:hidden grid grid-cols-2 gap-2.5 pt-1">
+                <Button
+                  variant="danger-outline"
+                  size="sm"
+                  fullWidth
+                  disabled={!isEditableDraft || Boolean(busyAction)}
+                  onClick={() => setIsRejectModalOpen(true)}
+                  className="rounded-xl px-3 py-2.5 text-xs font-semibold border-[#AE2D3F]/35 text-center"
+                >
+                  Tolak (pilih alasan)
+                </Button>
+                <Button
+                  variant={isCargoHeld ? 'primary' : 'secondary'}
+                  size="sm"
+                  fullWidth
+                  loading={busyAction === 'replan'}
+                  disabled={!canReplan || Boolean(busyAction)}
+                  onClick={handleReplan}
+                  className={[
+                    'rounded-xl px-3 py-2.5 text-xs font-semibold text-center',
+                    isCargoHeld ? '' : 'border-[#E2E8F0]',
+                  ].join(' ')}
+                >
+                  {busyAction === 'replan' ? 'Menyusun Ulang...' : 'Susun Ulang'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  fullWidth
+                  loading={busyAction === 'dispatch'}
+                  disabled={!hubDispatchCheck.canDispatch || Boolean(busyAction)}
+                  onClick={handleDispatch}
+                  className="rounded-xl px-3 py-2.5 text-xs font-semibold border-[#E2E8F0] bg-[#E6E9EE] text-[#44474B] text-center"
+                >
+                  Berangkat
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  fullWidth
+                  loading={busyAction === 'approve'}
+                  disabled={!canApprovePlan || Boolean(busyAction)}
+                  onClick={handleApprove}
+                  className="rounded-xl px-3 py-2.5 text-xs font-semibold text-center"
+                >
+                  Setujui Rencana
+                </Button>
+              </div>
+
+              {/* Tombol Keputusan Tablet & Desktop (>= md) */}
+              <div className="hidden md:flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
                 {/* Tombol Kiri */}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button

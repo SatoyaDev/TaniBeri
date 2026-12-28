@@ -1230,7 +1230,7 @@ export default function HubDashboardPage() {
               <div
                 role="tablist"
                 aria-label="Filter keputusan menunggu mobile"
-                className="md:hidden flex items-center gap-2 overflow-x-auto pb-0.5"
+                className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
               >
                 {FILTER_TABS.map((tab) => {
                   const isActive = activeFilter === tab.id

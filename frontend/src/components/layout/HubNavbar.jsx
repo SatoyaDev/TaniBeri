@@ -88,7 +88,7 @@ export default function HubNavbar() {
 
         <nav
           aria-label="Navigasi Mobile Pengelola Hub"
-          className="border-t border-[#D8DCE2] flex items-center gap-5 overflow-x-auto px-4"
+          className="border-t border-[#D8DCE2] flex items-center gap-5 overflow-x-auto no-scrollbar px-4"
         >
           {HUB_NAV_ITEMS.map((item) => (
             <NavLink

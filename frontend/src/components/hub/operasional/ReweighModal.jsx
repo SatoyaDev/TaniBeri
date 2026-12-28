@@ -207,7 +207,7 @@ export default function ReweighModal({
       aria-labelledby="reweigh-modal-title"
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-7 shadow-2xl my-auto"
+        className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-7 shadow-2xl my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -215,11 +215,11 @@ export default function ReweighModal({
           <div>
             <h2
               id="reweigh-modal-title"
-              className="font-display font-bold text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
+              className="font-display font-bold text-[24px] md:text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
             >
               Timbang Ulang
             </h2>
-            <p className="mt-1 font-mono text-xs text-[#44474B]">
+            <p className="mt-1 font-mono text-xs text-[#44474B] break-words">
               {activeBatchItem.batch_id} · {task.order_id} ·{' '}
               {task.destination_name}
             </p>
@@ -260,8 +260,8 @@ export default function ReweighModal({
             </div>
           ) : null}
 
-          {/* Grid 2 kolom: Berat tercatat & Berat aktual (kg) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Grid 2 kolom: Berat tercatat & Berat aktual (kg) — 2 kolom sejajar di mobile & desktop (Figma 2128:1350) */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <div className="space-y-1.5">
               <label
                 htmlFor="reweigh-expected-kg"
@@ -375,14 +375,14 @@ export default function ReweighModal({
             </p>
           </div>
 
-          {/* Footer Tombol */}
-          <div className="pt-1 flex items-center justify-end gap-2.5">
+          {/* Footer Tombol: 2 kolom sejajar di mobile, rata kanan di >= md */}
+          <div className="pt-1 grid grid-cols-2 gap-2.5 w-full md:flex md:w-auto md:items-center md:justify-end">
             <Button
               variant="secondary"
               size="sm"
               disabled={saving}
               onClick={onClose}
-              className="rounded-xl px-5 py-2.5 text-xs font-semibold border-[#E2E8F0]"
+              className="w-full md:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold border-[#E2E8F0]"
             >
               Batal
             </Button>
@@ -392,7 +392,7 @@ export default function ReweighModal({
               size="sm"
               loading={saving}
               disabled={saving || !isNumericInput || isNegativeWeight}
-              className="rounded-xl px-5 py-2.5 text-xs font-semibold"
+              className="w-full md:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold"
             >
               Simpan Berat Aktual
             </Button>

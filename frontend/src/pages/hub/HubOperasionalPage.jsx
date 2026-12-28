@@ -20,10 +20,26 @@ import DispatchConfirmSheet from '../../components/hub/operasional/DispatchConfi
 import ReweighModal from '../../components/hub/operasional/ReweighModal'
 
 const OPERATIONAL_TABS = [
-  { id: 'SEDANG_DISIAPKAN', label: 'Produk yang Harus Disiapkan' },
-  { id: 'SIAP_DIKIRIM', label: 'Menunggu Dikirim' },
-  { id: 'SEDANG_DIKIRIM', label: 'Sedang Dikirim' },
-  { id: 'SELESAI', label: 'Terselesaikan' },
+  {
+    id: 'SEDANG_DISIAPKAN',
+    label: 'Produk yang Harus Disiapkan',
+    mobileLabel: 'Harus Disiapkan',
+  },
+  {
+    id: 'SIAP_DIKIRIM',
+    label: 'Menunggu Dikirim',
+    mobileLabel: 'Menunggu Dikirim',
+  },
+  {
+    id: 'SEDANG_DIKIRIM',
+    label: 'Sedang Dikirim',
+    mobileLabel: 'Sedang Dikirim',
+  },
+  {
+    id: 'SELESAI',
+    label: 'Terselesaikan',
+    mobileLabel: 'Terselesaikan',
+  },
 ]
 
 /**
@@ -596,20 +612,249 @@ export default function HubOperasionalPage() {
     )
   }
 
+  const renderMobileOrderCard = (task) => {
+    const orderType = orderTypeMap.get(task.order_id)
+    const batchItems = Array.isArray(task.batch_items) ? task.batch_items : []
+    const showCheckbox =
+      activeTab === 'SEDANG_DISIAPKAN' || activeTab === 'SIAP_DIKIRIM'
+    const isChecked =
+      activeTab === 'SEDANG_DISIAPKAN'
+        ? Boolean(selectedReadyIds[task.order_id])
+        : !unselectedDispatchIds[task.order_id]
+    const isArrived =
+      task.arrived_at !== null && task.arrived_at !== undefined
+    const uniqueLocations = new Set(
+      batchItems.map((item) => item.current_location).filter(Boolean)
+    )
+    const isMixedLocationOrder = uniqueLocations.size > 1
+    const showSource =
+      isMixedLocationOrder ||
+      activeTab === 'SEDANG_DISIAPKAN' ||
+      activeTab === 'SIAP_DIKIRIM'
+    const matchedOrder = orderMap.get(task.order_id)
+    const allocSummary = matchedOrder
+      ? getOrderAllocationSummary(matchedOrder)
+      : null
+
+    const destinationTimeText =
+      activeTab === 'SEDANG_DIKIRIM'
+        ? isArrived
+          ? `Tiba ${formatClockDot(task.arrived_at)}`
+          : `ETA ${formatClockDot(task.eta)}`
+        : activeTab === 'SELESAI'
+          ? task.received_at
+            ? formatClockDot(task.received_at)
+            : '—'
+          : activeTab === 'SIAP_DIKIRIM'
+            ? `ETA ${formatClockDot(task.eta)}`
+            : null
+
+    return (
+      <article
+        key={`mob-${activeTab}-${task.order_id}`}
+        className="rounded-xl border border-[#D8DCE2] bg-white p-3.5 space-y-2.5"
+      >
+        {/* Baris 1: Checkbox (Tab 1-2) + ID Pesanan Lengkap & Tipe | Status / ETA kanan */}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            {showCheckbox ? (
+              <div className="pt-0.5 shrink-0">
+                <CircleCheckbox
+                  id={`mob-select-${activeTab}-${task.order_id}`}
+                  checked={isChecked}
+                  disabled={Boolean(busyGroupId)}
+                  onChange={() =>
+                    activeTab === 'SEDANG_DISIAPKAN'
+                      ? toggleReadySelection(task.order_id)
+                      : toggleDispatchSelection(task.order_id)
+                  }
+                  ariaLabel={`Pilih pesanan ${task.order_id}`}
+                />
+              </div>
+            ) : null}
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-[13.5px] font-bold text-[#141A21] leading-snug break-words">
+                  <span className="font-mono break-all">{task.order_id}</span>
+                  {orderType ? ` · ${orderType}` : ''}
+                </p>
+                {isMixedLocationOrder ? (
+                  <span className="inline-flex items-center rounded-md bg-[#E0F4F8] px-2 py-0.5 text-[10.5px] font-semibold text-[#004E5E] whitespace-nowrap">
+                    Campuran
+                    {task.delivery_leg === 'RETURN' ? ' · Leg Pulang' : ''}
+                  </span>
+                ) : null}
+              </div>
+
+              {activeTab === 'SEDANG_DIKIRIM' ? (
+                <p className="text-xs font-semibold text-[#004E5E]">
+                  {isArrived
+                    ? 'Telah tiba, menunggu konfirmasi pembeli'
+                    : 'Dalam perjalanan'}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {activeTab === 'SEDANG_DISIAPKAN' ? (
+            <span className="font-mono text-xs text-[#44474B] shrink-0 whitespace-nowrap pt-0.5">
+              ETA {formatClockDot(task.eta)}
+            </span>
+          ) : null}
+
+          {activeTab === 'SIAP_DIKIRIM' ? (
+            <span className="text-xs font-semibold text-[#004E5E] shrink-0 whitespace-nowrap pt-0.5">
+              Siap dikirim
+            </span>
+          ) : null}
+
+          {activeTab === 'SELESAI' ? (
+            <span className="text-xs font-semibold text-[#004E5E] shrink-0 whitespace-nowrap pt-0.5">
+              Selesai
+            </span>
+          ) : null}
+        </div>
+
+        {/* Rincian Batch, Lokasi Asal, Berat & Tujuan */}
+        <div
+          className={[
+            'space-y-1.5',
+            showCheckbox ? 'pl-7' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          {batchItems.map((item) => {
+            const sourceLabel =
+              item.current_location === 'COLD_STORAGE'
+                ? 'Cold Storage'
+                : item.current_location === 'HUB'
+                  ? 'Hub'
+                  : item.current_location || 'Hub'
+            const hasActual =
+              item.actual_kg !== null && item.actual_kg !== undefined
+            const displayKg = hasActual ? item.actual_kg : item.expected_kg
+            const shrinkageDiff =
+              item.is_reweighed &&
+              hasActual &&
+              item.actual_kg !== item.expected_kg
+                ? Math.round((item.expected_kg - item.actual_kg) * 100) / 100
+                : 0
+            const gradeLabel = getBatchGradeLabel(item, batchMap)
+
+            return (
+              <div
+                key={`mob-item-${task.order_id}-${item.trip_stop_cargo_id}-${item.batch_id}`}
+                className="space-y-0.5"
+              >
+                <p className="font-mono text-[11.5px] font-semibold text-[#44474B]">
+                  {item.batch_id}
+                  {showSource ? ` · ${sourceLabel}` : ''}
+                </p>
+                <p className="text-xs text-[#141A21] leading-snug">
+                  {item.location_detail} ·{' '}
+                  <span className="font-mono">{formatWeight(displayKg)}</span>{' '}
+                  {gradeLabel}
+                  {item.is_reweighed
+                    ? shrinkageDiff > 0
+                      ? ` · aktual (susut ${formatWeight(shrinkageDiff)})`
+                      : ' · berat aktual'
+                    : ''}
+                </p>
+              </div>
+            )
+          })}
+
+          {allocSummary?.isPartialPreOrder ? (
+            <p className="text-[11px] font-medium text-[#004E5E]">
+              Alokasi pre-order:{' '}
+              <span className="font-mono">
+                {formatWeight(allocSummary.allocatedKg)}
+              </span>{' '}
+              teralokasi dari{' '}
+              <span className="font-mono">
+                {formatWeight(allocSummary.billableKg)}
+              </span>{' '}
+              (
+              <span className="font-mono">
+                {formatWeight(allocSummary.waitingBackfillKg)}
+              </span>{' '}
+              menunggu stok)
+            </p>
+          ) : null}
+
+          <p className="text-xs text-[#44474B] leading-snug">
+            {task.destination_name} → {task.recipient_name}
+            {destinationTimeText ? (
+              <>
+                {' '}
+                · <span className="font-mono">{destinationTimeText}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
+
+        {/* Tombol Timbang Ulang Lebar Penuh khusus Tab 1 Mobile (Figma 2128:1876) */}
+        {activeTab === 'SEDANG_DISIAPKAN' ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            fullWidth
+            disabled={Boolean(busyGroupId) || batchItems.length === 0}
+            onClick={() => setReweighTask(task)}
+            className="rounded-xl py-2.5 text-xs font-semibold border-[#CBD5E1] text-[#141A21]"
+          >
+            Timbang Ulang
+          </Button>
+        ) : null}
+      </article>
+    )
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Header Halaman */}
       <header>
-        <h1 className="font-display font-bold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+        <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Pesanan &amp; Operasional
         </h1>
       </header>
 
-      {/* Bar 4 Tab Menyatu */}
+      {/* Bar 4 Tab Pil Horizontal Scrollable khusus Mobile (< md) sesuai Figma 2128:1876 */}
+      <div
+        role="tablist"
+        aria-label="Sub-menu operasional pesanan mobile"
+        className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+      >
+        {OPERATIONAL_TABS.map((tab) => {
+          const isActive = activeTab === tab.id
+          const count = countsByTab[tab.id] || 0
+          return (
+            <button
+              key={`mob-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={[
+                'rounded-xl border px-3.5 py-2.5 text-xs whitespace-nowrap shrink-0 transition-colors',
+                isActive
+                  ? 'bg-[#FDF2F4] border-[#AE2D3F]/45 text-[#680018] font-semibold'
+                  : 'bg-white border-[#D8DCE2] text-[#44474B] font-medium hover:bg-[#F8FAFC]',
+              ].join(' ')}
+            >
+              {tab.mobileLabel} ({count})
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Bar 4 Tab Menyatu untuk Tablet & Desktop (>= md) */}
       <div
         role="tablist"
         aria-label="Sub-menu operasional pesanan"
-        className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]"
+        className="hidden md:grid bg-white rounded-xl border border-[#E2E8F0] overflow-hidden grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]"
       >
         {OPERATIONAL_TABS.map((tab) => {
           const isActive = activeTab === tab.id
@@ -640,7 +885,7 @@ export default function HubOperasionalPage() {
           Memuat daftar operasional pesanan...
         </div>
       ) : groupedTrips.length === 0 ? (
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-3">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 md:p-6 space-y-3">
           <div className="space-y-1">
             <h2 className="font-display font-semibold text-lg text-[#141A21]">
               {operationalTasks.length === 0
@@ -676,15 +921,21 @@ export default function HubOperasionalPage() {
         /* Tab 4: Terselesaikan — satu kartu bersih "Pesanan Selesai" */
         <section
           aria-label="Pesanan Selesai"
-          className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4"
+          className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4"
         >
           <div className="pb-3 border-b border-[#E2E8F0]">
-            <h2 className="font-display font-semibold text-[20px] leading-snug text-[#141A21]">
+            <h2 className="font-display font-semibold text-[18px] md:text-[20px] leading-snug text-[#141A21]">
               Pesanan Selesai
             </h2>
           </div>
 
-          <div className="divide-y divide-[#E2E8F0]">
+          {/* Kartu Pesanan Inner Mobile (< md) */}
+          <div className="md:hidden space-y-3">
+            {activeTasks.map((task) => renderMobileOrderCard(task))}
+          </div>
+
+          {/* Baris Pesanan Tablet & Desktop (>= md) */}
+          <div className="hidden md:block divide-y divide-[#E2E8F0]">
             {activeTasks.map((task) => renderOrderRow(task))}
           </div>
 
@@ -695,7 +946,7 @@ export default function HubOperasionalPage() {
         </section>
       ) : (
         /* Tab 1–3: Daftar Kartu per Rencana Pengiriman */
-        <div className="space-y-5">
+        <div className="space-y-4 md:space-y-5">
           {groupedTrips.map((group) => {
             const checkedReadyCount = group.tasks.filter((task) =>
               Boolean(selectedReadyIds[task.order_id])
@@ -712,26 +963,31 @@ export default function HubOperasionalPage() {
               <section
                 key={group.trip_recommendation_id}
                 aria-label={`Rencana ${group.trip_recommendation_id}`}
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4"
+                className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4"
               >
                 {/* Header Kartu Grup */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-                  <h2 className="font-display font-semibold text-[20px] leading-snug text-[#141A21]">
+                <div className="flex items-start md:items-center justify-between gap-2.5 md:gap-3 pb-3 border-b border-[#E2E8F0]">
+                  <h2 className="font-display font-semibold text-[18px] md:text-[20px] leading-snug text-[#141A21] min-w-0">
                     Rencana{' '}
-                    <span className="font-mono text-[17px]">
+                    <span className="font-mono text-[15.5px] md:text-[17px]">
                       {group.trip_recommendation_id}
                     </span>{' '}
                     · {formatLongWitaDate(group.trip_date)}
                   </h2>
                   {headerBadge ? (
-                    <span className="inline-flex items-center rounded-lg border border-[#CBD5E1] bg-white px-3 py-1 text-xs font-medium text-[#141A21] shrink-0">
+                    <span className="inline-flex items-center rounded-lg border border-[#CBD5E1] bg-white px-2.5 md:px-3 py-1 text-[11.5px] md:text-xs font-medium text-[#141A21] shrink-0 whitespace-nowrap">
                       {headerBadge}
                     </span>
                   ) : null}
                 </div>
 
-                {/* Daftar Baris Pesanan */}
-                <div className="divide-y divide-[#E2E8F0]">
+                {/* Daftar Kartu Pesanan Inner Mobile (< md) */}
+                <div className="md:hidden space-y-3">
+                  {group.tasks.map((task) => renderMobileOrderCard(task))}
+                </div>
+
+                {/* Daftar Baris Pesanan Tablet & Desktop (>= md) */}
+                <div className="hidden md:block divide-y divide-[#E2E8F0]">
                   {group.tasks.map((task) => renderOrderRow(task))}
                 </div>
 
@@ -751,7 +1007,7 @@ export default function HubOperasionalPage() {
                       }
                       disabled={checkedReadyCount === 0 || isGroupBusy}
                       onClick={() => handleMarkGroupReady(group)}
-                      className="shrink-0 rounded-xl px-5 py-2.5 text-xs font-semibold"
+                      className="w-full sm:w-auto shrink-0 rounded-xl px-5 py-2.5 text-xs font-semibold"
                     >
                       Pesanan Sudah Disiapkan ({checkedReadyCount})
                     </Button>
@@ -784,7 +1040,7 @@ export default function HubOperasionalPage() {
                           handleDispatchGroup(group)
                         }
                       }}
-                      className="shrink-0 rounded-xl px-5 py-2.5 text-xs font-semibold"
+                      className="w-full sm:w-auto shrink-0 rounded-xl px-5 py-2.5 text-xs font-semibold"
                     >
                       Berangkatkan Truk
                     </Button>

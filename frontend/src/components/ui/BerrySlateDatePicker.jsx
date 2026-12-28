@@ -141,7 +141,9 @@ export default function BerrySlateDatePicker({
       ? 'left-0 top-full mt-2 w-full sm:w-[300px]'
       : popoverPosition === 'bottom-mobile'
         ? 'left-0 top-full mt-2 w-full sm:w-[300px] sm:left-auto sm:right-0 sm:top-auto sm:bottom-full sm:mt-0 sm:mb-2'
-        : 'left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-[300px]'
+        : popoverPosition === 'top-mobile'
+          ? 'left-0 bottom-full mb-2 w-full md:w-[300px] md:bottom-auto md:top-full md:mb-0 md:mt-2'
+          : 'left-0 sm:left-auto sm:right-0 bottom-full mb-2 w-[300px]'
 
   return (
     <div ref={containerRef} className="relative">
