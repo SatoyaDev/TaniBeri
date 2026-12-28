@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models as _models  # noqa: F401 - pastikan seluruh model terdaftar pada Base.metadata
 from app.core import clock
+from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.main import app
 from app.services import weather
@@ -90,3 +91,9 @@ def block_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(adapter, "get_llm", lambda: None)
     monkeypatch.setattr(narrator, "schedule", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def allow_demo_reset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``ENABLE_DEMO_RESET=false`` di ``.env`` laptop tidak boleh menggagalkan tes."""
+    monkeypatch.setattr(get_settings(), "enable_demo_reset", True)

@@ -1,6 +1,13 @@
 """Tes nota petani dan ringkasan dampak (BR-27) pada data seed."""
 
+from typing import Any
+
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.models import TripRecommendation, TripStop, TripStopCargo
+from app.models.enums import CargoAction, RecommendationStatus
+from app.repositories import trip as trip_repo
 
 
 def test_nota_petani(seeded: TestClient) -> None:
@@ -21,6 +28,8 @@ def test_ringkasan_dampak(seeded: TestClient) -> None:
     kas = body["kas_kelompok_tani"]
     assert kas["gross_surplus"] == body["gross_revenue"] - 332500
     assert kas["logistics_cost_total"] == 0
+    # Sudah ada penjualan tetapi belum ada trip selesai: biaya per kg belum diketahui.
+    assert body["logistics_cost_per_kg"] is None
     assert body["avg_farmer_price_per_kg"] == 35000
     assert body["farmer_price_uplift_percent"] == 16.7
     assert body["savings_vs_separate_trips_percent"] is None
@@ -31,3 +40,65 @@ def test_tanpa_penjualan_nilai_null(client: TestClient) -> None:
     assert body["sold_kg"] == 0
     assert body["avg_farmer_price_per_kg"] is None
     assert body["kas_per_kg_potential"] is None
+    assert body["logistics_cost_per_kg"] is None
+
+
+def per_kg(client: TestClient) -> int | None:
+    return client.get("/api/impact-summary").json()["logistics_cost_per_kg"]
+
+
+def finish_seed_trip(db: Session) -> tuple[TripRecommendation, list[TripStopCargo]]:
+    """Menandai rencana seed ``SELESAI`` dan mengembalikan baris ``LOAD``-nya."""
+    rec = db.get(TripRecommendation, "REC-AI-101")
+    rec.status = RecommendationStatus.SELESAI
+    loads = [
+        cargo
+        for stop in trip_repo.stops_of(db, rec.recommendation_id)
+        for cargo in trip_repo.cargos_of(db, stop.id)
+        if cargo.action == CargoAction.LOAD
+    ]
+    db.commit()
+    return rec, loads
+
+
+def copy_row(row: Any, **changes: Any) -> Any:
+    values = {c.key: getattr(row, c.key) for c in row.__table__.columns if c.key != "id"}
+    return type(row)(**{**values, **changes})
+
+
+def test_biaya_per_kg_memakai_berat_timbang_ulang(seeded: TestClient, db_session: Session) -> None:
+    rec, loads = finish_seed_trip(db_session)
+    carried = sum(c.qty_kg for c in loads)
+    assert per_kg(seeded) == round(rec.total_cost / float(carried))
+
+    loads[0].actual_qty_kg = loads[0].qty_kg - 5
+    db_session.commit()
+    assert per_kg(seeded) == round(rec.total_cost / float(carried - 5))
+
+
+def test_biaya_per_kg_null_bila_tidak_ada_kg_terangkut(
+    seeded: TestClient, db_session: Session
+) -> None:
+    _, loads = finish_seed_trip(db_session)
+    for cargo in loads:
+        cargo.actual_qty_kg = 0
+    db_session.commit()
+    assert per_kg(seeded) is None
+
+
+def test_biaya_per_kg_rata_rata_tertimbang_dua_trip(
+    seeded: TestClient, db_session: Session
+) -> None:
+    rec, loads = finish_seed_trip(db_session)
+    stop: TripStop = loads[0].trip_stop
+    second = copy_row(rec, recommendation_id="REC-AI-999", total_cost=100_000)
+    db_session.add(second)
+    db_session.flush()
+    second_stop = copy_row(stop, trip_recommendation_id=second.recommendation_id)
+    db_session.add(second_stop)
+    db_session.flush()
+    db_session.add(copy_row(loads[0], trip_stop_id=second_stop.id, qty_kg=2))
+    db_session.commit()
+
+    carried = float(sum(c.qty_kg for c in loads)) + 2
+    assert per_kg(seeded) == round((rec.total_cost + 100_000) / carried)
