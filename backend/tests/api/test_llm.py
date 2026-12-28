@@ -137,6 +137,15 @@ def test_tool_salah_dicatat_error_lalu_agen_memperbaiki(demo, use) -> None:
     assert body["is_fallback_mode"] is False
 
 
+@pytest.mark.parametrize("jam", ["14:00", "14.00", "14.00 WITA", "14:00 wita"])
+def test_variasi_penulisan_jam_berangkat_diterima(demo, use, jam) -> None:
+    use(call("plan_route", departure_time=jam), submit("Berangkat siang."))
+    body = generate(demo, instruction="berangkat jam 2 sore")
+    assert [t["status"] for t in body["tool_calls"]] == ["OK", "OK"]
+    assert body["departure_time"][11:16] == "14:00"
+    assert body["is_fallback_mode"] is False
+
+
 def test_batas_giliran_agen(demo, use) -> None:
     fake = use(*[call("list_vehicles") for _ in range(20)])
     body = generate(demo)

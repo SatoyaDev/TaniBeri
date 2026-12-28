@@ -40,6 +40,8 @@ SYSTEM = (
 )
 
 _TEXT = {"type": "string"}
+# Model kadang meniru format jam dari hasil tool ("13.00") atau menambahkan "WITA".
+_CLOCK = re.compile(r"([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s*WITA)?", re.IGNORECASE)
 
 
 def _tool(name: str, description: str, properties: dict, required: list[str] | None = None):
@@ -64,7 +66,7 @@ TOOLS = [
                 "items": _TEXT,
                 "description": "Lokasi yang didatangi sedini mungkin.",
             },
-            "departure_time": {"type": "string", "description": "HH:MM WITA pada tanggal jalan."},
+            "departure_time": {"type": "string", "description": "HH:MM WITA, contoh 14:00."},
         },
     ),
     _tool(
@@ -209,9 +211,10 @@ class _Session:
             options["priority"] = priority
         departure = _string(args, "departure_time")
         if departure:
-            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", departure):
-                raise ToolError("departure_time harus berformat HH:MM.")
-            hour, minute = map(int, departure.split(":"))
+            found = _CLOCK.fullmatch(departure)
+            if not found:
+                raise ToolError("departure_time harus berformat HH:MM, contoh 14:00.")
+            hour, minute = map(int, found.groups())
             moment = datetime(
                 self.day.year, self.day.month, self.day.day, hour, minute, tzinfo=clock.WITA_TZ
             )
