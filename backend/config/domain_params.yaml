@@ -187,7 +187,7 @@ external_services:
   # max_slot_gap_hours: slot prakiraan lebih jauh dari ini dari jam aplikasi -> data statis.
   bmkg: {timeout_seconds: 5, max_retries: 2, max_slot_gap_hours: 3}
   # max_agent_turns: giliran model per permintaan; agent_total_budget_seconds: batas waktu total.
-  llm: {timeout_seconds: 20, max_retries: 1, max_agent_turns: 5, agent_total_budget_seconds: 45}
+  llm: {timeout_seconds: 20, max_retries: 1, max_agent_turns: 8, agent_total_budget_seconds: 45}
 
 bmkg_fallback:
   region: "Kecamatan Baturiti (Bedugul), Tabanan, Bali"
