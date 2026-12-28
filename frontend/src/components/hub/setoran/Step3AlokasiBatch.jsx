@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import { submitRoutingDecisions } from '../../../services/api'
 import {
   MATURITY_LABELS,
@@ -376,6 +377,10 @@ export default function Step3AlokasiBatch({
             const isFeasible = !isAnalyzing && option.feasible !== false
             const isSelected =
               !isAnalyzing && isFeasible && activeRoute === option.route
+            const isUserOverride =
+              isSelected &&
+              Boolean(rec?.recommended_route) &&
+              option.route !== rec.recommended_route
             const shelfLifeLabel =
               option.route === 'EKSPOR'
                 ? 'Sisa umur saat serah'
@@ -389,42 +394,61 @@ export default function Step3AlokasiBatch({
               option.estimated_net_margin_per_kg !== null &&
               option.estimated_net_margin_per_kg !== undefined
 
-            // Kondisi sedang dianalisis AI (persis referensi BATCH-BDG-008)
+            // Kondisi sedang dianalisis AI (frame 2430:345): kartu opsi tetap putih lengkap dengan notes rute
             if (isAnalyzing) {
               return (
                 <div
                   key={option.route}
-                  className="rounded-xl border border-[#E6E9EE] bg-[#EFF1F4] p-4 space-y-3"
+                  className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-3"
                 >
-                  <p className="text-[14px] font-semibold text-[#141A21]">
-                    {routeLabel}
-                  </p>
-                  <dl className="space-y-1.5 text-[12.5px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-[#44474B]">{shelfLifeLabel}</dt>
-                      <dd className="font-mono font-semibold text-[#141A21]">
-                        {hasHours
-                          ? formatHours(
-                              option.projected_remaining_hours_at_sale
-                            )
-                          : '...'}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-[#44474B]">Margin bersih</dt>
-                      <dd className="font-mono font-semibold text-[#141A21]">
-                        {hasMargin
-                          ? `${formatRupiah(option.estimated_net_margin_per_kg)} / kg`
-                          : '—'}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-[#44474B]">Risiko</dt>
-                      <dd className="font-medium text-[#44474B]">
-                        {option.risk ? riskMeta.label : '...'}
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="space-y-3">
+                    <p className="text-[14.5px] font-semibold text-[#141A21]">
+                      {routeLabel}
+                    </p>
+                    <dl className="space-y-1.5 text-[12.5px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#44474B]">{shelfLifeLabel}</dt>
+                        <dd className="font-mono font-semibold text-[#141A21]">
+                          {hasHours
+                            ? formatHours(
+                                option.projected_remaining_hours_at_sale
+                              )
+                            : '...'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#44474B]">Margin bersih</dt>
+                        <dd className="font-mono font-semibold text-[#141A21]">
+                          {hasMargin
+                            ? `${formatRupiah(option.estimated_net_margin_per_kg)} / kg`
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-[#44474B]">Risiko</dt>
+                        <dd
+                          className={[
+                            'font-medium',
+                            option.risk ? riskMeta.className : 'text-[#44474B]',
+                          ].join(' ')}
+                        >
+                          {option.risk ? riskMeta.label : '...'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {option.feasible === false &&
+                  Array.isArray(option.blockers) &&
+                  option.blockers.length > 0 ? (
+                    <p className="border-t border-[#E6E9EE] pt-2.5 text-[12px] font-medium text-[#AE2D3F] leading-snug">
+                      Penghalang: {option.blockers.join('; ')}
+                    </p>
+                  ) : Array.isArray(option.notes) && option.notes.length > 0 ? (
+                    <p className="border-t border-[#EFF1F4] pt-2.5 text-[12px] text-[#44474B] leading-snug">
+                      {option.notes.join(' ')}
+                    </p>
+                  ) : null}
                 </div>
               )
             }
@@ -477,12 +501,16 @@ export default function Step3AlokasiBatch({
                       </span>
                     </div>
 
-                    {isRecommended ? (
-                      <span className="inline-flex items-center rounded-md bg-[#DBF5FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#004E5E] shrink-0">
+                    {isUserOverride ? (
+                      <span className="inline-flex items-center rounded bg-[#E6E9EE] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#141A21] shrink-0">
+                        Pilihan Anda
+                      </span>
+                    ) : isRecommended ? (
+                      <span className="inline-flex items-center rounded bg-[#DBF5FF] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#001F27] shrink-0">
                         Disarankan
                       </span>
                     ) : !isFeasible ? (
-                      <span className="inline-flex items-center rounded-md bg-[#FDEAE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#AE2D3F] shrink-0">
+                      <span className="inline-flex items-center rounded bg-[#FFEDEC] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#680018] shrink-0">
                         Tidak layak
                       </span>
                     ) : null}
@@ -534,13 +562,20 @@ export default function Step3AlokasiBatch({
                   </dl>
                 </div>
 
-                {/* Garis pembatas tipis & Catatan / Penghalang */}
+                {/* Garis pembatas tipis & Catatan / Penghalang / Override */}
                 {!isFeasible &&
                 Array.isArray(option.blockers) &&
                 option.blockers.length > 0 ? (
                   <p className="border-t border-[#E6E9EE] pt-2.5 text-[12px] font-medium text-[#AE2D3F] leading-snug">
                     Penghalang: {option.blockers.join('; ')}
                   </p>
+                ) : isUserOverride ? (
+                  <div className="border-t border-[#EFF1F4] pt-2.5 space-y-1 text-[12.5px] text-[#44474B] leading-snug">
+                    <p>Dipilih pengelola, berbeda dari saran AI.</p>
+                    {Array.isArray(option.notes) && option.notes.length > 0 ? (
+                      <p className="text-[12px]">{option.notes.join(' ')}</p>
+                    ) : null}
+                  </div>
                 ) : Array.isArray(option.notes) && option.notes.length > 0 ? (
                   <p className="border-t border-[#EFF1F4] pt-2.5 text-[12px] text-[#44474B] leading-snug">
                     {option.notes.join(' ')}
@@ -551,17 +586,40 @@ export default function Step3AlokasiBatch({
           })}
         </div>
 
-        {/* Kotak Ringkasan analisis */}
-        <div className="rounded-lg bg-[#EFF1F4] p-3.5 space-y-1">
-          <p className="text-[12px] font-semibold text-[#141A21]">
-            Ringkasan analisis
-          </p>
-          <p className="text-[12.5px] leading-relaxed text-[#44474B]">
-            {isAnalyzing
-              ? 'AI sedang menganalisis ringkasan dan rekomendasi. Angka kelayakan sudah tersedia.'
-              : rec?.summary || 'Analisis rekomendasi alokasi selesai.'}
-          </p>
-        </div>
+        {/* Kotak Ringkasan analisis / State AI sedang menganalisis (frame 2430:345) */}
+        {isAnalyzing ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-4 space-y-1.5"
+          >
+            <div className="flex items-center gap-2">
+              <Loader2
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-[#004E5E] animate-spin shrink-0"
+              />
+              <p className="text-[12px] leading-[16px] font-medium tracking-[0.1px] text-[#141A21]">
+                AI sedang menganalisis...
+              </p>
+            </div>
+            <p className="text-[13px] leading-[19px] text-[#44474B]">
+              Ringkasan dan rekomendasi batch ini sedang disusun.
+            </p>
+            <div className="pt-1.5 space-y-1.5" aria-hidden="true">
+              <div className="h-2 w-3/4 max-w-[738px] rounded bg-[#D8DCE2] animate-pulse" />
+              <div className="h-2 w-1/2 max-w-[474px] rounded bg-[#D8DCE2] animate-pulse" />
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-4 space-y-1">
+            <p className="text-[12px] font-semibold text-[#141A21]">
+              Ringkasan analisis
+            </p>
+            <p className="text-[12.5px] leading-relaxed text-[#44474B]">
+              {rec?.summary || 'Analisis rekomendasi alokasi selesai.'}
+            </p>
+          </div>
+        )}
 
         {/* Input Alasan Opsional (tampil saat analisis selesai) */}
         {!isAnalyzing ? (
@@ -701,14 +759,17 @@ export default function Step3AlokasiBatch({
       {/* Tampilan Tablet & Desktop (>= md) persis Input Setoran 3 — Alokasi Batch (Berry Slate) */}
       <div className="hidden md:block space-y-5">
         {/* Kartu Ringkasan Atas */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <p className="text-[14.5px] font-semibold text-[#141A21]">
-              {pendingBatches.length} batch menunggu keputusan alokasi
+        <section className="rounded-xl border border-[#D8DCE2] bg-white px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
+              {hasAnalyzingBatch
+                ? `${pendingBatches.length} setoran tersimpan, AI sedang menganalisis`
+                : `${pendingBatches.length} batch menunggu keputusan alokasi`}
             </p>
-            <p className="text-[12.5px] text-[#44474B]">
-              Anda boleh menyetujui semua rekomendasi, atau mengubah rute per
-              batch. Batch yang masih dianalisis aktif setelah analisis selesai.
+            <p className="text-[13px] leading-[19px] text-[#44474B]">
+              {hasAnalyzingBatch
+                ? 'Angka kelayakan tiap rute sudah dihitung sistem. Rekomendasi AI menyusul; Anda bisa memutuskan setelah analisis selesai.'
+                : 'Anda boleh menyetujui semua rekomendasi, atau mengubah rute per batch. Batch yang masih dianalisis aktif setelah analisis selesai.'}
             </p>
           </div>
 
@@ -716,7 +777,7 @@ export default function Step3AlokasiBatch({
             type="button"
             disabled={isSubmitting || approveableBatches.length === 0}
             onClick={handleApproveAllRecommended}
-            className="rounded-lg bg-[#EFF1F4] hover:bg-[#E6E9EE] border border-[#D8DCE2] px-4 py-2 text-[12.5px] font-medium text-[#141A21] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="rounded-lg bg-[#EFF1F4] hover:bg-[#E6E9EE] border border-[#D8DCE2] px-5 py-2.5 text-[12px] font-semibold tracking-[0.1px] text-[#141A21] transition-colors disabled:opacity-60 disabled:text-[#6B7280] disabled:cursor-not-allowed shrink-0"
           >
             {submittingMode === 'approve_all'
               ? 'Memproses...'

@@ -114,19 +114,12 @@ export default function HubDampakPage() {
   const logisticsCostValue = pageLoading
     ? '...'
     : !hasLogisticsCostPerKg
-      ? '—'
+      ? 'Belum ada trip selesai'
       : formatRupiah(summary.logistics_cost_per_kg)
 
-  const savingsRaw = summary?.savings_vs_separate_trips_percent
-  const hasSavingsPercent =
-    savingsRaw !== null &&
-    savingsRaw !== undefined &&
-    Number.isFinite(Number(savingsRaw))
   const logisticsSubtext = pageLoading
     ? 'Memuat biaya logistik...'
-    : hasSavingsPercent
-      ? `Hemat vs terpisah: ${formatPercentNumber(savingsRaw)}%`
-      : 'Rata-rata rencana selesai'
+    : 'Total biaya rencana selesai per kg yang diangkut.'
 
   return (
     <div className="space-y-7">
@@ -193,7 +186,13 @@ export default function HubDampakPage() {
           <p className="text-xs font-medium text-[#44474B]">
             Biaya logistik per kg
           </p>
-          <p className="mt-2 font-display font-bold text-[32px] leading-tight tracking-[-0.01em] text-[#0F172A] tabular-nums">
+          <p
+            className={
+              !pageLoading && !hasLogisticsCostPerKg
+                ? 'mt-2 font-display font-semibold text-[20px] leading-snug text-[#44474B]'
+                : 'mt-2 font-display font-bold text-[32px] leading-tight tracking-[-0.01em] text-[#0F172A] tabular-nums'
+            }
+          >
             {logisticsCostValue}
           </p>
           <p className="mt-1.5 text-xs text-[#44474B]">{logisticsSubtext}</p>

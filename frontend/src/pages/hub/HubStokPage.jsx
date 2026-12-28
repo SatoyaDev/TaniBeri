@@ -89,6 +89,12 @@ function getStatusPillMeta(batch) {
       className: 'bg-[#EFF1F4] text-[#44474B]',
     }
   }
+  if (batch.is_sellable === false) {
+    return {
+      label: 'Tidak layak',
+      className: 'bg-[#FFEDEC] text-[#680018]',
+    }
+  }
   if (batch.category === 'FLASH_SALE') {
     return {
       label: 'Flash sale',
@@ -154,7 +160,7 @@ function getSellabilityLabel(batch) {
     return 'Layak jual (sementara)'
   }
   if (!batch.is_sellable) {
-    return 'Tidak layak jual'
+    return 'Tidak layak jual · tidak tampil di katalog'
   }
   return `Layak jual s.d. ${formatSellableUntilCompact(batch.sellable_until)}`
 }

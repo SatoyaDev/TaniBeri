@@ -207,18 +207,18 @@ export default function DemoControlModal() {
       aria-labelledby="demo-control-title"
     >
       <div
-        className="w-full max-w-[920px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-6 sm:p-7 shadow-2xl my-auto"
+        className="w-full max-w-[920px] max-h-[92vh] overflow-y-auto rounded-xl border border-[#D8DCE2] bg-white p-6 sm:p-8 shadow-2xl my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header Modal */}
         <header>
           <h2
             id="demo-control-title"
-            className="text-[22px] font-bold tracking-[-0.015em] text-[#141A21] leading-tight"
+            className="font-display font-semibold text-[24px] leading-[30px] tracking-[-0.25px] text-[#141A21]"
           >
             Kontrol Demo
           </h2>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-[#44474B]">
+          <p className="mt-1 text-[14px] leading-[21px] text-[#44474B]">
             Hanya untuk simulasi saat presentasi. Sisa umur simpan diperbarui
             saat jam dimajukan, dan semua keputusan tetap di tangan pengelola.
           </p>
@@ -227,23 +227,25 @@ export default function DemoControlModal() {
         {/* Grid 3 Kolom Sama Lebar */}
         <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
           {/* Kolom 1: Simulasi suhu cold storage */}
-          <section className="rounded-xl border border-[#D8DCE2] bg-[#EFF1F4] p-5 flex flex-col justify-between">
+          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-[14px] font-semibold text-[#141A21] leading-snug">
+              <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Simulasi suhu cold storage
               </h3>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#44474B]">
+              <p className="mt-1 text-[13px] leading-[19px] text-[#44474B]">
                 Suhu baru berlaku untuk waktu sesudahnya. Majukan jam untuk
                 melihat sisa umur berubah.
               </p>
 
               {/* Kotak Putih Dalam: Suhu saat ini */}
-              <div className="mt-4 rounded-xl border border-[#D8DCE2]/80 bg-white px-4 py-3.5">
-                <p className="text-[11.5px] text-[#44474B]">Suhu saat ini</p>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
+              <div className="mt-4 rounded-lg border border-[#D8DCE2] bg-white p-4">
+                <p className="text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#44474B]">
+                  Suhu saat ini
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
                   <span
                     className={[
-                      'font-display font-semibold text-[30px] leading-none tracking-[-0.01em]',
+                      'font-display font-semibold text-[30px] leading-[36px] tracking-[-0.5px]',
                       tempMeta.isOptimal ? 'text-[#004E5E]' : 'text-[#AE2D3F]',
                     ].join(' ')}
                   >
@@ -251,10 +253,10 @@ export default function DemoControlModal() {
                   </span>
                   <span
                     className={[
-                      'inline-flex items-center rounded-md px-2.5 py-0.5 text-[11px] font-semibold',
+                      'inline-flex items-center rounded px-2 py-0.5 text-[12px] leading-[14px] font-semibold tracking-[0.2px]',
                       tempMeta.isOptimal
                         ? 'bg-[#DBF5FF] text-[#001F27]'
-                        : 'bg-[#FDEAE9] text-[#AE2D3F]',
+                        : 'bg-[#FFEDEC] text-[#680018]',
                     ].join(' ')}
                   >
                     {tempMeta.label}
@@ -278,7 +280,7 @@ export default function DemoControlModal() {
                   onKeyUp={handleSliderCommit}
                   className="berry-slider cursor-pointer"
                 />
-                <div className="mt-1.5 flex items-center justify-between text-[11px] font-medium text-[#44474B]">
+                <div className="mt-1.5 flex items-center justify-between font-mono text-[12px] leading-[16px] font-medium text-[#44474B]">
                   <span>0°C</span>
                   <span>15°C</span>
                 </div>
@@ -300,10 +302,10 @@ export default function DemoControlModal() {
                       commitTemperature(preset.value)
                     }}
                     className={[
-                      'rounded-lg px-2 py-2 text-[12px] whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                      'rounded-lg px-2 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                       isPresetActive
-                        ? 'bg-[#DBF5FF] border border-[#004E5E] text-[#001F27] font-semibold'
-                        : 'bg-white border border-[#D8DCE2] text-[#141A21] font-medium hover:bg-[#F7F9FB]',
+                        ? 'bg-[#DBF5FF] border border-[#004E5E] text-[#001F27]'
+                        : 'bg-white border border-[#D8DCE2] text-[#141A21] hover:bg-[#F7F9FB]',
                     ].join(' ')}
                   >
                     {preset.label}
@@ -314,22 +316,22 @@ export default function DemoControlModal() {
           </section>
 
           {/* Kolom 2: Simulasi waktu (time-warp) */}
-          <section className="rounded-xl border border-[#D8DCE2] bg-[#EFF1F4] p-5 flex flex-col justify-between">
+          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-[14px] font-semibold text-[#141A21] leading-snug">
+              <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Simulasi waktu (time-warp)
               </h3>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#44474B]">
+              <p className="mt-1 text-[13px] leading-[19px] text-[#44474B]">
                 Majukan jam sistem untuk melihat umur simpan dan perjalanan
                 berjalan.
               </p>
 
               {/* Kotak Putih Dalam: Jam sistem sekarang */}
-              <div className="mt-4 rounded-xl border border-[#D8DCE2]/80 bg-white px-4 py-3.5">
-                <p className="text-[11.5px] text-[#44474B]">
+              <div className="mt-4 rounded-lg border border-[#D8DCE2] bg-white p-4">
+                <p className="text-[12px] leading-[14px] font-medium tracking-[0.2px] text-[#44474B]">
                   Jam sistem sekarang
                 </p>
-                <p className="mt-1.5 text-[14px] font-semibold text-[#141A21] leading-snug break-words">
+                <p className="mt-1 text-[15px] leading-[22px] font-semibold text-[#141A21] break-words">
                   {formatDemoWitaClock(environment?.simulated_now)}
                 </p>
               </div>
@@ -341,7 +343,7 @@ export default function DemoControlModal() {
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleAdvanceTime(4)}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {busyAction === 'time-4' ? 'Proses...' : '+4 jam'}
               </button>
@@ -349,7 +351,7 @@ export default function DemoControlModal() {
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleAdvanceTime(12)}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {busyAction === 'time-12' ? 'Proses...' : '+12 jam'}
               </button>
@@ -357,7 +359,7 @@ export default function DemoControlModal() {
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleAdvanceTime(24)}
-                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2 text-[12px] font-semibold text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-lg border border-[#D8DCE2] bg-white px-2 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21] whitespace-nowrap hover:bg-[#F7F9FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {busyAction === 'time-24' ? 'Proses...' : '+24 jam'}
               </button>
@@ -365,22 +367,22 @@ export default function DemoControlModal() {
           </section>
 
           {/* Kolom 3: Reset Data Demo */}
-          <section className="rounded-xl border border-[#D8DCE2] bg-[#EFF1F4] p-5 flex flex-col justify-between">
+          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
             <div>
-              <h3 className="text-[14px] font-semibold text-[#141A21] leading-snug">
+              <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Reset Data Demo
               </h3>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#44474B]">
+              <p className="mt-1 text-[13px] leading-[19px] text-[#44474B]">
                 Mengembalikan semua data ke kondisi awal demo.
               </p>
 
               {/* Kotak Putih Dalam dengan Ikon Seru Merah #AE2D3F */}
-              <div className="mt-4 rounded-xl border border-[#D8DCE2]/80 bg-white px-4 py-3.5 flex items-start gap-2.5">
+              <div className="mt-4 rounded-lg border border-[#D8DCE2] bg-white p-4 flex items-start gap-2.5">
                 <AlertCircle
                   aria-hidden="true"
-                  className="w-[17px] h-[17px] text-[#AE2D3F] shrink-0 mt-0.5"
+                  className="w-[18px] h-[18px] text-[#AE2D3F] shrink-0 mt-0.5"
                 />
-                <p className="text-[12px] leading-relaxed text-[#44474B]">
+                <p className="text-[13px] leading-[19px] text-[#44474B]">
                   Perubahan suhu, waktu, dan keputusan selama demo akan kembali
                   ke data awal.
                 </p>
@@ -393,7 +395,7 @@ export default function DemoControlModal() {
                 type="button"
                 disabled={isBusy}
                 onClick={handleResetDemo}
-                className="w-full rounded-lg border border-[#AE2D3F] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#AE2D3F] hover:bg-[#FDEAE9] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full rounded-lg border border-[#AE2D3F] bg-white px-4 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#AE2D3F] hover:bg-[#FDEAE9] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {busyAction === 'reset' ? 'Memproses...' : 'Reset Data Demo'}
               </button>
@@ -406,7 +408,7 @@ export default function DemoControlModal() {
           <button
             type="button"
             onClick={handleClose}
-            className="min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-2.5 text-[13px] font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
+            className="min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
           >
             Tutup
           </button>

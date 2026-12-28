@@ -41,15 +41,6 @@ function formatTempWithSpace(celsius) {
   return formatted.replace('°C', ' °C')
 }
 
-function formatCompactOrderId(orderId) {
-  const str = String(orderId || '')
-  const match = str.match(/ORD-\d+-(\d+)$/)
-  if (match) {
-    return `ORD-${match[1]}`
-  }
-  return str
-}
-
 function getCategoryMetaLabel(batch) {
   if (batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI') {
     return 'Menunggu Alokasi'
@@ -194,12 +185,14 @@ export default function BatchDetailModal({
           Grade {batch.grade} · {weightSummary} · {getCategoryMetaLabel(batch)}
         </p>
 
-        <div className="pt-0.5">
-          <span className="inline-flex items-center gap-1 rounded-md bg-[#DBF5FF] px-3 py-1 text-[11.5px] font-semibold text-[#004E5E]">
-            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-            Harga Dasar Petani Terlindungi
-          </span>
-        </div>
+        {!isExport ? (
+          <div className="pt-0.5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#DBF5FF] px-3 py-1 text-[11.5px] font-semibold text-[#004E5E]">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              Harga Dasar Petani Terlindungi
+            </span>
+          </div>
+        ) : null}
       </header>
 
       {/* 4 Kartu Putih Bertumpuk */}
@@ -282,45 +275,53 @@ export default function BatchDetailModal({
             Harga dan jadwal flash sale
           </h2>
 
-          <dl className="space-y-2.5 text-[13.5px]">
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-[#44474B]">Harga jual normal</dt>
-              <dd className="font-mono font-semibold text-[#141A21] shrink-0">
-                {formatRupiah(batch.normal_price_per_kg)}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-[#44474B]">Harga berlaku sekarang</dt>
-              <dd className="font-mono font-semibold text-[#141A21] shrink-0">
-                {formatRupiah(batch.recommended_price_per_kg)}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-[#44474B]">Harga dasar petani</dt>
-              <dd className="font-mono font-semibold text-[#141A21] shrink-0">
-                {formatRupiah(batch.floor_price_per_kg)}
-              </dd>
-            </div>
+          {isExport ? (
+            <p className="text-[13px] text-[#44474B]">
+              Batch ekspor tidak dijual lewat katalog.
+            </p>
+          ) : (
+            <>
+              <dl className="space-y-2.5 text-[13.5px]">
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-[#44474B]">Harga jual normal</dt>
+                  <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                    {formatRupiah(batch.normal_price_per_kg)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-[#44474B]">Harga berlaku sekarang</dt>
+                  <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                    {formatRupiah(batch.recommended_price_per_kg)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-[#44474B]">Harga dasar petani</dt>
+                  <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                    {formatRupiah(batch.floor_price_per_kg)}
+                  </dd>
+                </div>
 
-            {schedule.map((tier) => (
-              <div
-                key={tier.max_hours}
-                className="flex items-center justify-between gap-4"
-              >
-                <dt className="text-[#44474B]">
-                  ≤ {tier.max_hours} jam · {tier.discount_percent}%
-                </dt>
-                <dd className="font-mono font-semibold text-[#141A21] shrink-0">
-                  {formatRupiah(tier.price_per_kg)}
-                  {tier.is_at_floor_price ? ' (harga dasar)' : ''}
-                </dd>
-              </div>
-            ))}
-          </dl>
+                {schedule.map((tier) => (
+                  <div
+                    key={tier.max_hours}
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <dt className="text-[#44474B]">
+                      ≤ {tier.max_hours} jam · {tier.discount_percent}%
+                    </dt>
+                    <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                      {formatRupiah(tier.price_per_kg)}
+                      {tier.is_at_floor_price ? ' (harga dasar)' : ''}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
 
-          <p className="text-[12px] text-[#44474B] pt-1">
-            Disetujui petani sekali di muka.
-          </p>
+              <p className="text-[12px] text-[#44474B] pt-1">
+                Disetujui petani sekali di muka.
+              </p>
+            </>
+          )}
         </section>
 
         {/* Kartu 3: Keputusan alokasi */}
@@ -379,9 +380,7 @@ export default function BatchDetailModal({
                   className="flex flex-wrap items-center justify-between gap-3"
                 >
                   <span className="text-[#44474B]">
-                    {log.order_id
-                      ? `${formatCompactOrderId(log.order_id)} · `
-                      : ''}
+                    {log.order_id ? `${log.order_id} · ` : ''}
                     {SHRINKAGE_REASON_LABELS[log.reason] || log.reason}
                   </span>
                   <span className="font-mono font-semibold text-[#141A21] shrink-0">

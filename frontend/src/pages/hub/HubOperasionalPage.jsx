@@ -384,19 +384,17 @@ export default function HubOperasionalPage() {
   const getGroupHeaderBadge = (group) => {
     const rec = recMap.get(group.trip_recommendation_id)
     if (activeTab === 'SEDANG_DIKIRIM') {
-      const returnEst = rec?.estimated_return_time
-        ? ` · Est. kembali ${formatClockDot(rec.estimated_return_time)} WITA`
-        : ''
-      return `Dalam Perjalanan${returnEst}`
+      const effectiveTripStatus = group.trip_status || rec?.status
+      if (effectiveTripStatus === 'SELESAI') {
+        return 'Truk kembali'
+      }
+      return 'Dalam Perjalanan'
     }
     if (activeTab === 'SELESAI') {
       return null
     }
     const departLabel = formatClockDot(rec?.dispatched_at || rec?.departure_time)
-    const returnPart = rec?.estimated_return_time
-      ? ` · Kembali ${formatClockDot(rec.estimated_return_time)}`
-      : ''
-    return `Berangkat ${departLabel}${returnPart}`
+    return `Berangkat ${departLabel}`
   }
 
   const isLoading = pageLoading && contextLoading && operations.length === 0

@@ -46,9 +46,10 @@ function buildOrderSubtitle(order) {
       : `${formatWeight(it.qty_kg)} ${formatShortProductLabel(it)}`
 
     const showUnitPrice =
-      order.order_type === 'PRE_ORDER' &&
       order.delivery_status !== 'MENUNGGU_NEGOSIASI' &&
-      order.delivery_status !== 'DIBATALKAN'
+      order.delivery_status !== 'DIBATALKAN' &&
+      it.price_per_kg !== null &&
+      it.price_per_kg !== undefined
 
     itemsText = showUnitPrice
       ? `${qtyFragment} · ${formatRupiah(it.price_per_kg)} / kg`
@@ -227,6 +228,7 @@ export default function BuyerOrdersPage() {
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [confirmingOrderId, setConfirmingOrderId] = useState(null)
+  const [confirmedInSessionIds, setConfirmedInSessionIds] = useState({})
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
@@ -270,6 +272,7 @@ export default function BuyerOrdersPage() {
       await confirmOrderReceipt(orderId, {
         receipt_notes: 'Barang diterima dengan baik.',
       })
+      setConfirmedInSessionIds((prev) => ({ ...prev, [orderId]: true }))
       showToast(
         `Pesanan ${orderId} telah dikonfirmasi diterima dan berstatus Selesai.`,
         'success'
@@ -330,10 +333,15 @@ export default function BuyerOrdersPage() {
     <>
       {/* ==================== TAMPILAN MOBILE (< md) ==================== */}
       <div className="md:hidden space-y-4">
-        <header>
+        <header className="space-y-2">
           <h1 className="font-display font-bold text-[28px] leading-tight tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
           </h1>
+          <div>
+            <span className="inline-flex items-center rounded-[6px] bg-[#FFEDC2] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#734208]">
+              PEMBAYARAN DISIMULASIKAN
+            </span>
+          </div>
         </header>
 
         {loadingOrders && orders.length === 0 ? (
@@ -544,6 +552,13 @@ export default function BuyerOrdersPage() {
                     </div>
                   ) : null}
 
+                  {Boolean(confirmedInSessionIds[order.order_id]) &&
+                  order.delivery_status === 'SELESAI' ? (
+                    <p className="text-xs leading-snug text-[#141A21] border-t border-[#F1F5F9] pt-2.5">
+                      Pesanan diterima. Terima kasih, pesanan telah selesai.
+                    </p>
+                  ) : null}
+
                   {isWaitingNegotiation ? (
                     <p className="text-xs leading-snug text-[#44474B]">
                       Pengajuan terkirim, menunggu negosiasi. Pengelola akan
@@ -607,11 +622,16 @@ export default function BuyerOrdersPage() {
 
       {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
       <div className="hidden md:block space-y-6">
-        {/* Header Halaman */}
-        <header>
+        {/* Header Halaman + Badge PEMBAYARAN DISIMULASIKAN */}
+        <header className="space-y-3">
           <h1 className="font-display font-bold text-[34px] sm:text-[38px] leading-[1.1] tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
           </h1>
+          <div>
+            <span className="inline-flex items-center rounded-[6px] bg-[#FFEDC2] px-2.5 py-1 text-[12px] font-semibold text-[#734208]">
+              PEMBAYARAN DISIMULASIKAN
+            </span>
+          </div>
         </header>
 
         {/* Daftar Kartu Pesanan */}
@@ -682,8 +702,13 @@ export default function BuyerOrdersPage() {
                 (order.delivery_status === 'SEDANG_DISIAPKAN' ||
                   order.delivery_status === 'SIAP_DIKIRIM')
 
+              const isConfirmedInSession =
+                Boolean(confirmedInSessionIds[order.order_id]) &&
+                order.delivery_status === 'SELESAI'
+
               const hasFooterSection =
                 isCancelled ||
+                isConfirmedInSession ||
                 isShippingArrived ||
                 isShippingOnWay ||
                 isWaitingNegotiation ||
@@ -846,6 +871,10 @@ export default function BuyerOrdersPage() {
                       {isCancelled ? (
                         <p className="text-xs sm:text-[13px] text-[#44474B]">
                           {formatCancelledFooterLine(order)}
+                        </p>
+                      ) : isConfirmedInSession ? (
+                        <p className="text-[13px] text-[#141A21]">
+                          Pesanan diterima. Terima kasih, pesanan telah selesai.
                         </p>
                       ) : isShippingArrived ? (
                         <div className="flex flex-wrap items-center justify-between gap-3">

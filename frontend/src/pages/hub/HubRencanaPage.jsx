@@ -63,6 +63,8 @@ const STOP_TYPE_LABELS = {
 
 const WAITING_STATUSES = ['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI', 'DISETUJUI']
 
+const MIN_AI_OVERLAY_MS = 4500
+
 function getTabForStatus(status) {
   if (WAITING_STATUSES.includes(status)) {
     return 'MENUNGGU'
@@ -233,6 +235,7 @@ export default function HubRencanaPage() {
   const {
     recommendations: contextRecommendations,
     orders: contextOrders,
+    batches: contextBatches,
     loading: contextLoading,
     refreshTrigger,
     triggerRefresh,
@@ -382,6 +385,14 @@ export default function HubRencanaPage() {
     })
     return map
   }, [orders])
+
+  const batchMap = useMemo(() => {
+    const map = new Map()
+    ;(contextBatches || []).forEach((batch) => {
+      map.set(batch.batch_id, batch)
+    })
+    return map
+  }, [contextBatches])
 
   // Cek aturan BR-15: pesanan muatan HUB wajib SIAP_DIKIRIM sebelum dispatch
   const hubDispatchCheck = useMemo(() => {
@@ -572,9 +583,12 @@ export default function HubRencanaPage() {
       return
     }
 
+    const startedAt = Date.now()
+    let generated = null
+    let replanError = null
     setBusyAction('replan')
     try {
-      const generated = await generateRecommendation({
+      generated = await generateRecommendation({
         trip_date: selectedRec.trip_date,
         instruction: trimmed || undefined,
         replace_recommendation_id: selectedRec.recommendation_id,
@@ -585,18 +599,49 @@ export default function HubRencanaPage() {
       setUserSelectedTab('MENUNGGU')
       setUserSelectedRecId(generated.recommendation_id)
       setExplanationPollSeed((prev) => prev + 1)
+    } catch (error) {
+      replanError = error
+    } finally {
+      if (!replanError) {
+        const remaining = Math.max(
+          0,
+          MIN_AI_OVERLAY_MS - (Date.now() - startedAt)
+        )
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining))
+        }
+      }
+      setBusyAction(null)
+    }
+
+    if (replanError) {
+      handleApiError(replanError)
+      return
+    }
+    if (generated) {
       showToast(
         `Rencana baru ${generated.recommendation_id} berhasil disusun ulang.`,
         'success'
       )
-    } catch (error) {
-      handleApiError(error)
-    } finally {
-      setBusyAction(null)
     }
   }
 
   const handleRejected = async (updatedRec) => {
+    if (updatedRec?.recommendation_id) {
+      setRecommendations((prev) => {
+        const exists = prev.some(
+          (rec) => rec.recommendation_id === updatedRec.recommendation_id
+        )
+        if (exists) {
+          return prev.map((rec) =>
+            rec.recommendation_id === updatedRec.recommendation_id
+              ? updatedRec
+              : rec
+          )
+        }
+        return [updatedRec, ...prev]
+      })
+    }
     clearReplanParam()
     await triggerRefresh()
     if (updatedRec?.recommendation_id) {
@@ -870,9 +915,9 @@ export default function HubRencanaPage() {
                   </h2>
                   <p className="text-xs text-[#44474B] leading-relaxed">
                     {selectedRec.created_by === 'PENGELOLA'
-                      ? 'Disusun ulang pengelola (PENGELOLA)'
+                      ? 'Disusun ulang pengelola'
                       : selectedRec.created_by === 'SISTEM'
-                        ? 'Dibuat otomatis oleh sistem (SISTEM)'
+                        ? 'Dibuat otomatis oleh sistem'
                         : 'Rencana pengiriman'}
                     {selectedRec.trigger
                       ? ` · pemicu: ${TRIGGER_LABELS[selectedRec.trigger] || selectedRec.trigger}`
@@ -1047,7 +1092,7 @@ export default function HubRencanaPage() {
                   </h2>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {selectedRec.is_fallback_mode ? (
-                      <span className="text-[11px] font-semibold bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D] px-2 py-0.5 rounded-md">
+                      <span className="text-[12px] leading-[14px] font-semibold bg-[#FFEDC2] text-[#001F27] px-2 py-0.5 rounded">
                         Mode cadangan
                       </span>
                     ) : (
@@ -1061,27 +1106,21 @@ export default function HubRencanaPage() {
                   {selectedRec.ai_explanation ||
                     'Rute, biaya, dan kapasitas dihitung secara deterministik oleh sistem.'}
                 </p>
-                {selectedRec.is_fallback_mode ? (
-                  <p className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-3 py-2 text-[11px] leading-relaxed text-[#44474B]">
-                    Mode cadangan aktif (tanpa LLM): perhitungan rute dan
-                    penjelasan disusun menggunakan aturan deterministik.
-                  </p>
-                ) : null}
               </section>
 
               {/* 3. Jejak kerja agen AI / Jejak perhitungan sistem */}
               <section
                 aria-label={
-                  selectedRec.is_fallback_mode
-                    ? 'Jejak perhitungan sistem'
-                    : 'Jejak kerja agen AI'
+                  selectedRec.is_fallback_mode === false
+                    ? 'Jejak kerja agen AI'
+                    : 'Jejak perhitungan sistem'
                 }
                 className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3.5"
               >
                 <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-                  {selectedRec.is_fallback_mode
-                    ? 'Jejak perhitungan sistem'
-                    : 'Jejak kerja agen AI'}
+                  {selectedRec.is_fallback_mode === false
+                    ? 'Jejak kerja agen AI'
+                    : 'Jejak perhitungan sistem'}
                 </h2>
 
                 {Array.isArray(selectedRec.tool_calls) &&
@@ -1169,27 +1208,56 @@ export default function HubRencanaPage() {
                   selectedRec.unassigned_items.length > 0 ? (
                     <div
                       className={[
-                        'space-y-1.5',
+                        'space-y-2',
                         Array.isArray(selectedRec.warnings) &&
                         selectedRec.warnings.length > 0
                           ? 'pt-2 border-t border-[#E2E8F0]'
                           : '',
                       ].join(' ')}
                     >
-                      <p className="font-semibold text-[#141A21]">
-                        Item belum tertampung (
-                        {selectedRec.unassigned_items.length}):
+                      <p className="text-[13px] font-semibold text-[#141A21]">
+                        Tidak terangkut ({selectedRec.unassigned_items.length})
                       </p>
-                      <ul className="list-disc pl-4 space-y-1">
-                        {selectedRec.unassigned_items.map((item, idx) => (
-                          <li key={`${item.type}-${item.id}-${idx}`}>
-                            <span className="font-mono font-semibold text-[#141A21]">
-                              {item.id}
-                            </span>{' '}
-                            ({item.type}): {item.reason}
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="space-y-2">
+                        {selectedRec.unassigned_items.map((item, idx) => {
+                          const itemType = String(item.type || '').toUpperCase()
+                          const matchedBatch = batchMap.get(item.id)
+                          const matchedOrder = orderMap.get(item.id)
+
+                          let suffix = ''
+                          if (itemType === 'BATCH' || matchedBatch) {
+                            const kgVal =
+                              matchedBatch?.weight_kg ??
+                              matchedBatch?.available_kg
+                            if (kgVal !== null && kgVal !== undefined) {
+                              suffix = formatWeight(kgVal)
+                            }
+                          } else if (itemType === 'ORDER' || matchedOrder) {
+                            if (matchedOrder?.order_type === 'PRE_ORDER') {
+                              suffix = 'Pre-order'
+                            } else if (matchedOrder?.order_type === 'REGULER') {
+                              suffix = 'Reguler'
+                            } else if (matchedOrder?.order_type) {
+                              suffix = matchedOrder.order_type
+                            }
+                          }
+
+                          return (
+                            <div
+                              key={`${item.type}-${item.id}-${idx}`}
+                              className="rounded-lg bg-[#FFF5DB] px-3 py-2.5 space-y-1"
+                            >
+                              <p className="text-[12px] font-semibold text-[#141A21]">
+                                <span className="font-mono">{item.id}</span>
+                                {suffix ? ` · ${suffix}` : ''}
+                              </p>
+                              <p className="text-[13px] leading-snug text-[#8C5705]">
+                                {item.reason}
+                              </p>
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -1294,24 +1362,6 @@ export default function HubRencanaPage() {
                   <span className="font-semibold">Susun Ulang</span> (opsional
                   tambahkan instruksi) untuk membuat draf rencana baru dari
                   muatan ini.
-                </div>
-              ) : null}
-
-              {busyAction === 'replan' ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] px-4 py-3 flex items-start gap-2.5 text-xs leading-relaxed text-[#004E5E]"
-                >
-                  <Loader2
-                    aria-hidden="true"
-                    className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-[#004E5E]"
-                  />
-                  <span>
-                    Agen AI sedang menyusun ulang rencana pengiriman sesuai
-                    instruksi Anda. Proses ini dapat memakan waktu hingga ~45
-                    detik.
-                  </span>
                 </div>
               ) : null}
 
@@ -1443,6 +1493,36 @@ export default function HubRencanaPage() {
           ) : null}
         </>
       )}
+
+      {/* Overlay Kartu Loading Susun Ulang Rencana (frame 2417:171) */}
+      {busyAction === 'replan' ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F1729]/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          aria-labelledby="replan-loading-title"
+        >
+          <div className="w-full max-w-[420px] rounded-[12px] bg-white p-6 shadow-2xl space-y-2.5">
+            <div className="flex items-center gap-3">
+              <Loader2
+                aria-hidden="true"
+                className="w-6 h-6 shrink-0 animate-spin text-[#004E5E]"
+              />
+              <h2
+                id="replan-loading-title"
+                className="text-[18px] font-semibold leading-snug text-[#0F1729]"
+              >
+                AI sedang menyusun ulang rencana...
+              </h2>
+            </div>
+            <p className="text-[13px] font-medium leading-relaxed text-[#4D5461]">
+              Memeriksa muatan, armada, dan rute. Bisa memakan waktu sampai
+              sekitar 45 detik. Jangan tutup halaman ini.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Modal Tolak Rencana */}
       {isRejectModalOpen && selectedRec ? (

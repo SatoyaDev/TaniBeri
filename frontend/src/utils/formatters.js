@@ -153,6 +153,18 @@ export function canCancelOrder(order) {
 }
 
 /**
+ * Menampilkan kode pesanan lengkap (mis. "ORD-20261219-05") tanpa pemotongan tanggal
+ * karena nomor urut pesanan di backend reset per hari.
+ */
+export function formatShortOrderId(orderId) {
+  const str = String(orderId ?? '').trim()
+  if (!str) {
+    return '-'
+  }
+  return str
+}
+
+/**
  * Validasi nomor HP penerima sebelum POST /api/orders (§6.4):
  * wajib 8–15 digit angka, boleh diawali "+", antar digit hanya boleh dipisahkan satu spasi atau "-".
  * Mengembalikan pesan error Bahasa Indonesia atau null bila valid.
@@ -162,12 +174,13 @@ export function validateRecipientPhone(rawPhone) {
   if (!trimmed) {
     return 'Nomor HP penerima wajib diisi.'
   }
-  if (!/^\+?\d(?:[ -]?\d)*$/.test(trimmed)) {
-    return 'Format nomor HP tidak valid. Gunakan 8–15 digit angka (boleh diawali "+"), dengan pemisah maksimal satu spasi atau tanda "-" antar digit.'
-  }
   const digitsOnly = trimmed.replace(/\D/g, '')
-  if (digitsOnly.length < 8 || digitsOnly.length > 15) {
-    return 'Nomor HP penerima wajib berisi 8 hingga 15 digit angka.'
+  if (
+    !/^\+?\d(?:[ -]?\d)*$/.test(trimmed) ||
+    digitsOnly.length < 8 ||
+    digitsOnly.length > 15
+  ) {
+    return 'Nomor HP harus 8–15 digit. Boleh diawali +, antar digit boleh satu spasi atau tanda -.'
   }
   return null
 }

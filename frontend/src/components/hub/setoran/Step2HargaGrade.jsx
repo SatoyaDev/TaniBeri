@@ -628,23 +628,38 @@ export default function Step2HargaGrade({
       {/* Tampilan Mobile (< md) — 3 Sub-Langkah (2a, 2b, 2c) */}
       <div className="md:hidden space-y-4 pb-28">
         {/* Tab Grade Mobile */}
-        <div className="flex items-center gap-2">
-          {grades.map((grade) => {
-            const isActive = grade === activeGrade
-            const isConfirmed = isGradeReady(grade)
+        <div className="flex flex-wrap items-center gap-2">
+          {['A', 'B'].map((grade) => {
+            const countForGrade = draftRows.filter(
+              (row) => row.grade === grade
+            ).length
+            const isEmptyGrade = countForGrade === 0
+            const isActive = !isEmptyGrade && grade === activeGrade
+            const isConfirmed = !isEmptyGrade && isGradeReady(grade)
             return (
               <button
                 key={`mobile-tab-${grade}`}
                 type="button"
-                onClick={() => onSelectGrade(grade)}
+                disabled={isEmptyGrade}
+                onClick={() => {
+                  if (!isEmptyGrade) {
+                    onSelectGrade(grade)
+                  }
+                }}
                 className={[
                   'px-4 py-2 rounded-lg text-[13px] inline-flex items-center gap-1.5 border transition-colors',
                   isActive
                     ? 'bg-[#004E5E] text-white border-[#004E5E] font-semibold'
-                    : 'bg-white text-[#44474B] border-[#D8DCE2] font-medium',
+                    : isEmptyGrade
+                      ? 'bg-white text-[#44474B]/75 border-[#D8DCE2] font-semibold cursor-not-allowed'
+                      : 'bg-white text-[#44474B] border-[#D8DCE2] font-medium',
                 ].join(' ')}
               >
-                <span>Grade {grade}</span>
+                <span>
+                  {isEmptyGrade
+                    ? `Grade ${grade} (0 setoran)`
+                    : `Grade ${grade}`}
+                </span>
                 {isConfirmed ? (
                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : null}
@@ -989,22 +1004,37 @@ export default function Step2HargaGrade({
       <div className="hidden md:block space-y-5">
         {/* Tab Grade kiri atas: aktif solid Teal #004E5E, tidak aktif putih border #D8DCE2 */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {grades.map((grade) => {
-            const isActive = grade === activeGrade
-            const isConfirmed = isGradeReady(grade)
+          {['A', 'B'].map((grade) => {
+            const countForGrade = draftRows.filter(
+              (row) => row.grade === grade
+            ).length
+            const isEmptyGrade = countForGrade === 0
+            const isActive = !isEmptyGrade && grade === activeGrade
+            const isConfirmed = !isEmptyGrade && isGradeReady(grade)
             return (
               <button
                 key={grade}
                 type="button"
-                onClick={() => onSelectGrade(grade)}
+                disabled={isEmptyGrade}
+                onClick={() => {
+                  if (!isEmptyGrade) {
+                    onSelectGrade(grade)
+                  }
+                }}
                 className={[
-                  'min-w-[96px] px-5 py-2 rounded-lg text-[13.5px] inline-flex items-center justify-center gap-1.5 border transition-colors',
+                  'min-w-[96px] px-5 py-2 rounded-lg text-[13px] inline-flex items-center justify-center gap-1.5 border transition-colors',
                   isActive
                     ? 'bg-[#004E5E] text-white border-[#004E5E] font-semibold'
-                    : 'bg-white text-[#44474B] border-[#D8DCE2] hover:bg-[#EFF1F4] font-medium',
+                    : isEmptyGrade
+                      ? 'bg-white text-[#44474B]/75 border-[#D8DCE2] font-semibold cursor-not-allowed'
+                      : 'bg-white text-[#44474B] border-[#D8DCE2] hover:bg-[#EFF1F4] font-medium',
                 ].join(' ')}
               >
-                <span>Grade {grade}</span>
+                <span>
+                  {isEmptyGrade
+                    ? `Grade ${grade} (0 setoran)`
+                    : `Grade ${grade}`}
+                </span>
                 {isConfirmed ? (
                   <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : null}
