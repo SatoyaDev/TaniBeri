@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useCart } from '../../context/CartContext'
 import {
   advanceTime,
   resetDemo,
@@ -76,13 +77,18 @@ export default function DemoControlModal() {
     environment,
     isDemoControlOpen,
     closeDemoControl,
+    isResettingDemo,
+    setIsResettingDemo,
     triggerRefresh,
     showToast,
     handleApiError,
   } = useAppData()
+  const { clearCart } = useCart()
 
   const [tempDraft, setTempDraft] = useState(null)
   const [busyAction, setBusyAction] = useState(null)
+
+  const isBusy = busyAction !== null || isResettingDemo
 
   const currentCsTemp =
     environment?.cold_storage_simulator?.current_temp_c ?? 2.0
@@ -91,10 +97,13 @@ export default function DemoControlModal() {
   const sliderValue = Math.min(15, Math.max(0, displayedTemp))
   const sliderPercent = `${((sliderValue / 15) * 100).toFixed(2)}%`
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
+    if (isBusy) {
+      return
+    }
     setTempDraft(null)
     closeDemoControl()
-  }
+  }, [isBusy, closeDemoControl])
 
   useEffect(() => {
     if (!isDemoControlOpen) {
@@ -102,19 +111,21 @@ export default function DemoControlModal() {
     }
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setTempDraft(null)
-        closeDemoControl()
+        if (isBusy) {
+          event.preventDefault()
+          return
+        }
+        handleClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isDemoControlOpen, closeDemoControl])
+  }, [isDemoControlOpen, isBusy, handleClose])
 
   if (!isDemoControlOpen) {
     return null
   }
 
-  const isBusy = busyAction !== null
   const tempMeta = getTemperatureMeta(displayedTemp)
 
   const commitTemperature = async (targetTemp) => {
@@ -175,14 +186,17 @@ export default function DemoControlModal() {
 
   const handleResetDemo = async () => {
     setBusyAction('reset')
+    setIsResettingDemo(true)
     try {
       const result = await resetDemo()
       await triggerRefresh()
+      clearCart()
       setTempDraft(null)
       showToast(
         result?.message || 'Data demo dikembalikan ke kondisi awal.',
         'success'
       )
+      closeDemoControl()
     } catch (error) {
       if (error?.status === 403) {
         const detail =
@@ -191,9 +205,10 @@ export default function DemoControlModal() {
           'Reset data demo dinonaktifkan di server ini.'
         showToast(detail, 'error', 6000)
       } else {
-        handleApiError(error)
+        handleApiError(error, 'Gagal mereset data demo.')
       }
     } finally {
+      setIsResettingDemo(false)
       setBusyAction(null)
     }
   }
@@ -278,7 +293,7 @@ export default function DemoControlModal() {
                   onChange={(event) => setTempDraft(event.target.value)}
                   onPointerUp={handleSliderCommit}
                   onKeyUp={handleSliderCommit}
-                  className="berry-slider cursor-pointer"
+                  className="berry-slider cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <div className="mt-1.5 flex items-center justify-between font-mono text-[12px] leading-[16px] font-medium text-[#44474B]">
                   <span>0°C</span>
@@ -395,9 +410,13 @@ export default function DemoControlModal() {
                 type="button"
                 disabled={isBusy}
                 onClick={handleResetDemo}
-                className="w-full rounded-lg border border-[#AE2D3F] bg-white px-4 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#AE2D3F] hover:bg-[#FDEAE9] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full inline-flex items-center justify-center rounded-lg border border-[#AE2D3F] bg-white px-4 py-2.5 text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#AE2D3F] hover:bg-[#FDEAE9] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {busyAction === 'reset' ? 'Memproses...' : 'Reset Data Demo'}
+                <span>
+                  {busyAction === 'reset' || isResettingDemo
+                    ? 'Mereset...'
+                    : 'Reset Data Demo'}
+                </span>
               </button>
             </div>
           </section>
@@ -407,8 +426,9 @@ export default function DemoControlModal() {
         <div className="mt-6 flex justify-end">
           <button
             type="button"
+            disabled={isBusy}
             onClick={handleClose}
-            className="w-full lg:w-auto min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-3 lg:py-2.5 text-[13px] lg:text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E]"
+            className="w-full lg:w-auto min-w-[96px] rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-6 py-3 lg:py-2.5 text-[13px] lg:text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Tutup
           </button>

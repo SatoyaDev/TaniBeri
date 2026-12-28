@@ -2,7 +2,9 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { ShoppingCart } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
+import { useRoleHistory } from '../../hooks/useRoleHistory'
 import BrandLogo from '../ui/BrandLogo'
+import RoleBackButton from '../ui/RoleBackButton'
 
 const BUYER_NAV_ITEMS = [
   { label: 'Katalog', to: '/pembeli/katalog' },
@@ -19,6 +21,7 @@ export default function BuyerLayout() {
   const { totalItemCount } = useCart()
   const location = useLocation()
   const navigate = useNavigate()
+  const { canGoBack, goBack } = useRoleHistory('/pembeli')
 
   const isDesktopFocusRoute =
     location.pathname === '/pembeli/checkout' ||
@@ -190,6 +193,11 @@ export default function BuyerLayout() {
       </header>
 
       <main className={mainClassName}>
+        {canGoBack ? (
+          <div className="mb-2.5 md:mb-3">
+            <RoleBackButton canGoBack={canGoBack} onBack={goBack} />
+          </div>
+        ) : null}
         <Outlet />
       </main>
     </div>

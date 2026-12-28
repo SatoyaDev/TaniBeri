@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { AlertCircle, AlertTriangle, Check } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { submitRoutingDecisions } from '../../services/api'
@@ -180,6 +180,8 @@ export default function HubStokPage() {
 
   const location = useLocation()
   const navigate = useNavigate()
+  const outletContext = useOutletContext()
+  const setHideRoleBackButton = outletContext?.setHideRoleBackButton
 
   const [activeFilter, setActiveFilter] = useState('ALL')
   const [dismissedAdvisories, setDismissedAdvisories] = useState({})
@@ -272,6 +274,17 @@ export default function HubStokPage() {
     () => (batches || []).find((b) => b.batch_id === detailBatchId) || null,
     [batches, detailBatchId]
   )
+
+  // Sembunyikan tombol Kembali level HubLayout saat Detail Batch inline terbuka agar tidak bertumpuk dengan "< Kembali ke Stok"
+  useEffect(() => {
+    if (!setHideRoleBackButton) {
+      return undefined
+    }
+    setHideRoleBackButton(Boolean(detailBatch))
+    return () => {
+      setHideRoleBackButton(false)
+    }
+  }, [detailBatch, setHideRoleBackButton])
 
   const handleMoveAdvisoryToColdStorage = async (batch) => {
     setBusyAdvisoryBatchId(batch.batch_id)

@@ -61,6 +61,7 @@ export function AppDataProvider({ children }) {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
   const [isDemoControlOpen, setIsDemoControlOpen] = useState(false)
+  const [isResettingDemo, setIsResettingDemo] = useState(false)
   const [toasts, setToasts] = useState([])
 
   const toastSeqRef = useRef(1)
@@ -309,6 +310,8 @@ export function AppDataProvider({ children }) {
       isDemoControlOpen,
       openDemoControl,
       closeDemoControl,
+      isResettingDemo,
+      setIsResettingDemo,
       toasts,
       showToast,
       dismissToast,
@@ -335,6 +338,7 @@ export function AppDataProvider({ children }) {
       isDemoControlOpen,
       openDemoControl,
       closeDemoControl,
+      isResettingDemo,
       toasts,
       showToast,
       dismissToast,

@@ -15,7 +15,7 @@ export default function ErrorToast() {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-md w-[calc(100vw-2rem)]"
+      className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2.5 max-w-md w-[calc(100vw-2rem)]"
     >
       {toasts.map((toast) => {
         const isError = toast.variant === 'error'

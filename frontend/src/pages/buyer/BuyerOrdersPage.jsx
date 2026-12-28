@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useCart } from '../../context/CartContext'
 import {
   cancelOrder,
   confirmOrderReceipt,
@@ -136,8 +137,15 @@ function formatCancelledFooterLine(order) {
  * Tablet & Desktop (>= md): stepper horizontal + Reset Data Demo (Figma 2231:233, 2595:885).
  */
 export default function BuyerOrdersPage() {
-  const { refreshTrigger, triggerRefresh, showToast, handleApiError } =
-    useAppData()
+  const {
+    refreshTrigger,
+    triggerRefresh,
+    isResettingDemo,
+    setIsResettingDemo,
+    showToast,
+    handleApiError,
+  } = useAppData()
+  const { clearCart } = useCart()
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
@@ -145,7 +153,6 @@ export default function BuyerOrdersPage() {
   const [confirmedInSessionIds, setConfirmedInSessionIds] = useState({})
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
-  const [resettingDemo, setResettingDemo] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -228,11 +235,12 @@ export default function BuyerOrdersPage() {
   }
 
   const handleResetDemo = async () => {
-    setResettingDemo(true)
+    setIsResettingDemo(true)
     try {
       const result = await resetDemo()
       setConfirmedInSessionIds({})
       setCancelTargetOrder(null)
+      clearCart()
       await triggerRefresh()
       showToast(
         result?.message || 'Data demo dikembalikan ke kondisi awal.',
@@ -249,7 +257,7 @@ export default function BuyerOrdersPage() {
         handleApiError(error, 'Gagal mereset data demo.')
       }
     } finally {
-      setResettingDemo(false)
+      setIsResettingDemo(false)
     }
   }
 
@@ -267,14 +275,11 @@ export default function BuyerOrdersPage() {
             </span>
             <button
               type="button"
-              disabled={resettingDemo}
+              disabled={isResettingDemo}
               onClick={handleResetDemo}
-              className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[13px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
+              className="inline-flex h-[44px] items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[13px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
             >
-              {resettingDemo ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : null}
-              <span>{resettingDemo ? 'Memproses...' : 'Reset Data Demo'}</span>
+              <span>{isResettingDemo ? 'Mereset...' : 'Reset Data Demo'}</span>
             </button>
           </div>
         </header>
@@ -504,6 +509,7 @@ export default function BuyerOrdersPage() {
                       <button
                         type="button"
                         disabled={
+                          isResettingDemo ||
                           !isShippingArrived ||
                           confirmingOrderId === order.order_id
                         }
@@ -525,8 +531,9 @@ export default function BuyerOrdersPage() {
                       {isCancellable ? (
                         <button
                           type="button"
+                          disabled={isResettingDemo}
                           onClick={() => setCancelTargetOrder(order)}
-                          className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                          className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           Batalkan Pesanan
                         </button>
@@ -542,8 +549,9 @@ export default function BuyerOrdersPage() {
                   ) : isCancellable ? (
                     <button
                       type="button"
+                      disabled={isResettingDemo}
                       onClick={() => setCancelTargetOrder(order)}
-                      className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                      className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       Batalkan Pesanan
                     </button>
@@ -588,14 +596,11 @@ export default function BuyerOrdersPage() {
             </span>
             <button
               type="button"
-              disabled={resettingDemo}
+              disabled={isResettingDemo}
               onClick={handleResetDemo}
-              className="inline-flex h-[40px] items-center justify-center gap-1.5 rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
+              className="inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
             >
-              {resettingDemo ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : null}
-              <span>{resettingDemo ? 'Memproses...' : 'Reset Data Demo'}</span>
+              <span>{isResettingDemo ? 'Mereset...' : 'Reset Data Demo'}</span>
             </button>
           </div>
         </header>
@@ -865,7 +870,10 @@ export default function BuyerOrdersPage() {
                           </p>
                           <button
                             type="button"
-                            disabled={confirmingOrderId === order.order_id}
+                            disabled={
+                              isResettingDemo ||
+                              confirmingOrderId === order.order_id
+                            }
                             onClick={() => handleConfirmReceipt(order.order_id)}
                             className="inline-flex items-center justify-center gap-2 h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-white transition-colors disabled:opacity-60"
                           >
@@ -899,8 +907,9 @@ export default function BuyerOrdersPage() {
                             <div className="flex items-center shrink-0">
                               <button
                                 type="button"
+                                disabled={isResettingDemo}
                                 onClick={() => setCancelTargetOrder(order)}
-                                className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                                className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                               >
                                 Batalkan Pesanan
                               </button>
@@ -918,8 +927,9 @@ export default function BuyerOrdersPage() {
                         <div className="flex justify-end">
                           <button
                             type="button"
+                            disabled={isResettingDemo}
                             onClick={() => setCancelTargetOrder(order)}
-                            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             Batalkan Pesanan
                           </button>

@@ -414,14 +414,15 @@ export default function BuyerCartPage() {
                       <div className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] px-2 py-1">
                         <button
                           type="button"
+                          disabled={Number(item.qty_kg) <= 1}
                           onClick={() =>
                             updateQty(
                               item.catalog_key,
-                              Math.max(0.5, roundKgValue(item.qty_kg - 1))
+                              Math.max(1, roundKgValue(item.qty_kg - 1))
                             )
                           }
                           aria-label={`Kurangi jumlah ${displayTitle}`}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21] hover:bg-white transition-colors"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -684,14 +685,15 @@ export default function BuyerCartPage() {
                         <div className="inline-flex items-center gap-1.5 md:gap-1 lg:gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#EFF1F4] px-2 py-1">
                           <button
                             type="button"
+                            disabled={Number(item.qty_kg) <= 1}
                             onClick={() =>
                               updateQty(
                                 item.catalog_key,
-                                Math.max(0.5, roundKgValue(item.qty_kg - 1))
+                                Math.max(1, roundKgValue(item.qty_kg - 1))
                               )
                             }
                             aria-label={`Kurangi jumlah ${displayTitle}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
