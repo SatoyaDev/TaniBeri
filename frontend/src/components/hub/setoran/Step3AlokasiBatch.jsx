@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { submitRoutingDecisions } from '../../../services/api'
@@ -8,7 +8,6 @@ import {
   formatRupiah,
   formatWeight,
 } from '../../../utils/formatters'
-import AiBadge from '../../ui/AiBadge'
 import Button from '../../ui/Button'
 
 const ROUTE_LABELS = {
@@ -48,11 +47,8 @@ export default function Step3AlokasiBatch({
   handleApiError,
   onBack,
   onGoToStep1,
-  activeBatchIndex = 0,
-  onSelectBatchIndex,
 }) {
   const navigate = useNavigate()
-  const touchStartXRef = useRef(null)
 
   const pendingBatches = useMemo(
     () =>
@@ -239,55 +235,6 @@ export default function Step3AlokasiBatch({
     }
   }
 
-  const handleSaveSingleBatchDecision = async (batch) => {
-    if (!batch) {
-      return
-    }
-    const route = getEffectiveRoute(batch)
-    if (!route) {
-      showToast(
-        `Pilih rute alokasi yang layak untuk ${batch.batch_id}.`,
-        'error'
-      )
-      return
-    }
-    const trimmedReason = String(reasons[batch.batch_id] || '').trim()
-
-    setSubmittingMode('save_single')
-    try {
-      await submitRoutingDecisions({
-        decisions: [
-          {
-            batch_id: batch.batch_id,
-            route,
-            reason: trimmedReason || null,
-          },
-        ],
-      })
-      await triggerRefresh()
-      showToast(
-        `Keputusan alokasi untuk ${batch.batch_id} berhasil disimpan.`,
-        'success'
-      )
-      if (pendingBatches.length <= 1) {
-        navigate('/hub/stok', {
-          state: {
-            approvedAllocations: [
-              {
-                batch_id: batch.batch_id,
-                route_label: ROUTE_LABELS[route] || route,
-              },
-            ],
-          },
-        })
-      }
-    } catch (error) {
-      handleApiError(error)
-    } finally {
-      setSubmittingMode(null)
-    }
-  }
-
   if (loading && pendingBatches.length === 0) {
     return (
       <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
@@ -344,8 +291,8 @@ export default function Step3AlokasiBatch({
     }))
   }
 
-  // Kartu batch yang konsisten untuk tablet & desktop (dan digunakan ulang di mobile)
-  const renderBatchCard = (batch, { compactMobile = false } = {}) => {
+  // Kartu batch yang konsisten untuk mobile, tablet & desktop (Figma 2128:742 & 2431:908)
+  const renderBatchCard = (batch) => {
     const rec = batch.routing_recommendation
     const analysisStatus = rec?.analysis_status || 'MENUNGGU'
     const isAnalyzing = analysisStatus === 'MENUNGGU'
@@ -357,15 +304,18 @@ export default function Step3AlokasiBatch({
     return (
       <article
         key={batch.batch_id}
-        className="rounded-xl border border-[#D8DCE2] bg-white p-5 space-y-4"
+        className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-5 space-y-4"
       >
-        {/* Header Batch: kode Chivo Mono bold · petani · berat · grade · kematangan */}
-        <p className="text-[13.5px] leading-snug text-[#44474B]">
-          <span className="font-mono font-semibold text-[#141A21]">
+        {/* Header Batch: 2 baris di mobile (kode di atas, detail di bawah), 1 baris di >= md */}
+        <p className="text-[13px] md:text-[13.5px] leading-snug text-[#44474B]">
+          <span className="block md:inline font-mono font-semibold text-[#141A21]">
             {batch.batch_id}
-          </span>{' '}
-          · {batch.farmer_name} · {formatWeight(batch.weight_kg)} · Grade{' '}
-          {batch.grade} · {maturityLabel}
+          </span>
+          <span className="hidden md:inline"> · </span>
+          <span className="block md:inline mt-0.5 md:mt-0">
+            {batch.farmer_name} · {formatWeight(batch.weight_kg)} · Grade{' '}
+            {batch.grade} · {maturityLabel}
+          </span>
         </p>
 
         {/* Grid 2 Kartu Pilihan Sejajar */}
@@ -625,13 +575,13 @@ export default function Step3AlokasiBatch({
         {!isAnalyzing ? (
           <div className="space-y-1.5">
             <label
-              htmlFor={`${compactMobile ? 'mobile-' : ''}reason-${batch.batch_id}`}
+              htmlFor={`reason-${batch.batch_id}`}
               className="block text-[12px] text-[#44474B]"
             >
               Alasan jika memilih rute berbeda dari rekomendasi (opsional)
             </label>
             <input
-              id={`${compactMobile ? 'mobile-' : ''}reason-${batch.batch_id}`}
+              id={`reason-${batch.batch_id}`}
               type="text"
               maxLength={300}
               value={reasons[batch.batch_id] || ''}
@@ -648,169 +598,60 @@ export default function Step3AlokasiBatch({
     )
   }
 
-  const safeBatchIndex = Math.min(
-    activeBatchIndex,
-    Math.max(0, pendingBatches.length - 1)
-  )
-  const activeMobileBatch = pendingBatches[safeBatchIndex]
-  const activeMobileStatus =
-    activeMobileBatch?.routing_recommendation?.analysis_status || 'MENUNGGU'
-  const isActiveMobileAnalyzing = activeMobileStatus === 'MENUNGGU'
-  const activeMobileRoute = activeMobileBatch
-    ? getEffectiveRoute(activeMobileBatch)
-    : null
-
-  const handleTouchStart = (event) => {
-    if (event.changedTouches && event.changedTouches.length > 0) {
-      touchStartXRef.current = event.changedTouches[0].clientX
-    }
-  }
-
-  const handleTouchEnd = (event) => {
-    if (
-      touchStartXRef.current === null ||
-      !onSelectBatchIndex ||
-      pendingBatches.length <= 1
-    ) {
-      return
-    }
-    const endX = event.changedTouches?.[0]?.clientX
-    if (typeof endX !== 'number') {
-      touchStartXRef.current = null
-      return
-    }
-    const deltaX = endX - touchStartXRef.current
-    touchStartXRef.current = null
-
-    if (deltaX < -45 && safeBatchIndex < pendingBatches.length - 1) {
-      onSelectBatchIndex(safeBatchIndex + 1)
-    } else if (deltaX > 45 && safeBatchIndex > 0) {
-      onSelectBatchIndex(safeBatchIndex - 1)
-    }
-  }
-
   return (
-    <>
-      {/* Tampilan Mobile (< md) */}
-      <div
-        className="md:hidden space-y-3.5 pb-36"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <AiBadge />
-          <p className="text-xs text-[#44474B]">
-            Batch {safeBatchIndex + 1} dari {pendingBatches.length}
+    <div className="space-y-4 md:space-y-5">
+      {/* Kartu Ringkasan Atas */}
+      <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:px-6 md:py-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-4">
+        <div className="space-y-1">
+          <p className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
+            {hasAnalyzingBatch
+              ? `${pendingBatches.length} setoran tersimpan, AI sedang menganalisis`
+              : `${pendingBatches.length} batch menunggu keputusan alokasi`}
+          </p>
+          <p className="text-[13px] leading-[19px] text-[#44474B]">
+            {hasAnalyzingBatch
+              ? 'Angka kelayakan tiap rute sudah dihitung sistem. Rekomendasi AI menyusul; Anda bisa memutuskan setelah analisis selesai.'
+              : 'Anda boleh menyetujui semua rekomendasi, atau mengubah rute per batch. Batch yang masih dianalisis aktif setelah analisis selesai.'}
           </p>
         </div>
 
-        {activeMobileBatch
-          ? renderBatchCard(activeMobileBatch, { compactMobile: true })
-          : null}
+        <button
+          type="button"
+          disabled={isSubmitting || approveableBatches.length === 0}
+          onClick={handleApproveAllRecommended}
+          className="w-full md:w-auto rounded-lg bg-[#004E5E] hover:bg-[#003A46] text-white border border-[#004E5E] md:bg-[#EFF1F4] md:hover:bg-[#E6E9EE] md:border-[#D8DCE2] md:text-[#141A21] px-5 py-2.5 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] transition-colors disabled:bg-[#EFF1F4] disabled:border-[#D8DCE2] disabled:text-[#6B7280] disabled:opacity-75 disabled:cursor-not-allowed shrink-0"
+        >
+          {submittingMode === 'approve_all'
+            ? 'Memproses...'
+            : 'Setujui semua rekomendasi'}
+        </button>
+      </section>
 
-        {/* Sticky Bottom CTA Langkah 3 Mobile */}
-        <div className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-[#D8DCE2] bg-white px-4 py-3 space-y-2">
-          {hasAnalyzingBatch ? (
-            <>
-              <Button
-                variant="primary"
-                fullWidth
-                disabled
-                className="rounded-lg py-3 text-sm font-medium"
-              >
-                Setujui semua rekomendasi
-              </Button>
-              <p className="text-[11px] text-[#44474B] text-center">
-                Tombol aktif setelah semua batch selesai dianalisis.
-              </p>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="primary"
-                fullWidth
-                loading={submittingMode === 'approve_all'}
-                disabled={isSubmitting || approveableBatches.length === 0}
-                onClick={handleApproveAllRecommended}
-                className="rounded-lg py-3 text-sm font-medium"
-              >
-                Setujui semua rekomendasi ({approveableBatches.length})
-              </Button>
-              <Button
-                variant="secondary"
-                fullWidth
-                loading={submittingMode === 'save_single'}
-                disabled={
-                  isSubmitting ||
-                  !activeMobileBatch ||
-                  isActiveMobileAnalyzing ||
-                  !activeMobileRoute
-                }
-                onClick={() => handleSaveSingleBatchDecision(activeMobileBatch)}
-                className="rounded-lg py-2.5 text-sm font-medium"
-              >
-                Simpan perubahan batch ini
-              </Button>
-            </>
-          )}
-        </div>
+      {/* Daftar Kartu Batch (semua bertumpuk vertikal di mobile & desktop) */}
+      <div className="space-y-4">
+        {pendingBatches.map((batch) => renderBatchCard(batch))}
       </div>
 
-      {/* Tampilan Tablet & Desktop (>= md) persis Input Setoran 3 — Alokasi Batch (Berry Slate) */}
-      <div className="hidden md:block space-y-5">
-        {/* Kartu Ringkasan Atas */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white px-6 py-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
-              {hasAnalyzingBatch
-                ? `${pendingBatches.length} setoran tersimpan, AI sedang menganalisis`
-                : `${pendingBatches.length} batch menunggu keputusan alokasi`}
-            </p>
-            <p className="text-[13px] leading-[19px] text-[#44474B]">
-              {hasAnalyzingBatch
-                ? 'Angka kelayakan tiap rute sudah dihitung sistem. Rekomendasi AI menyusul; Anda bisa memutuskan setelah analisis selesai.'
-                : 'Anda boleh menyetujui semua rekomendasi, atau mengubah rute per batch. Batch yang masih dianalisis aktif setelah analisis selesai.'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isSubmitting || approveableBatches.length === 0}
-            onClick={handleApproveAllRecommended}
-            className="rounded-lg bg-[#EFF1F4] hover:bg-[#E6E9EE] border border-[#D8DCE2] px-5 py-2.5 text-[12px] font-semibold tracking-[0.1px] text-[#141A21] transition-colors disabled:opacity-60 disabled:text-[#6B7280] disabled:cursor-not-allowed shrink-0"
-          >
-            {submittingMode === 'approve_all'
-              ? 'Memproses...'
-              : 'Setujui semua rekomendasi'}
-          </button>
-        </section>
-
-        {/* Daftar Kartu Batch */}
-        <div className="space-y-4">
-          {pendingBatches.map((batch) => renderBatchCard(batch))}
-        </div>
-
-        {/* Footer Navigasi Langkah 3 */}
-        <div className="flex items-center justify-end gap-3 pt-1">
-          <Button
-            variant="secondary"
-            disabled={isSubmitting}
-            onClick={onBack}
-            className="rounded-lg px-5 py-2.5 text-[13.5px] font-medium"
-          >
-            Kembali
-          </Button>
-          <Button
-            variant="primary"
-            loading={submittingMode === 'save'}
-            disabled={isSubmitting || pendingDecisions.length === 0}
-            onClick={handleSaveDecisions}
-            className="rounded-lg px-6 py-2.5 text-[13.5px] font-medium"
-          >
-            Simpan Keputusan
-          </Button>
-        </div>
+      {/* Footer Navigasi Langkah 3 (Inline di Mobile & Desktop) */}
+      <div className="grid grid-cols-2 gap-3 w-full md:flex md:items-center md:justify-end pt-1">
+        <Button
+          variant="secondary"
+          disabled={isSubmitting}
+          onClick={onBack}
+          className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13.5px] font-medium"
+        >
+          Kembali
+        </Button>
+        <Button
+          variant="primary"
+          loading={submittingMode === 'save'}
+          disabled={isSubmitting || pendingDecisions.length === 0}
+          onClick={handleSaveDecisions}
+          className="w-full md:w-auto rounded-lg px-6 py-2.5 text-[13.5px] font-medium"
+        >
+          Simpan Keputusan
+        </Button>
       </div>
-    </>
+    </div>
   )
 }

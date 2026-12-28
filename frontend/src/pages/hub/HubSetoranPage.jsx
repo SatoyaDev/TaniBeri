@@ -1,6 +1,5 @@
 import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { createBatch } from '../../services/api'
 import { addDaysWita, roundWeight } from '../../utils/formatters'
@@ -144,31 +143,8 @@ export default function HubSetoranPage() {
     createInitialPricingState
   )
   const [activeGrade, setActiveGrade] = useState('A')
-  const [mobileStep2Sub, setMobileStep2Sub] = useState(1)
-  const [mobileActiveBatchIndex, setMobileActiveBatchIndex] = useState(0)
   const [submittingBatches, setSubmittingBatches] = useState(false)
   const [hasSubmittedDraft, setHasSubmittedDraft] = useState(false)
-
-  const pendingAllocationBatches = useMemo(
-    () =>
-      (batches || []).filter(
-        (batch) => batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
-      ),
-    [batches]
-  )
-
-  const hasAnalyzingAllocationBatch = useMemo(
-    () =>
-      pendingAllocationBatches.some(
-        (batch) => batch.routing_recommendation?.analysis_status === 'MENUNGGU'
-      ),
-    [pendingAllocationBatches]
-  )
-
-  const safeMobileBatchIndex = Math.min(
-    mobileActiveBatchIndex,
-    Math.max(0, pendingAllocationBatches.length - 1)
-  )
 
   // Gabungkan daftar nomor telepon petani dari data seed + daftar tetap
   const farmerPhoneLookup = useMemo(() => {
@@ -356,7 +332,6 @@ export default function HubSetoranPage() {
       setActiveGrade(gradesPresent[0])
     }
     setHasSubmittedDraft(false)
-    setMobileStep2Sub(1)
     setDraftStep(2)
     if (searchParams.get('step')) {
       setSearchParams({}, { replace: true })
@@ -461,8 +436,6 @@ export default function HubSetoranPage() {
         'success'
       )
       setDraftStep(1)
-      setMobileStep2Sub(1)
-      setMobileActiveBatchIndex(0)
       setSearchParams({ step: '3' }, { replace: true })
     } catch (error) {
       handleApiError(error)
@@ -478,8 +451,6 @@ export default function HubSetoranPage() {
     setPricingByGrade(createInitialPricingState())
     setActiveGrade('A')
     setHasSubmittedDraft(false)
-    setMobileStep2Sub(1)
-    setMobileActiveBatchIndex(0)
     setDraftStep(1)
     setSearchParams({}, { replace: true })
   }
@@ -495,127 +466,30 @@ export default function HubSetoranPage() {
   const currentStepMeta =
     STEP_META.find((item) => item.number === step) || STEP_META[0]
 
-  const mobileStepSubtitle =
-    step === 1
-      ? 'Langkah 1 dari 3 · Setoran'
-      : step === 2
-        ? `Langkah 2 dari 3 · Harga (${mobileStep2Sub}/3)`
-        : 'Langkah 3 dari 3 · Alokasi'
-
-  const handleMobileBack = () => {
-    if (step === 1) {
-      navigate('/hub')
-      return
-    }
-    if (step === 2) {
-      if (mobileStep2Sub > 1) {
-        setMobileStep2Sub((prev) => prev - 1)
-      } else {
-        setDraftStep(1)
-      }
-      return
-    }
-    handleStep3Back()
-  }
-
   return (
-    <div className="md:space-y-6">
-      {/* Header Fokus Mobile (< md) */}
-      <div className="md:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
-        <div className="flex h-16 items-center justify-between gap-2 px-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={handleMobileBack}
-              aria-label="Kembali"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#D8DCE2] bg-white text-[#141A21] hover:bg-[#EFF1F4] shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="min-w-0 leading-tight">
-              <h1 className="font-display text-[20px] font-semibold tracking-[-0.01em] text-[#141A21] truncate">
-                Input Setoran
-              </h1>
-              <p className="mt-0.5 text-xs text-[#44474B] truncate">
-                {mobileStepSubtitle}
-              </p>
-            </div>
-          </div>
-
-          {step === 3 &&
-          pendingAllocationBatches.length > 0 &&
-          !hasAnalyzingAllocationBatch ? (
-            <div
-              role="tablist"
-              aria-label="Pilih batch alokasi"
-              className="flex items-center gap-1.5 shrink-0"
-            >
-              {pendingAllocationBatches.map((batch, idx) => {
-                const isActive = idx === safeMobileBatchIndex
-                return (
-                  <button
-                    key={batch.batch_id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setMobileActiveBatchIndex(idx)}
-                    className={[
-                      'w-9 h-9 rounded-lg text-sm font-mono font-semibold inline-flex items-center justify-center transition-colors',
-                      isActive
-                        ? 'bg-[#AE2D3F] text-white border border-[#AE2D3F]'
-                        : 'bg-white text-[#141A21] border border-[#D8DCE2]',
-                    ].join(' ')}
-                  >
-                    {idx + 1}
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Garis Progres 3 Segmen Mobile (< md) */}
-      <div className="md:hidden px-4 pt-3" aria-hidden="true">
-        <div className="grid grid-cols-3 gap-2">
-          {[1, 2, 3].map((seg) => (
-            <div
-              key={seg}
-              className={[
-                'h-1.5 rounded-full transition-colors',
-                seg < step
-                  ? 'bg-[#004E5E]'
-                  : seg === step
-                    ? 'bg-[#AE2D3F]'
-                    : 'bg-[#E6E9EE]',
-              ].join(' ')}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Header Halaman + Stepper 3 Langkah Tablet & Desktop (>= md) */}
-      <header className="hidden md:block space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="font-display font-semibold text-[30px] lg:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+    <div className="space-y-4 md:space-y-6">
+      {/* Header Halaman + Stepper 3 Langkah seragam Mobile, Tablet & Desktop (Figma 2128:325, 2128:536, 2128:742) */}
+      <header className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+          <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             {currentStepMeta.title}
           </h1>
 
           {/* Stepper Horizontal: 1 Setoran — 2 Harga — 3 Alokasi */}
           <nav
             aria-label="Langkah input setoran"
-            className="flex items-center shrink-0"
+            className="flex items-center justify-center md:justify-end shrink-0"
           >
-            <ol className="flex items-center gap-2.5 lg:gap-3">
+            <ol className="flex items-center gap-2 sm:gap-2.5 lg:gap-3">
               {STEP_META.map((item, idx) => {
                 const isActive = item.number === step
                 const isPast = item.number < step
                 return (
                   <li
                     key={item.number}
-                    className="flex items-center gap-2.5 lg:gap-3"
+                    className="flex items-center gap-2 sm:gap-2.5 lg:gap-3"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <span
                         className={[
                           'inline-flex items-center justify-center w-6 h-6 rounded-full font-mono text-[12px] font-semibold transition-colors',
@@ -630,7 +504,7 @@ export default function HubSetoranPage() {
                       </span>
                       <span
                         className={[
-                          'text-[13px] whitespace-nowrap',
+                          'text-[12.5px] sm:text-[13px] whitespace-nowrap',
                           isActive
                             ? 'font-semibold text-[#141A21]'
                             : 'font-normal text-[#44474B]',
@@ -643,7 +517,7 @@ export default function HubSetoranPage() {
                     {idx < STEP_META.length - 1 ? (
                       <span
                         aria-hidden="true"
-                        className="h-px w-7 lg:w-10 bg-[#D8DCE2]"
+                        className="h-px w-6 sm:w-7 lg:w-10 bg-[#D8DCE2]"
                       />
                     ) : null}
                   </li>
@@ -655,13 +529,13 @@ export default function HubSetoranPage() {
 
         {step === 3 ? (
           <div>
-            <AiBadge />
+            <AiBadge className="w-full justify-center md:w-auto" />
           </div>
         ) : null}
       </header>
 
       {/* Konten Langkah Aktif */}
-      <div className="px-4 pt-3 md:px-0 md:pt-0">
+      <div>
         <Suspense
           fallback={
             <div className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
@@ -695,8 +569,6 @@ export default function HubSetoranPage() {
               onContinue={handleStep2Continue}
               showToast={showToast}
               handleApiError={handleApiError}
-              mobileSubStep={mobileStep2Sub}
-              onChangeMobileSubStep={setMobileStep2Sub}
             />
           ) : null}
 
@@ -709,8 +581,6 @@ export default function HubSetoranPage() {
               handleApiError={handleApiError}
               onBack={handleStep3Back}
               onGoToStep1={handleGoToStep1Fresh}
-              activeBatchIndex={safeMobileBatchIndex}
-              onSelectBatchIndex={setMobileActiveBatchIndex}
             />
           ) : null}
         </Suspense>

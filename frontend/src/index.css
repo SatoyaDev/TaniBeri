@@ -78,6 +78,16 @@
   font-family: var(--font-mono);
 }
 
+/* Sembunyikan visual scrollbar horizontal pada tab/filter mobile sambil tetap bisa digulir */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Slider suhu cold storage bertema Teal (#004E5E) */
 .berry-slider {
   -webkit-appearance: none;

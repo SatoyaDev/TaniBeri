@@ -291,10 +291,44 @@ export default function HubDashboardPage() {
   const csSim = environment?.cold_storage_simulator
   const csStatus = useMemo(() => getColdStorageStatus(csSim), [csSim])
 
+  const csRemainingCapacityKg = useMemo(() => {
+    if (!csSim) {
+      return null
+    }
+    const availableRaw = csSim.capacity_available_kg
+    if (
+      availableRaw !== null &&
+      availableRaw !== undefined &&
+      Number.isFinite(Number(availableRaw))
+    ) {
+      return Math.max(0, Number(availableRaw))
+    }
+    const totalRaw = csSim.capacity_total_kg
+    const usedRaw = csSim.capacity_used_kg
+    if (
+      totalRaw !== null &&
+      totalRaw !== undefined &&
+      usedRaw !== null &&
+      usedRaw !== undefined &&
+      Number.isFinite(Number(totalRaw)) &&
+      Number.isFinite(Number(usedRaw))
+    ) {
+      const reserved = Number(csSim.capacity_reserved_kg || 0)
+      return Math.max(
+        0,
+        Number(totalRaw) -
+          Number(usedRaw) -
+          (Number.isFinite(reserved) ? reserved : 0)
+      )
+    }
+    return null
+  }, [csSim])
+
   const weatherMeta = useMemo(() => {
     if (!weather) {
       return {
         conditionLine: 'Memuat cuaca...',
+        mobileConditionLine: 'Memuat cuaca...',
         sourceLine: null,
       }
     }
@@ -302,6 +336,15 @@ export default function HubDashboardPage() {
       weather.condition,
       weather.humidity_percent !== null && weather.humidity_percent !== undefined
         ? `Lembap ${weather.humidity_percent}%`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
+    const mobileConditionLine = [
+      weather.condition,
+      weather.humidity_percent !== null && weather.humidity_percent !== undefined
+        ? `${weather.humidity_percent}%`
         : null,
     ]
       .filter(Boolean)
@@ -322,6 +365,7 @@ export default function HubDashboardPage() {
 
     return {
       conditionLine,
+      mobileConditionLine,
       sourceLine,
     }
   }, [weather])
@@ -728,10 +772,35 @@ export default function HubDashboardPage() {
       const rec = batch.routing_recommendation
       const recRoute = rec?.recommended_route || null
       const isAnalyzing = rec?.analysis_status === 'MENUNGGU'
-      const recOption = (rec?.options || []).find((opt) => opt.route === recRoute)
+      const options = Array.isArray(rec?.options) ? rec.options : []
+      const recOption = options.find((opt) => opt.route === recRoute)
+      const csOption = options.find((opt) => opt.route === 'COLD_STORAGE')
       const maturityLabel =
         MATURITY_LABELS[batch.maturity_level] || batch.maturity_level
       const routeLabel = ROUTE_LABELS[recRoute] || recRoute || '-'
+
+      const isRecommendedInfeasible =
+        !isAnalyzing &&
+        Boolean(recRoute) &&
+        recOption?.feasible === false
+      const isNoFeasibleBecauseCsCapacity =
+        !isAnalyzing &&
+        !recRoute &&
+        csOption?.feasible === false &&
+        csRemainingCapacityKg !== null &&
+        Number(batch.weight_kg || 0) > csRemainingCapacityKg
+      const isCapacityBlocked =
+        isNoFeasibleBecauseCsCapacity ||
+        (isRecommendedInfeasible &&
+          recRoute === 'COLD_STORAGE' &&
+          csRemainingCapacityKg !== null &&
+          Number(batch.weight_kg || 0) > csRemainingCapacityKg)
+
+      const allocPrimaryLabel = isCapacityBlocked
+        ? csRemainingCapacityKg <= 0
+          ? 'Cold Storage Penuh'
+          : 'Kapasitas Kurang'
+        : 'Setujui Saran'
 
       const detailParts = []
       if (
@@ -753,7 +822,11 @@ export default function HubDashboardPage() {
 
       const saranText = isAnalyzing
         ? 'AI sedang menganalisis pilihan alokasi...'
-        : `Saran: ${routeLabel}${detailParts.length > 0 ? ` (${detailParts.join(', ')})` : ''}`
+        : isCapacityBlocked
+          ? csRemainingCapacityKg <= 0
+            ? 'Cold storage penuh, menunggu kapasitas tersedia'
+            : `Sisa cold storage ${formatWeight(csRemainingCapacityKg)}, tidak cukup`
+          : `Saran: ${routeLabel}${detailParts.length > 0 ? ` (${detailParts.join(', ')})` : ''}`
 
       cards.push({
         id: `alloc-${batch.batch_id}`,
@@ -771,9 +844,14 @@ export default function HubDashboardPage() {
           to: '/hub/input-setoran?step=3',
         },
         primaryButton: {
-          label: 'Setujui Saran',
+          label: allocPrimaryLabel,
           loading: busyCardId === `alloc-${batch.batch_id}`,
-          disabled: Boolean(busyCardId) || !recRoute || isAnalyzing,
+          disabled:
+            Boolean(busyCardId) ||
+            !recRoute ||
+            isAnalyzing ||
+            isRecommendedInfeasible ||
+            isCapacityBlocked,
           onClick: () => handleApproveAllocation(batch),
         },
       })
@@ -783,24 +861,35 @@ export default function HubDashboardPage() {
     advisoryBatches.forEach((batch) => {
       const maturityLabel =
         MATURITY_LABELS[batch.maturity_level] || batch.maturity_level
+      const batchMoveKg = Number(batch.available_kg ?? batch.weight_kg ?? 0)
+      const isAdvCsBlocked =
+        csRemainingCapacityKg !== null && batchMoveKg > csRemainingCapacityKg
+      const isAdvCsFull = isAdvCsBlocked && csRemainingCapacityKg <= 0
+
       cards.push({
         id: `adv-${batch.batch_id}`,
         filterKey: 'STOK',
         code: batch.batch_id,
         tagLabel: 'Batas Simpan Terlewati',
         tagTone: 'alert',
-        contextText: 'Segera Pindahkan',
+        contextText: isAdvCsFull ? 'Jual Cepat di Hub' : 'Segera Pindahkan',
         contextTone: 'alert',
         title: 'Stok di hub mencapai batas simpan',
-        summary: `${formatWeight(batch.available_kg)} · ${maturityLabel} · Disarankan segera dipindah ke Cold Storage`,
+        summary: isAdvCsFull
+          ? `${formatWeight(batch.available_kg)} · ${maturityLabel} · Cold storage penuh, disarankan Flash Sale / jual cepat di hub`
+          : `${formatWeight(batch.available_kg)} · ${maturityLabel} · Disarankan segera dipindah ke Cold Storage`,
         secondaryButton: {
           label: 'Lihat Pilihan',
           to: '/hub/stok',
         },
         primaryButton: {
-          label: 'Pindahkan ke Cold Storage',
+          label: isAdvCsBlocked
+            ? isAdvCsFull
+              ? 'Cold Storage Penuh'
+              : 'Kapasitas Kurang'
+            : 'Pindahkan ke Cold Storage',
           loading: busyCardId === `adv-${batch.batch_id}`,
-          disabled: Boolean(busyCardId),
+          disabled: Boolean(busyCardId) || isAdvCsBlocked,
           onClick: () => handleMoveToColdStorage(batch),
         },
       })
@@ -841,6 +930,7 @@ export default function HubDashboardPage() {
     advisoryBatches,
     preparingGroups,
     busyCardId,
+    csRemainingCapacityKg,
     handleApproveAllocation,
     handleMoveToColdStorage,
     handleReplanHeldPlan,
@@ -855,13 +945,143 @@ export default function HubDashboardPage() {
   }, [activeDecisionCards, activeFilter])
 
   const stockSubtext = `${stockMetrics.hubCount} hub · ${stockMetrics.coldStorageCount} cold storage · ${stockMetrics.exportCount} ekspor`
+  const mobileStockSubtext = `${stockMetrics.hubCount} hub · ${stockMetrics.coldStorageCount} CS · ${stockMetrics.exportCount} ekspor`
 
   return (
     <div>
-      {/* Pita KPI 4 Kolom Penuh tepat di bawah Header */}
+      {/* Banner capacity_warning di paling atas pada Mobile (< md) sesuai Figma 2296:5214 & 2296:5442 */}
+      {environment?.capacity_warning ? (
+        <div className="md:hidden px-4 pt-4">
+          <CapacityWarningBanner message={environment?.capacity_warning} />
+        </div>
+      ) : null}
+
+      {/* Grid KPI 2x2 Kartu Terpisah pada Mobile (< md) sesuai Figma 2128:120 */}
+      <section
+        aria-label="Ringkasan Stok dan Lingkungan Mobile"
+        className="md:hidden px-4 pt-4"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          {/* KPI 1 Mobile: Total Stok */}
+          <div className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[12px] font-medium text-[#44474B] truncate">
+                Total Stok
+              </span>
+              <Package
+                aria-hidden="true"
+                className="w-4 h-4 text-[#44474B] shrink-0"
+                strokeWidth={1.7}
+              />
+            </div>
+            <p className="font-display font-semibold text-[30px] leading-[36px] tracking-[-0.5px] text-[#141A21] tabular-nums">
+              {loading ? '...' : formatWeight(stockMetrics.totalKg)}
+            </p>
+            <p className="text-[12px] leading-[16px] text-[#44474B]">
+              {loading ? 'Memuat...' : mobileStockSubtext}
+            </p>
+          </div>
+
+          {/* KPI 2 Mobile: Batch Kritis */}
+          <div className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[12px] font-medium text-[#44474B] truncate">
+                Batch Kritis
+              </span>
+              {!loading && stockMetrics.criticalCount > 0 ? (
+                <span className="inline-flex items-center rounded bg-[#FFEDEC] px-1.5 py-0.5 text-[11px] leading-[13px] font-medium text-[#680018] shrink-0">
+                  Perlu Aksi
+                </span>
+              ) : null}
+            </div>
+            <p
+              className={[
+                'font-display font-semibold text-[30px] leading-[36px] tracking-[-0.5px] tabular-nums',
+                !loading && stockMetrics.criticalCount > 0
+                  ? 'text-[#AE2D3F]'
+                  : 'text-[#141A21]',
+              ].join(' ')}
+            >
+              {loading ? '...' : `${stockMetrics.criticalCount} batch`}
+            </p>
+            <p className="text-[12px] leading-[16px] text-[#44474B]">
+              Umur &lt; 48 jam
+            </p>
+          </div>
+
+          {/* KPI 3 Mobile: Cuaca Bedugul */}
+          <div className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[12px] font-medium text-[#44474B] truncate">
+                Cuaca Bedugul
+              </span>
+              <CloudSun
+                aria-hidden="true"
+                className="w-4 h-4 text-[#44474B] shrink-0"
+                strokeWidth={1.7}
+              />
+            </div>
+            <p className="font-display font-semibold text-[30px] leading-[36px] tracking-[-0.5px] text-[#141A21] tabular-nums">
+              {loading || !weather
+                ? '...'
+                : formatTempWithSpace(weather.temperature_c)}
+            </p>
+            <div className="text-[12px] leading-[16px] text-[#44474B] space-y-0.5">
+              <p className="truncate">
+                {loading || !weather
+                  ? 'Memuat cuaca...'
+                  : weatherMeta.mobileConditionLine}
+              </p>
+              {!loading && weatherMeta.sourceLine ? (
+                <p className="text-[11px] leading-[15px] text-[#44474B] truncate">
+                  {weatherMeta.sourceLine}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {/* KPI 4 Mobile: Cold Storage */}
+          <div className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-1">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[12px] font-medium text-[#44474B] truncate">
+                Cold Storage
+              </span>
+              {!loading && csSim ? (
+                <span
+                  className={[
+                    'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] leading-[13px] font-medium shrink-0',
+                    csStatus.isSafe
+                      ? 'bg-[#DBF5FF] text-[#001F27]'
+                      : 'bg-[#FFEDEC] text-[#680018]',
+                  ].join(' ')}
+                >
+                  {csStatus.kpiBadge}
+                </span>
+              ) : null}
+            </div>
+            <p
+              className={[
+                'font-display font-semibold text-[30px] leading-[36px] tracking-[-0.5px] tabular-nums',
+                !loading && csSim && !csStatus.isSafe
+                  ? 'text-[#AE2D3F]'
+                  : 'text-[#004E5E]',
+              ].join(' ')}
+            >
+              {loading || !csSim
+                ? '...'
+                : formatTempWithSpace(csSim.current_temp_c)}
+            </p>
+            <p className="text-[12px] leading-[16px] text-[#44474B]">
+              Target {csStatus.minSafe}–{csStatus.maxSafe} °C
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Pita KPI 4 Kolom Penuh tepat di bawah Header untuk Tablet & Desktop (>= md) */}
       <section
         aria-label="Ringkasan Stok dan Lingkungan"
-        className="w-full bg-white border-b border-[#D8DCE2]"
+        className="hidden md:block w-full bg-white border-b border-[#D8DCE2]"
       >
         <div className="mx-auto max-w-[1240px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 divide-[#D8DCE2]">
           {/* KPI 1: Total Stok */}
@@ -977,37 +1197,68 @@ export default function HubDashboardPage() {
       </section>
 
       {/* Container Utama Workspace Asimetris 8/4 di atas kanvas #EFF1F4 */}
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 pt-6 lg:pt-8 space-y-6">
-        {/* Banner capacity_warning dari server (§5.8) */}
-        <CapacityWarningBanner message={environment?.capacity_warning} />
+      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 pt-5 md:pt-6 lg:pt-8 space-y-5 md:space-y-6">
+        {/* Banner capacity_warning dari server (§5.8) — Tablet & Desktop (>= md) */}
+        <div className="hidden md:block">
+          <CapacityWarningBanner message={environment?.capacity_warning} />
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
-          {/* Kolom Kiri (8 kolom / ~66%): Keputusan menunggu */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-6 lg:gap-7 items-start">
+          {/* Kolom Kiri (8 kolom / ~66%): Keputusan menunggu (urutan 2 di mobile/tablet, kiri di desktop) */}
           <section
             aria-label="Keputusan menunggu"
-            className="lg:col-span-8 min-w-0"
+            className="order-2 lg:order-1 lg:col-span-8 min-w-0"
           >
             {/* Header Section + Lencana Jumlah Dinamis */}
             <div className="flex items-center gap-2.5">
-              <h1 className="font-display font-semibold text-[32px] sm:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+              <h1 className="font-display font-semibold text-[28px] sm:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
                 Keputusan menunggu
               </h1>
               <span
                 aria-label={`${activeDecisionCards.length} keputusan menunggu`}
-                className="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full bg-[#AE2D3F] text-white font-mono text-[12px] font-medium -mt-2"
+                className="inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full bg-[#AE2D3F] text-white font-mono text-[12px] font-medium md:-mt-2"
               >
                 {loading ? '·' : activeDecisionCards.length}
               </span>
             </div>
 
-            {/* Sub-header: Pill AI kiri + Tab Filter kanan */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <AiBadge />
+            {/* Sub-header: Pill AI + Tab Filter */}
+            <div className="mt-3 md:mt-4 flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3">
+              <AiBadge className="w-full justify-center md:w-auto" />
 
+              {/* Filter Pil Horizontal Scrollable Mobile (< md) */}
+              <div
+                role="tablist"
+                aria-label="Filter keputusan menunggu mobile"
+                className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {FILTER_TABS.map((tab) => {
+                  const isActive = activeFilter === tab.id
+                  return (
+                    <button
+                      key={`mob-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveFilter(tab.id)}
+                      className={[
+                        'rounded-lg border px-3.5 py-2 text-[12.5px] whitespace-nowrap shrink-0 transition-colors',
+                        isActive
+                          ? 'border-[#AE2D3F] bg-[#FFEDEC] font-semibold text-[#AE2D3F]'
+                          : 'border-[#D8DCE2] bg-white font-medium text-[#44474B] hover:bg-[#EFF1F4]',
+                      ].join(' ')}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* Filter Underline Tab Tablet & Desktop (>= md) */}
               <div
                 role="tablist"
                 aria-label="Filter keputusan menunggu"
-                className="flex items-center gap-5 overflow-x-auto"
+                className="hidden md:flex items-center gap-5 overflow-x-auto"
               >
                 {FILTER_TABS.map((tab) => {
                   const isActive = activeFilter === tab.id
@@ -1039,10 +1290,10 @@ export default function HubDashboardPage() {
                   {[1, 2, 3].map((item) => (
                     <div
                       key={item}
-                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-5 py-4 animate-pulse"
+                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-4 py-4 md:px-5 animate-pulse"
                     >
                       <div className="h-3.5 w-44 rounded bg-[#EFF1F4]" />
-                      <div className="mt-2.5 h-4 w-72 rounded bg-[#EFF1F4]" />
+                      <div className="mt-2.5 h-4 w-72 max-w-full rounded bg-[#EFF1F4]" />
                       <div className="mt-2 h-3.5 w-96 max-w-full rounded bg-[#EFF1F4]" />
                     </div>
                   ))}
@@ -1069,12 +1320,12 @@ export default function HubDashboardPage() {
                   return (
                     <article
                       key={card.id}
-                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors hover:border-[#C5CBD4]"
+                      className="rounded-xl border border-[#D8DCE2]/80 bg-white px-4 py-4 md:px-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5 md:gap-4 transition-colors hover:border-[#C5CBD4]"
                     >
                       {/* Kiri: Metadata + Judul + Ringkasan */}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="font-mono text-[12px] text-[#44474B]">
+                          <span className="font-mono text-[12px] text-[#44474B] break-all">
                             {card.code}
                           </span>
                           <span
@@ -1092,7 +1343,7 @@ export default function HubDashboardPage() {
                           {card.contextText ? (
                             <span
                               className={[
-                                'text-[12px] leading-[14px] font-medium tracking-[0.2px]',
+                                'text-[12px] leading-[15px] font-medium tracking-[0.2px] break-words',
                                 card.contextTone === 'alert'
                                   ? 'text-[#AE2D3F]'
                                   : 'text-[#44474B]',
@@ -1106,7 +1357,7 @@ export default function HubDashboardPage() {
                         <h2 className="mt-1.5 text-[15px] leading-[22px] font-semibold text-[#141A21]">
                           {card.title}
                         </h2>
-                        <p className="mt-0.5 text-[12.5px] leading-[1.48] text-[#44474B]">
+                        <p className="mt-0.5 text-[12.5px] leading-[1.48] text-[#44474B] break-words">
                           {card.summary}
                         </p>
                         {card.loadingNote ? (
@@ -1124,12 +1375,12 @@ export default function HubDashboardPage() {
                         ) : null}
                       </div>
 
-                      {/* Kanan: Tombol Sekunder & Primer */}
-                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+                      {/* Kanan: Tombol Sekunder & Primer (2 kolom sejajar di mobile, flex inline di >= md) */}
+                      <div className="grid grid-cols-2 gap-2.5 w-full md:w-auto md:flex md:flex-nowrap md:items-center shrink-0">
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="rounded-lg px-3.5 py-2 text-[12.5px] font-medium whitespace-nowrap"
+                          className="w-full md:w-auto rounded-lg px-3 md:px-3.5 py-2.5 md:py-2 text-[12.5px] font-medium text-center leading-tight"
                           {...secRest}
                         >
                           {secLabel}
@@ -1137,7 +1388,7 @@ export default function HubDashboardPage() {
                         <Button
                           variant="primary"
                           size="sm"
-                          className="rounded-lg px-4 py-2 text-[12.5px] font-medium whitespace-nowrap"
+                          className="w-full md:w-auto rounded-lg px-3 md:px-4 py-2.5 md:py-2 text-[12.5px] font-medium text-center leading-tight"
                           {...priRest}
                         >
                           {priLabel}
@@ -1150,23 +1401,23 @@ export default function HubDashboardPage() {
             </div>
           </section>
 
-          {/* Kolom Kanan (4 kolom / ~34%): Sidebar Aksi cepat hub */}
+          {/* Kolom Kanan (4 kolom / ~34%): Sidebar Aksi cepat hub (urutan 1 di mobile, kanan di desktop) */}
           <aside
             aria-label="Aksi cepat hub"
-            className="lg:col-span-4 rounded-xl border border-[#D8DCE2] bg-white p-5"
+            className="order-1 lg:order-2 lg:col-span-4 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-5"
           >
             <div>
-              <h2 className="text-[16px] font-semibold text-[#141A21]">
+              <h2 className="text-[18px] md:text-[16px] font-semibold text-[#141A21]">
                 Aksi cepat hub
               </h2>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#44474B]">
+              <p className="mt-1 md:mt-1.5 text-[12.5px] leading-relaxed text-[#44474B]">
                 Catat setoran petani yang baru tiba atau periksa status ruang
                 dingin.
               </p>
 
               <Link
                 to="/hub/input-setoran"
-                className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2.5 text-[13px] font-medium text-white transition-colors"
+                className="mt-3.5 md:mt-4 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2.5 text-[13px] font-medium text-white transition-colors"
               >
                 <Plus aria-hidden="true" className="w-4 h-4" />
                 <span>Catat Setoran Baru</span>
@@ -1174,33 +1425,55 @@ export default function HubDashboardPage() {
             </div>
 
             {/* Prioritas kesegaran */}
-            <div className="mt-5 pt-4 border-t border-[#D8DCE2]">
-              <h3 className="text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21]">
+            <div className="mt-4 md:mt-5 md:pt-4 md:border-t md:border-[#D8DCE2]">
+              <h3 className="hidden md:block text-[12px] leading-[16px] font-semibold tracking-[0.1px] text-[#141A21]">
                 Prioritas kesegaran
               </h3>
 
-              <div className="mt-3 rounded-lg bg-[#EFF1F4] p-4">
+              <div className="md:mt-3 rounded-lg bg-[#EFF1F4] p-3.5 md:p-4">
                 {loading ? (
                   <p className="text-[12px] text-[#44474B]">
                     Memeriksa prioritas kesegaran...
                   </p>
                 ) : urgentBatch ? (
                   <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] font-medium text-[#141A21] truncate">
-                        {urgentBatch.batch.batch_id}
-                      </span>
+                    {/* Mobile compact 2-col layout (2128:120) */}
+                    <div className="flex md:hidden items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-[12px] font-semibold text-[#141A21] truncate">
+                          {urgentBatch.batch.batch_id}
+                        </p>
+                        <p className="mt-0.5 text-[12.5px] text-[#44474B] truncate">
+                          {formatWeight(urgentBatch.batch.available_kg)} ·{' '}
+                          {MATURITY_LABELS[urgentBatch.batch.maturity_level] ||
+                            urgentBatch.batch.maturity_level}
+                        </p>
+                      </div>
                       <span className="text-[12px] font-medium text-[#AE2D3F] shrink-0">
                         {urgentBatch.isHubAdvisory
                           ? 'Batas terlewati'
                           : `Sisa ${formatHours(urgentBatch.batch.remaining_shelf_life_hours)}`}
                       </span>
                     </div>
-                    <p className="mt-1 text-[13px] text-[#141A21]">
-                      {formatWeight(urgentBatch.batch.available_kg)} ·{' '}
-                      {MATURITY_LABELS[urgentBatch.batch.maturity_level] ||
-                        urgentBatch.batch.maturity_level}
-                    </p>
+
+                    {/* Tablet & Desktop layout (>= md) */}
+                    <div className="hidden md:block">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[12px] font-medium text-[#141A21] truncate">
+                          {urgentBatch.batch.batch_id}
+                        </span>
+                        <span className="text-[12px] font-medium text-[#AE2D3F] shrink-0">
+                          {urgentBatch.isHubAdvisory
+                            ? 'Batas terlewati'
+                            : `Sisa ${formatHours(urgentBatch.batch.remaining_shelf_life_hours)}`}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[13px] text-[#141A21]">
+                        {formatWeight(urgentBatch.batch.available_kg)} ·{' '}
+                        {MATURITY_LABELS[urgentBatch.batch.maturity_level] ||
+                          urgentBatch.batch.maturity_level}
+                      </p>
+                    </div>
                   </>
                 ) : (
                   <p className="text-[12px] text-[#44474B]">
@@ -1211,14 +1484,14 @@ export default function HubDashboardPage() {
             </div>
 
             {/* Pantauan ruang */}
-            <div className="mt-5 pt-4 border-t border-[#D8DCE2]">
+            <div className="mt-4 pt-3.5 md:mt-5 md:pt-4 border-t border-[#D8DCE2]">
               <h3 className="text-[12px] leading-[16px] font-medium tracking-[0.1px] text-[#44474B]">
                 Pantauan ruang
               </h3>
 
-              <div className="mt-2.5 space-y-2 text-[13px]">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#141A21]">
+              <div className="mt-2 md:mt-2.5 space-y-2 text-[13px]">
+                <div className="flex items-center justify-between gap-2 md:gap-3">
+                  <span className="font-mono md:font-sans text-[12px] md:text-[13px] font-medium md:font-normal text-[#004E5E] md:text-[#141A21] truncate">
                     {csSim?.partner_name || 'Cold Storage Mitra Tabanan'}
                   </span>
                   <span
@@ -1232,7 +1505,7 @@ export default function HubDashboardPage() {
                       : `${formatTempWithSpace(csSim.current_temp_c)} · ${csStatus.roomLabel}`}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="hidden md:flex items-center justify-between gap-3">
                   <span className="text-[#141A21]">Cuaca Bedugul</span>
                   <span className="font-mono text-[12px] text-[#44474B] shrink-0">
                     {loading || !weather
