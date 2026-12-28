@@ -299,11 +299,11 @@ export default function HubRencanaPage() {
   const [busyAction, setBusyAction] = useState(null)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [explanationPollSeed, setExplanationPollSeed] = useState(0)
-  const [isDesktopGrid, setIsDesktopGrid] = useState(
+  const [isTabletOrDesktopGrid, setIsTabletOrDesktopGrid] = useState(
     () =>
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
-      window.matchMedia('(min-width: 1024px)').matches
+      window.matchMedia('(min-width: 768px)').matches
   )
 
   const instructionInputRef = useRef(null)
@@ -316,8 +316,8 @@ export default function HubRencanaPage() {
     ) {
       return undefined
     }
-    const mq = window.matchMedia('(min-width: 1024px)')
-    const handleChange = (event) => setIsDesktopGrid(event.matches)
+    const mq = window.matchMedia('(min-width: 768px)')
+    const handleChange = (event) => setIsTabletOrDesktopGrid(event.matches)
     mq.addEventListener('change', handleChange)
     return () => mq.removeEventListener('change', handleChange)
   }, [])
@@ -1057,8 +1057,8 @@ export default function HubRencanaPage() {
         </div>
       </div>
 
-      {/* Grid 3x2 Tablet & Desktop (>= md): 6 Kotak KPI terpisah */}
-      <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 gap-3">
+      {/* Grid 2x3 Tablet (md..lg) & 3x2 Desktop (>= lg): 6 Kotak KPI terpisah */}
+      <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-3">
         <div className="rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] px-4 py-3.5">
           <p className="text-xs text-[#44474B]">Total jarak</p>
           <p className="mt-1 font-display font-bold text-[22px] leading-tight text-[#141A21] tabular-nums">
@@ -1406,7 +1406,7 @@ export default function HubRencanaPage() {
   const approvedDecisionCard = isApprovedOnly ? (
     <section
       aria-label="Keputusan Anda"
-      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 md:gap-4"
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 md:gap-4"
     >
       <div className="space-y-1">
         <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
@@ -1424,7 +1424,7 @@ export default function HubRencanaPage() {
         loading={busyAction === 'dispatch'}
         disabled={!hubDispatchCheck.canDispatch || Boolean(busyAction)}
         onClick={handleDispatch}
-        className="w-full sm:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold shrink-0"
+        className="w-full md:w-auto md:self-end lg:self-auto rounded-xl px-5 py-2.5 text-xs font-semibold shrink-0"
       >
         Berangkat
       </Button>
@@ -1433,13 +1433,13 @@ export default function HubRencanaPage() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      {/* Header Halaman + Pill AI & Filter Status (Mobile: Filter di atas AiBadge sesuai Figma 2128:937) */}
+      {/* Header Halaman + Pill AI & Filter Status (Mobile: Filter di atas; Tablet: Filter kiri & AI kanan; Desktop: AI kiri & Filter kanan) */}
       <header className="space-y-3">
         <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Rencana Pengiriman
         </h1>
 
-        <div className="flex flex-col-reverse md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-col-reverse md:flex-row-reverse lg:flex-row md:items-center justify-between gap-3">
           <div>
             <AiBadge
               text="AI merekomendasikan, Anda memutuskan"
@@ -1544,10 +1544,10 @@ export default function HubRencanaPage() {
         </div>
       ) : (
         <>
-          {isDesktopGrid ? (
-            /* Grid Utama 2 Kolom Desktop (>= lg: 7 kiri, 5 kanan) */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 space-y-6">
+          {isTabletOrDesktopGrid ? (
+            /* Grid Utama 2 Kolom Desktop (>= lg: 7 kiri, 5 kanan) & Urutan Vertikal Tablet (md..lg: Figma 2187:1280) */
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+              <div className="lg:col-span-7 space-y-5 lg:space-y-6">
                 {heldCargoPanel}
                 {summaryCard}
                 {timelineCard}
@@ -1563,7 +1563,7 @@ export default function HubRencanaPage() {
               </div>
             </div>
           ) : (
-            /* Urutan 9 Seksi Vertikal Mobile/Tablet (< lg) sesuai Figma High-Fi 2128:937 & 2404:2221 */
+            /* Urutan 9 Seksi Vertikal Mobile (< md) sesuai Figma High-Fi 2128:937 & 2404:2221 */
             <div className="space-y-4 md:space-y-5">
               {heldCargoPanel}
               {summaryCard}
@@ -1684,8 +1684,72 @@ export default function HubRencanaPage() {
                 </Button>
               </div>
 
-              {/* Tombol Keputusan Tablet & Desktop (>= md) */}
-              <div className="hidden md:flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+              {/* Tombol Keputusan Tablet (md sampai < lg): 1 baris 4 tombol + catatan di bawah (Figma 2187:1280) */}
+              <div className="hidden md:block lg:hidden space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Button
+                      variant="danger-outline"
+                      size="sm"
+                      disabled={!isEditableDraft || Boolean(busyAction)}
+                      onClick={() => setIsRejectModalOpen(true)}
+                      className="rounded-xl px-4 py-2.5 text-xs font-semibold border-[#AE2D3F]/35 whitespace-nowrap"
+                    >
+                      Tolak (pilih alasan)
+                    </Button>
+                    <Button
+                      variant={isCargoHeld ? 'primary' : 'secondary'}
+                      size="sm"
+                      loading={busyAction === 'replan'}
+                      disabled={!canReplan || Boolean(busyAction)}
+                      onClick={handleReplan}
+                      className={[
+                        'rounded-xl px-4 py-2.5 text-xs font-semibold whitespace-nowrap',
+                        isCargoHeld ? '' : 'border-[#E2E8F0]',
+                      ].join(' ')}
+                    >
+                      {busyAction === 'replan'
+                        ? 'Menyusun Ulang...'
+                        : 'Susun Ulang'}
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={busyAction === 'dispatch'}
+                      disabled={
+                        !hubDispatchCheck.canDispatch || Boolean(busyAction)
+                      }
+                      onClick={handleDispatch}
+                      className="rounded-xl px-4 py-2.5 text-xs font-semibold border-[#E2E8F0] whitespace-nowrap"
+                    >
+                      Berangkat
+                    </Button>
+
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={busyAction === 'approve'}
+                      disabled={!canApprovePlan || Boolean(busyAction)}
+                      onClick={handleApprove}
+                      className="rounded-xl px-5 py-2.5 text-xs font-semibold whitespace-nowrap"
+                    >
+                      Setujui Rencana
+                    </Button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-[#44474B] leading-relaxed">
+                  {isCargoHeld
+                    ? 'Susun ulang rencana terlebih dahulu sebelum dapat disetujui dan diberangkatkan.'
+                    : 'Berangkat aktif setelah disetujui dan semua pesanan muatan hub berstatus Siap Dikirim.'}
+                </p>
+              </div>
+
+              {/* Tombol Keputusan Desktop (>= lg) */}
+              <div className="hidden lg:flex lg:flex-row lg:items-center justify-between gap-3 pt-1">
                 {/* Tombol Kiri */}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button
