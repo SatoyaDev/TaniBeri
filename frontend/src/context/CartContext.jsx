@@ -196,9 +196,12 @@ export function CartProvider({ children }) {
     })
   }, [])
 
-  const clearCart = useCallback(() => {
+  const clearCart = useCallback((options = {}) => {
     setCartItems([])
     setDeselectedKeys([])
+    if (options?.resetDeliveryDate) {
+      setSelectedDeliveryDate('')
+    }
   }, [])
 
   const clearSelectedItems = useCallback((submittedKeys = null) => {

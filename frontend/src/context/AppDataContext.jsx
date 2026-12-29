@@ -60,6 +60,7 @@ export function AppDataProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const [demoResetTrigger, setDemoResetTrigger] = useState(0)
   const [isDemoControlOpen, setIsDemoControlOpen] = useState(false)
   const [isResettingDemo, setIsResettingDemo] = useState(false)
   const [toasts, setToasts] = useState([])
@@ -281,6 +282,9 @@ export function AppDataProvider({ children }) {
 
   const openDemoControl = useCallback(() => setIsDemoControlOpen(true), [])
   const closeDemoControl = useCallback(() => setIsDemoControlOpen(false), [])
+  const notifyDemoReset = useCallback(() => {
+    setDemoResetTrigger((prev) => prev + 1)
+  }, [])
 
   const isServerDegraded = useMemo(
     () => (health ? isHealthDegraded(health) : false),
@@ -303,6 +307,8 @@ export function AppDataProvider({ children }) {
       loading,
       refreshing,
       refreshTrigger,
+      demoResetTrigger,
+      notifyDemoReset,
       refreshAllData,
       triggerRefresh: refreshAllData,
       syncBatchesSilently,
@@ -332,6 +338,8 @@ export function AppDataProvider({ children }) {
       loading,
       refreshing,
       refreshTrigger,
+      demoResetTrigger,
+      notifyDemoReset,
       refreshAllData,
       syncBatchesSilently,
       syncRecommendationsSilently,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
@@ -17,7 +17,17 @@ import {
 } from '../../components/buyer/buyerHelpers'
 import { getCatalogProductImage } from '../../components/buyer/catalogImages'
 
-function getStepperBounds(availKg, existingQtyInCart) {
+const MIN_ORDER_KG = 5
+const DEFAULT_PREMIUM_A_KG = 10
+const DEFAULT_OTHER_PRODUCT_KG = 5
+
+function getDefaultCatalogQty(product) {
+  return product?.product_id === 'CAT-PREM-A'
+    ? DEFAULT_PREMIUM_A_KG
+    : DEFAULT_OTHER_PRODUCT_KG
+}
+
+function getStepperBounds(product, availKg, existingQtyInCart) {
   const safeAvail = Math.max(0, roundKgValue(availKg))
   const safeInCart = Math.max(0, roundKgValue(existingQtyInCart))
   const remainingAddableKg = Math.max(0, roundKgValue(safeAvail - safeInCart))
@@ -31,20 +41,52 @@ function getStepperBounds(availKg, existingQtyInCart) {
     }
   }
 
-  if (remainingAddableKg < 1) {
+  // Selama sisa stok yang bisa ditambahkan masih >= 5 kg, minimum wajib 5 kg
+  // dan default tetap 10 kg (CAT-PREM-A, di-clamp ke sisa stok jika < 10 kg) / 5 kg (produk lain),
+  // baik saat muat awal, sudah ada item di keranjang, maupun setelah time-warp.
+  if (remainingAddableKg >= MIN_ORDER_KG) {
+    const maxQty = Math.floor(remainingAddableKg)
+    const preferredDefault = getDefaultCatalogQty(product)
+    const defaultQty = Math.min(maxQty, Math.max(MIN_ORDER_KG, preferredDefault))
+
     return {
       remainingAddableKg,
-      minQty: remainingAddableKg,
-      maxQty: remainingAddableKg,
-      defaultQty: remainingAddableKg,
+      minQty: MIN_ORDER_KG,
+      maxQty,
+      defaultQty,
     }
   }
 
+  // Hanya saat sisa stok yang belum masuk keranjang benar-benar < 5 kg:
+  if (safeInCart > 0) {
+    const neededForMin = Math.max(1, roundKgValue(MIN_ORDER_KG - safeInCart))
+    if (remainingAddableKg < neededForMin) {
+      return {
+        remainingAddableKg,
+        minQty: remainingAddableKg,
+        maxQty: remainingAddableKg,
+        defaultQty: remainingAddableKg,
+      }
+    }
+    const maxQty =
+      remainingAddableKg < 1
+        ? remainingAddableKg
+        : Math.floor(remainingAddableKg)
+    const minQty = Math.min(maxQty, neededForMin)
+    return {
+      remainingAddableKg,
+      minQty,
+      maxQty,
+      defaultQty: minQty,
+    }
+  }
+
+  // Belum ada di keranjang dan stok tersedia < 5 kg
   return {
     remainingAddableKg,
-    minQty: 1,
-    maxQty: Math.floor(remainingAddableKg),
-    defaultQty: 1,
+    minQty: remainingAddableKg,
+    maxQty: remainingAddableKg,
+    defaultQty: remainingAddableKg,
   }
 }
 
@@ -56,8 +98,8 @@ function clampStepperQty(rawQty, bounds) {
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return bounds.defaultQty
   }
-  if (bounds.remainingAddableKg < 1) {
-    return bounds.remainingAddableKg
+  if (bounds.minQty >= bounds.maxQty) {
+    return bounds.maxQty
   }
   return Math.min(bounds.maxQty, Math.max(bounds.minQty, Math.floor(parsed)))
 }
@@ -65,10 +107,10 @@ function clampStepperQty(rawQty, bounds) {
 function getCardDescription(product) {
   const pid = product?.product_id
   if (pid === 'CAT-PREM-A') {
-    return 'Ukuran besar dan bentuk mulus. Daya simpan panjang.'
+    return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
   }
   if (pid === 'CAT-PREM-B') {
-    return 'Daya simpan panjang.'
+    return 'Daya simpan panjang (> 96 jam).'
   }
   if (pid === 'CAT-FLASH-A') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
@@ -79,7 +121,7 @@ function getCardDescription(product) {
   if (product?.tier === 'FLASH_SALE') {
     return 'Harga lebih hemat karena sisa umur lebih singkat; cocok dipakai hari ini.'
   }
-  return 'Ukuran besar dan bentuk mulus. Daya simpan panjang.'
+  return 'Ukuran besar dan bentuk mulus. Daya simpan panjang (> 96 jam).'
 }
 
 function getFreshnessColorClass(product) {
@@ -99,7 +141,14 @@ function getFreshnessColorClass(product) {
  */
 export default function BuyerCatalogPage() {
   const navigate = useNavigate()
-  const { environment, refreshTrigger, showToast, handleApiError } = useAppData()
+  const {
+    environment,
+    refreshTrigger,
+    demoResetTrigger,
+    openDemoControl,
+    showToast,
+    handleApiError,
+  } = useAppData()
   const {
     cartItems,
     selectedDeliveryDate,
@@ -116,17 +165,34 @@ export default function BuyerCatalogPage() {
   const [catalogDateError, setCatalogDateError] = useState(null)
   const [useAutoDeliveryDate, setUseAutoDeliveryDate] = useState(true)
 
-  // State jumlah pilihan per produk (kelipatan 1 kg, default 1 kg)
+  // State jumlah pilihan per produk (step 1 kg, min 5 kg, default 10 kg Premium A / 5 kg lainnya)
   const [selectedQtyByProduct, setSelectedQtyByProduct] = useState({})
 
   // State Popup Tengah Layar (+ Keranjang) — tidak auto-dismiss
   const [addedPopup, setAddedPopup] = useState(null)
 
-  // Sinkronisasi environment & katalog berdasarkan tanggal kirim
+  const lastDemoResetRef = useRef(demoResetTrigger)
+  const cartItemsRef = useRef(cartItems)
+  useEffect(() => {
+    cartItemsRef.current = cartItems
+  }, [cartItems])
+
+  // Sinkronisasi environment & katalog berdasarkan tanggal kirim / time-warp / reset demo
   useEffect(() => {
     let cancelled = false
 
     async function syncEnvironmentAndCatalog() {
+      const isDemoReset = lastDemoResetRef.current !== demoResetTrigger
+      let effectiveUseAuto = useAutoDeliveryDate
+
+      if (isDemoReset) {
+        lastDemoResetRef.current = demoResetTrigger
+        effectiveUseAuto = true
+        setUseAutoDeliveryDate(true)
+        setSelectedQtyByProduct({})
+        setAddedPopup(null)
+      }
+
       setLoadingCatalog(true)
       setCatalogDateError(null)
       try {
@@ -139,15 +205,24 @@ export default function BuyerCatalogPage() {
         setTodayStr(currentToday)
 
         const defaultDate = simNow ? addDaysWita(simNow, 2) : ''
-        const dateToQuery = useAutoDeliveryDate
-          ? selectedDeliveryDate &&
-            (!currentToday || selectedDeliveryDate >= currentToday)
-            ? selectedDeliveryDate
-            : defaultDate
+
+        // Jika time-warp memajukan hari melewati tanggal kirim manual, otomatis kembali ke mode otomatis
+        if (
+          !effectiveUseAuto &&
+          selectedDeliveryDate &&
+          currentToday &&
+          selectedDeliveryDate < currentToday
+        ) {
+          effectiveUseAuto = true
+          setUseAutoDeliveryDate(true)
+        }
+
+        const dateToQuery = effectiveUseAuto
+          ? defaultDate
           : selectedDeliveryDate || defaultDate
 
         if (
-          useAutoDeliveryDate &&
+          effectiveUseAuto &&
           dateToQuery &&
           dateToQuery !== selectedDeliveryDate
         ) {
@@ -155,7 +230,7 @@ export default function BuyerCatalogPage() {
         }
 
         const catalogData = await getCatalog(
-          !useAutoDeliveryDate && dateToQuery
+          !effectiveUseAuto && dateToQuery
             ? { delivery_date: dateToQuery }
             : {}
         )
@@ -166,23 +241,36 @@ export default function BuyerCatalogPage() {
         const list = Array.isArray(catalogData) ? catalogData : []
         setProducts(list)
         syncCatalogPricesAndStock(list)
-        setSelectedQtyByProduct((prev) => {
-          if (Object.keys(prev).length === 0) {
-            return prev
-          }
-          const next = {}
-          list.forEach((p) => {
-            const avail = Number(p?.available_stock_kg || 0)
-            if (avail > 0 && prev[p.product_id] !== undefined) {
-              const clamped =
-                avail < 1
-                  ? roundKgValue(avail)
-                  : Math.min(Math.floor(avail), Math.max(1, prev[p.product_id]))
-              next[p.product_id] = clamped
+        if (isDemoReset) {
+          setSelectedQtyByProduct({})
+        } else {
+          setSelectedQtyByProduct((prev) => {
+            if (Object.keys(prev).length === 0) {
+              return prev
             }
+            const next = {}
+            list.forEach((p) => {
+              if (prev[p.product_id] === undefined) {
+                return
+              }
+              const existingItem = cartItemsRef.current.find(
+                (item) => (item.product_id || item.catalog_key) === p.product_id
+              )
+              const bounds = getStepperBounds(
+                p,
+                p?.available_stock_kg || 0,
+                existingItem?.qty_kg || 0
+              )
+              if (bounds.remainingAddableKg > 0) {
+                next[p.product_id] = clampStepperQty(
+                  prev[p.product_id],
+                  bounds
+                )
+              }
+            })
+            return next
           })
-          return next
-        })
+        }
       } catch (error) {
         if (!cancelled) {
           const detail = handleApiError(
@@ -206,6 +294,7 @@ export default function BuyerCatalogPage() {
     }
   }, [
     refreshTrigger,
+    demoResetTrigger,
     selectedDeliveryDate,
     useAutoDeliveryDate,
     setSelectedDeliveryDate,
@@ -280,10 +369,11 @@ export default function BuyerCatalogPage() {
       (item) => (item.product_id || item.catalog_key) === product.product_id
     )
     const bounds = getStepperBounds(
+      product,
       product?.available_stock_kg || 0,
       existingItem?.qty_kg || 0
     )
-    if (bounds.remainingAddableKg < 1) {
+    if (bounds.remainingAddableKg <= 0 || bounds.minQty >= bounds.maxQty) {
       return
     }
 
@@ -317,7 +407,7 @@ export default function BuyerCatalogPage() {
       (item) => (item.product_id || item.catalog_key) === product.product_id
     )
     const existingQty = Number(existingItem?.qty_kg || 0)
-    const bounds = getStepperBounds(avail, existingQty)
+    const bounds = getStepperBounds(product, avail, existingQty)
 
     if (bounds.remainingAddableKg <= 0) {
       showToast(
@@ -340,7 +430,7 @@ export default function BuyerCatalogPage() {
     addItem(product, chosenQty)
 
     const nextTotalInCart = roundKgValue(existingQty + chosenQty)
-    const nextBounds = getStepperBounds(avail, nextTotalInCart)
+    const nextBounds = getStepperBounds(product, avail, nextTotalInCart)
     setSelectedQtyByProduct((prev) => ({
       ...prev,
       [product.product_id]: nextBounds.defaultQty,
@@ -362,9 +452,9 @@ export default function BuyerCatalogPage() {
   return (
     <>
       <div className="space-y-[14px] md:space-y-6 lg:space-y-7">
-        {/* Header Halaman + Pemilih Tanggal Kirim Ringkas */}
+        {/* Header Halaman + Pemilih Tanggal Kirim & Tombol Mode Demo (responsif 3 viewport) */}
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-[14px] md:gap-4">
-          <div className="space-y-2 md:space-y-1">
+          <div className="space-y-2 md:space-y-1 min-w-0">
             <h1 className="font-display font-semibold text-[26px] md:text-[34px] leading-tight md:leading-[1.15] tracking-[-0.015em] text-[#141A21]">
               E-Katalog Stroberi Bedugul
             </h1>
@@ -375,35 +465,45 @@ export default function BuyerCatalogPage() {
             </p>
           </div>
 
-          <div className="relative inline-flex items-center self-end md:self-auto rounded-[8px] border border-[#CCD1D9] bg-white px-3.5 py-2.5 text-[13px] text-[#1A1F26] hover:border-[#94A3B8] focus-within:border-[#004E5E] transition-colors">
-            <span className="pointer-events-none select-none whitespace-nowrap">
-              Tanggal kirim:{' '}
-              <span className="font-medium">
-                {useAutoDeliveryDate
-                  ? 'Otomatis per produk'
-                  : dateFilterOptions.find(
-                      (opt) => opt.value === selectedDeliveryDate
-                    )?.label || formatWitaDate(selectedDeliveryDate)}
+          <div className="flex w-full md:w-auto flex-row md:flex-col-reverse lg:flex-row items-center md:items-end lg:items-center gap-2 md:gap-2.5 lg:gap-3 shrink-0">
+            <div className="relative flex flex-1 md:flex-initial min-w-0 items-center justify-between h-[40px] rounded-[8px] border border-[#CCD1D9] bg-white px-3 md:px-3.5 text-[12.5px] sm:text-[13px] text-[#1A1F26] hover:border-[#94A3B8] focus-within:border-[#004E5E] transition-colors">
+              <span className="pointer-events-none select-none truncate">
+                Tanggal kirim:{' '}
+                <span className="font-medium">
+                  {useAutoDeliveryDate
+                    ? 'Otomatis per produk'
+                    : dateFilterOptions.find(
+                        (opt) => opt.value === selectedDeliveryDate
+                      )?.label || formatWitaDate(selectedDeliveryDate)}
+                </span>
               </span>
-            </span>
-            <ChevronDown
-              aria-hidden="true"
-              className="pointer-events-none ml-2 w-4 h-4 text-[#44474B] shrink-0"
-            />
-            <select
-              id="catalog-delivery-date-select"
-              aria-label="Tanggal kirim"
-              value={useAutoDeliveryDate ? 'AUTO' : selectedDeliveryDate}
-              onChange={handleFilterDateChange}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none ml-1.5 sm:ml-2 w-4 h-4 text-[#44474B] shrink-0"
+              />
+              <select
+                id="catalog-delivery-date-select"
+                aria-label="Tanggal kirim"
+                value={useAutoDeliveryDate ? 'AUTO' : selectedDeliveryDate}
+                onChange={handleFilterDateChange}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              >
+                <option value="AUTO">Otomatis per produk</option>
+                {dateFilterOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={openDemoControl}
+              className="inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-3.5 sm:px-4 text-[12px] sm:text-[13px] lg:text-[12px] font-semibold leading-none tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004E5E] whitespace-nowrap shrink-0"
             >
-              <option value="AUTO">Otomatis per produk</option>
-              {dateFilterOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              Mode Demo
+            </button>
           </div>
         </header>
 
@@ -464,6 +564,7 @@ export default function BuyerCatalogPage() {
                   (item.product_id || item.catalog_key) === product.product_id
               )
               const stepperBounds = getStepperBounds(
+                product,
                 availKg,
                 existingCartItem?.qty_kg || 0
               )
@@ -575,10 +676,10 @@ export default function BuyerCatalogPage() {
                           </p>
                         ) : null}
 
-                        {/* Stepper Jumlah 1 kg tepat di atas tombol + Keranjang */}
+                        {/* Stepper Jumlah (step 1 kg, min 5 kg) tepat di atas tombol + Keranjang */}
                         <div
                           className={[
-                            'flex h-[32px] md:h-[34px] w-full items-center justify-between rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] px-1',
+                            'flex h-[32px] md:h-[34px] w-full min-w-0 items-center justify-between rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] px-1',
                             isAllStockInCart ? 'opacity-55' : '',
                           ].join(' ')}
                         >
@@ -594,7 +695,7 @@ export default function BuyerCatalogPage() {
 
                           <span
                             aria-live="polite"
-                            className="font-mono text-[12px] font-semibold text-[#141A21] tabular-nums whitespace-nowrap select-none px-1"
+                            className="min-w-0 font-mono text-[12px] font-semibold text-[#141A21] tabular-nums whitespace-nowrap select-none px-1"
                           >
                             {isAllStockInCart
                               ? '0 kg'

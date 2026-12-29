@@ -69,16 +69,19 @@ function formatDemoWitaClock(isoString) {
 }
 
 /**
- * Modal tengah 3 kolom Kontrol Demo bertema Berry Slate
- * (simulasi suhu cold storage, time-warp, reset data demo).
+ * Modal tengah Kontrol Demo bertema Berry Slate.
+ * - variant="hub" (default): 3 kolom (simulasi suhu cold storage, time-warp, reset data demo).
+ * - variant="buyer": 2 kolom di Desktop (time-warp, reset data demo) dan 1 kolom di Tablet/Mobile.
  */
-export default function DemoControlModal() {
+export default function DemoControlModal({ variant = 'hub' }) {
+  const isBuyerVariant = variant === 'buyer'
   const {
     environment,
     isDemoControlOpen,
     closeDemoControl,
     isResettingDemo,
     setIsResettingDemo,
+    notifyDemoReset,
     triggerRefresh,
     showToast,
     handleApiError,
@@ -189,8 +192,9 @@ export default function DemoControlModal() {
     setIsResettingDemo(true)
     try {
       const result = await resetDemo()
+      clearCart({ resetDeliveryDate: true })
+      notifyDemoReset()
       await triggerRefresh()
-      clearCart()
       setTempDraft(null)
       showToast(
         result?.message || 'Data demo dikembalikan ke kondisi awal.',
@@ -215,34 +219,45 @@ export default function DemoControlModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141A21]/50 p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#141A21]/50 p-3 sm:p-5 lg:p-6"
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="demo-control-title"
     >
       <div
-        className="w-full max-w-[520px] lg:max-w-[920px] max-h-[92vh] overflow-y-auto rounded-xl border border-[#D8DCE2] bg-white p-6 sm:p-8 shadow-2xl my-auto"
+        className={[
+          'my-auto flex w-full max-w-[520px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] lg:max-h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-xl border border-[#D8DCE2] bg-white shadow-2xl',
+          isBuyerVariant ? 'lg:max-w-[720px]' : 'lg:max-w-[920px]',
+        ].join(' ')}
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Header Modal */}
-        <header>
+        {/* Header Modal (shrink-0 agar judul tidak pernah terpotong di viewport pendek) */}
+        <header className="shrink-0 px-5 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-3.5 lg:px-8 lg:pt-8 lg:pb-0">
           <h2
             id="demo-control-title"
-            className="font-display font-semibold text-[24px] leading-[30px] tracking-[-0.25px] text-[#141A21]"
+            className="font-display font-semibold text-[22px] sm:text-[24px] leading-[28px] sm:leading-[30px] tracking-[-0.25px] text-[#141A21]"
           >
             Kontrol Demo
           </h2>
-          <p className="mt-1 text-[14px] leading-[21px] text-[#44474B]">
+          <p className="mt-1 text-[13px] sm:text-[14px] leading-[19px] sm:leading-[21px] text-[#44474B]">
             Hanya untuk simulasi saat presentasi. Sisa umur simpan diperbarui
             saat jam dimajukan, dan semua keputusan tetap di tangan pengelola.
           </p>
         </header>
 
-        {/* Grid 3 Kolom Sama Lebar di Desktop (>= lg), 1 Kolom Bertumpuk di Mobile & Tablet (Figma 2187:2686) */}
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-          {/* Kolom 1: Simulasi suhu cold storage */}
-          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
+        {/* Body Modal Scrollable (aman untuk layar pendek seperti 823x704 maupun mobile) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-1.5 sm:px-6 sm:py-2 lg:px-8 lg:py-0">
+          {/* Grid 3 Kolom (Pengelola) / 2 Kolom (Pembeli) di Desktop (>= lg), 1 Kolom Bertumpuk di Mobile & Tablet */}
+          <div
+            className={[
+              'grid grid-cols-1 gap-3.5 sm:gap-4 items-stretch',
+              isBuyerVariant ? 'lg:mt-6 lg:grid-cols-2' : 'lg:mt-6 lg:grid-cols-3',
+            ].join(' ')}
+          >
+            {/* Kolom 1 (khusus Pengelola): Simulasi suhu cold storage */}
+            {!isBuyerVariant ? (
+            <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-4 sm:p-5 lg:p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Simulasi suhu cold storage
@@ -329,9 +344,10 @@ export default function DemoControlModal() {
               })}
             </div>
           </section>
+          ) : null}
 
           {/* Kolom 2: Simulasi waktu (time-warp) */}
-          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
+          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-4 sm:p-5 lg:p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Simulasi waktu (time-warp)
@@ -353,7 +369,7 @@ export default function DemoControlModal() {
             </div>
 
             {/* 3 Tombol Time-warp Sejajar (+4 jam untuk skenario advisory SANGAT_MATANG, +12 jam, +24 jam) */}
-            <div className="mt-6 grid grid-cols-3 gap-2">
+            <div className="mt-4 sm:mt-5 lg:mt-6 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 disabled={isBusy}
@@ -382,7 +398,7 @@ export default function DemoControlModal() {
           </section>
 
           {/* Kolom 3: Reset Data Demo */}
-          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-6 flex flex-col justify-between">
+          <section className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] p-4 sm:p-5 lg:p-6 flex flex-col justify-between">
             <div>
               <h3 className="text-[15px] leading-[22px] font-semibold text-[#141A21]">
                 Reset Data Demo
@@ -398,14 +414,15 @@ export default function DemoControlModal() {
                   className="w-[18px] h-[18px] text-[#AE2D3F] shrink-0 mt-0.5"
                 />
                 <p className="text-[13px] leading-[19px] text-[#44474B]">
-                  Perubahan suhu, waktu, dan keputusan selama demo akan kembali
-                  ke data awal.
+                  {isBuyerVariant
+                    ? 'Perubahan waktu dan keputusan selama demo akan kembali ke data awal.'
+                    : 'Perubahan suhu, waktu, dan keputusan selama demo akan kembali ke data awal.'}
                 </p>
               </div>
             </div>
 
             {/* Tombol Penuh Outline Merah */}
-            <div className="mt-6">
+            <div className="mt-4 sm:mt-5 lg:mt-6">
               <button
                 type="button"
                 disabled={isBusy}
@@ -420,10 +437,11 @@ export default function DemoControlModal() {
               </button>
             </div>
           </section>
+          </div>
         </div>
 
         {/* Footer Kanan Bawah: Tombol Solid Teal #004E5E Tutup */}
-        <div className="mt-6 flex justify-end">
+        <div className="shrink-0 px-5 pt-3 pb-5 sm:px-6 sm:pt-4 sm:pb-6 lg:px-8 lg:pt-6 lg:pb-8 flex justify-end">
           <button
             type="button"
             disabled={isBusy}

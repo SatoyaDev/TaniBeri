@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
@@ -139,6 +139,8 @@ function formatCancelledFooterLine(order) {
 export default function BuyerOrdersPage() {
   const {
     refreshTrigger,
+    demoResetTrigger,
+    notifyDemoReset,
     triggerRefresh,
     isResettingDemo,
     setIsResettingDemo,
@@ -153,11 +155,17 @@ export default function BuyerOrdersPage() {
   const [confirmedInSessionIds, setConfirmedInSessionIds] = useState({})
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
+  const lastDemoResetRef = useRef(demoResetTrigger)
 
   useEffect(() => {
     let cancelled = false
 
     async function fetchOrders() {
+      if (lastDemoResetRef.current !== demoResetTrigger) {
+        lastDemoResetRef.current = demoResetTrigger
+        setConfirmedInSessionIds({})
+        setCancelTargetOrder(null)
+      }
       setLoadingOrders(true)
       try {
         const data = await getOrders()
@@ -185,7 +193,7 @@ export default function BuyerOrdersPage() {
     return () => {
       cancelled = true
     }
-  }, [refreshTrigger, handleApiError])
+  }, [refreshTrigger, demoResetTrigger, handleApiError])
 
   const handleConfirmReceipt = async (orderId) => {
     setConfirmingOrderId(orderId)
@@ -240,7 +248,8 @@ export default function BuyerOrdersPage() {
       const result = await resetDemo()
       setConfirmedInSessionIds({})
       setCancelTargetOrder(null)
-      clearCart()
+      clearCart({ resetDeliveryDate: true })
+      notifyDemoReset()
       await triggerRefresh()
       showToast(
         result?.message || 'Data demo dikembalikan ke kondisi awal.',
