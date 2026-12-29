@@ -62,6 +62,7 @@ Backend: salin `backend/.env.example` menjadi `backend/.env`. Jangan commit `.en
 | `CORS_ORIGINS` | bila frontend di-deploy | Origin dipisah koma; `http://localhost:5173` selalu diizinkan |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | tidak | Kosong berarti mode cadangan (tanpa LLM) |
 | `BMKG_URL_TEMPLATE`, `BMKG_CACHE_TTL_SECONDS` | tidak | Sumber dan masa simpan cuaca |
+| `SIMULATION_START` | tidak | `auto` = jam demo mengikuti hari ini (12.00 WITA terdekat) agar cuaca BMKG tersambung |
 | `ENABLE_DEMO_RESET` | tidak | `false` menonaktifkan reset data demo |
 
 Frontend (opsional, `frontend/.env`):
