@@ -316,21 +316,6 @@ export default function Step1SetoranForm({
                   key={row.id}
                   className="rounded-xl border border-[#D8DCE2] bg-[#EFF1F4]/40 p-4 space-y-3.5"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-sm font-semibold text-[#141A21]">
-                      Setoran {index + 1}
-                    </h3>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={rows.length <= 1}
-                      onClick={() => onRemoveRow(row.id)}
-                      className="rounded-lg px-4"
-                    >
-                      Hapus
-                    </Button>
-                  </div>
-
                   {/* Baris 1: Nama petani, No. WhatsApp, Grade */}
                   <div className="grid grid-cols-3 gap-3 items-start">
                     <div className="space-y-1">
@@ -481,6 +466,19 @@ export default function Step1SetoranForm({
                         </p>
                       ) : null}
                     </div>
+                  </div>
+
+                  {/* Tombol Hapus rata kanan di bawah sub-kartu Tablet (Figma 2187:314) */}
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={rows.length <= 1}
+                      onClick={() => onRemoveRow(row.id)}
+                      className="rounded-lg px-4"
+                    >
+                      Hapus
+                    </Button>
                   </div>
                 </div>
               )

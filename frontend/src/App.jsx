@@ -5,6 +5,7 @@ import { CartProvider } from './context/CartContext'
 import BuyerLayout from './components/layout/BuyerLayout'
 import HubLayout from './components/layout/HubLayout'
 import ErrorToast from './components/ui/ErrorToast'
+import ResetDemoOverlay from './components/ui/ResetDemoOverlay'
 import RoleSelectPage from './pages/RoleSelectPage'
 import HubDashboardPage from './pages/hub/HubDashboardPage'
 import HubSetoranPage from './pages/hub/HubSetoranPage'
@@ -181,6 +182,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
 
+        <ResetDemoOverlay />
         <ErrorToast />
       </BrowserRouter>
       </CartProvider>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { AlertCircle, AlertTriangle, Check } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { submitRoutingDecisions } from '../../services/api'
@@ -180,6 +180,8 @@ export default function HubStokPage() {
 
   const location = useLocation()
   const navigate = useNavigate()
+  const outletContext = useOutletContext()
+  const setHideRoleBackButton = outletContext?.setHideRoleBackButton
 
   const [activeFilter, setActiveFilter] = useState('ALL')
   const [dismissedAdvisories, setDismissedAdvisories] = useState({})
@@ -273,6 +275,17 @@ export default function HubStokPage() {
     [batches, detailBatchId]
   )
 
+  // Sembunyikan tombol Kembali level HubLayout saat Detail Batch inline terbuka agar tidak bertumpuk dengan "< Kembali ke Stok"
+  useEffect(() => {
+    if (!setHideRoleBackButton) {
+      return undefined
+    }
+    setHideRoleBackButton(Boolean(detailBatch))
+    return () => {
+      setHideRoleBackButton(false)
+    }
+  }, [detailBatch, setHideRoleBackButton])
+
   const handleMoveAdvisoryToColdStorage = async (batch) => {
     setBusyAdvisoryBatchId(batch.batch_id)
     try {
@@ -312,8 +325,8 @@ export default function HubStokPage() {
     <div>
       {/* Daftar Stok & Umur Simpan (tersembunyi saat Detail Batch aktif) */}
       <div className={detailBatch ? 'hidden' : 'space-y-4 md:space-y-6'}>
-        {/* Header Sejajar: Judul kiri (Afacad Flux 34px) + Pil Filter kanan */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+        {/* Header Sejajar di Desktop (>= lg), Bertumpuk Vertikal di Mobile & Tablet (Figma 2187:969) */}
+        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 md:gap-4">
           <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Stok &amp; Umur Simpan
           </h1>

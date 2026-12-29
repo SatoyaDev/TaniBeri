@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, ChevronDown, Plus, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Minus, Plus, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
 import { getCatalog, getEnvironment } from '../../services/api'
@@ -17,12 +17,49 @@ import {
 } from '../../components/buyer/buyerHelpers'
 import { getCatalogProductImage } from '../../components/buyer/catalogImages'
 
-function getDefaultAddQty(product) {
-  const avail = Number(product?.available_stock_kg || 0)
-  if (avail <= 0) {
+function getStepperBounds(availKg, existingQtyInCart) {
+  const safeAvail = Math.max(0, roundKgValue(availKg))
+  const safeInCart = Math.max(0, roundKgValue(existingQtyInCart))
+  const remainingAddableKg = Math.max(0, roundKgValue(safeAvail - safeInCart))
+
+  if (remainingAddableKg <= 0) {
+    return {
+      remainingAddableKg: 0,
+      minQty: 0,
+      maxQty: 0,
+      defaultQty: 0,
+    }
+  }
+
+  if (remainingAddableKg < 1) {
+    return {
+      remainingAddableKg,
+      minQty: remainingAddableKg,
+      maxQty: remainingAddableKg,
+      defaultQty: remainingAddableKg,
+    }
+  }
+
+  return {
+    remainingAddableKg,
+    minQty: 1,
+    maxQty: Math.floor(remainingAddableKg),
+    defaultQty: 1,
+  }
+}
+
+function clampStepperQty(rawQty, bounds) {
+  if (bounds.remainingAddableKg <= 0) {
     return 0
   }
-  return avail < 5 ? roundKgValue(avail) : 5
+  const parsed = Number(rawQty)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return bounds.defaultQty
+  }
+  if (bounds.remainingAddableKg < 1) {
+    return bounds.remainingAddableKg
+  }
+  return Math.min(bounds.maxQty, Math.max(bounds.minQty, Math.floor(parsed)))
 }
 
 function getCardDescription(product) {
@@ -79,6 +116,9 @@ export default function BuyerCatalogPage() {
   const [catalogDateError, setCatalogDateError] = useState(null)
   const [useAutoDeliveryDate, setUseAutoDeliveryDate] = useState(true)
 
+  // State jumlah pilihan per produk (kelipatan 1 kg, default 1 kg)
+  const [selectedQtyByProduct, setSelectedQtyByProduct] = useState({})
+
   // State Popup Tengah Layar (+ Keranjang) — tidak auto-dismiss
   const [addedPopup, setAddedPopup] = useState(null)
 
@@ -126,6 +166,23 @@ export default function BuyerCatalogPage() {
         const list = Array.isArray(catalogData) ? catalogData : []
         setProducts(list)
         syncCatalogPricesAndStock(list)
+        setSelectedQtyByProduct((prev) => {
+          if (Object.keys(prev).length === 0) {
+            return prev
+          }
+          const next = {}
+          list.forEach((p) => {
+            const avail = Number(p?.available_stock_kg || 0)
+            if (avail > 0 && prev[p.product_id] !== undefined) {
+              const clamped =
+                avail < 1
+                  ? roundKgValue(avail)
+                  : Math.min(Math.floor(avail), Math.max(1, prev[p.product_id]))
+              next[p.product_id] = clamped
+            }
+          })
+          return next
+        })
       } catch (error) {
         if (!cancelled) {
           const detail = handleApiError(
@@ -188,6 +245,7 @@ export default function BuyerCatalogPage() {
   const handleFilterDateChange = (event) => {
     const nextVal = event.target.value
     setCatalogDateError(null)
+    setSelectedQtyByProduct({})
     if (!nextVal || nextVal === 'AUTO') {
       setUseAutoDeliveryDate(true)
       return
@@ -198,6 +256,7 @@ export default function BuyerCatalogPage() {
 
   const handleResetToValidDate = () => {
     setCatalogDateError(null)
+    setSelectedQtyByProduct({})
     setUseAutoDeliveryDate(true)
     if (todayStr) {
       setSelectedDeliveryDate(addDaysWita(todayStr, 2))
@@ -216,9 +275,33 @@ export default function BuyerCatalogPage() {
     return Boolean(earliest) && selectedDeliveryDate < earliest
   }
 
+  const handleStepProductQty = (product, deltaKg) => {
+    const existingItem = cartItems.find(
+      (item) => (item.product_id || item.catalog_key) === product.product_id
+    )
+    const bounds = getStepperBounds(
+      product?.available_stock_kg || 0,
+      existingItem?.qty_kg || 0
+    )
+    if (bounds.remainingAddableKg < 1) {
+      return
+    }
+
+    setSelectedQtyByProduct((prev) => {
+      const current = clampStepperQty(prev[product.product_id], bounds)
+      const next = Math.min(
+        bounds.maxQty,
+        Math.max(bounds.minQty, current + deltaKg)
+      )
+      return {
+        ...prev,
+        [product.product_id]: next,
+      }
+    })
+  }
+
   const handleAddToCart = (product) => {
     const avail = Number(product.available_stock_kg || 0)
-    const isFlashSale = product.tier === 'FLASH_SALE'
     const canPreOrder = product.preorder_allowed ?? product.tier === 'PREMIUM'
     if (avail <= 0) {
       showToast(
@@ -234,28 +317,39 @@ export default function BuyerCatalogPage() {
       (item) => (item.product_id || item.catalog_key) === product.product_id
     )
     const existingQty = Number(existingItem?.qty_kg || 0)
-    const defaultAdd = getDefaultAddQty(product)
+    const bounds = getStepperBounds(avail, existingQty)
 
-    let qtyToAdd = defaultAdd
-    if (isFlashSale) {
-      const remainingAllowable = roundKgValue(avail - existingQty)
-      if (remainingAllowable <= 0) {
-        showToast(
-          `Jumlah di keranjang sudah mencapai batas stok Flash Sale tersedia (${formatWeight(
-            avail
-          )}). Sesuaikan jumlah di Keranjang Saya.`,
-          'error'
-        )
-        return
-      }
-      qtyToAdd = Math.min(defaultAdd, remainingAllowable)
+    if (bounds.remainingAddableKg <= 0) {
+      showToast(
+        `Seluruh stok tersedia (${formatWeight(
+          avail
+        )}) sudah ada di keranjang. Sesuaikan jumlah di Keranjang Saya.`,
+        'error'
+      )
+      return
     }
 
-    addItem(product, qtyToAdd)
+    const chosenQty = clampStepperQty(
+      selectedQtyByProduct[product.product_id],
+      bounds
+    )
+    if (chosenQty <= 0) {
+      return
+    }
+
+    addItem(product, chosenQty)
+
+    const nextTotalInCart = roundKgValue(existingQty + chosenQty)
+    const nextBounds = getStepperBounds(avail, nextTotalInCart)
+    setSelectedQtyByProduct((prev) => ({
+      ...prev,
+      [product.product_id]: nextBounds.defaultQty,
+    }))
+
     setAddedPopup({
       title: formatCatalogDisplayTitle(product),
-      qty: qtyToAdd,
-      totalQtyInCart: roundKgValue(existingQty + qtyToAdd),
+      qty: chosenQty,
+      totalQtyInCart: nextTotalInCart,
       pricePerKg: product.price_per_kg,
     })
   }
@@ -267,7 +361,7 @@ export default function BuyerCatalogPage() {
 
   return (
     <>
-      <div className="space-y-[14px] md:space-y-7">
+      <div className="space-y-[14px] md:space-y-6 lg:space-y-7">
         {/* Header Halaman + Pemilih Tanggal Kirim Ringkas */}
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-[14px] md:gap-4">
           <div className="space-y-2 md:space-y-1">
@@ -365,6 +459,24 @@ export default function BuyerCatalogPage() {
                       Math.round(product.min_remaining_shelf_life_hours)
                     )
                   : '-'
+              const existingCartItem = cartItems.find(
+                (item) =>
+                  (item.product_id || item.catalog_key) === product.product_id
+              )
+              const stepperBounds = getStepperBounds(
+                availKg,
+                existingCartItem?.qty_kg || 0
+              )
+              const selectedQty = clampStepperQty(
+                selectedQtyByProduct[product.product_id],
+                stepperBounds
+              )
+              const isAllStockInCart =
+                !isOutOfStock && stepperBounds.remainingAddableKg <= 0
+              const canDecrementQty =
+                !isAllStockInCart && selectedQty > stepperBounds.minQty
+              const canIncrementQty =
+                !isAllStockInCart && selectedQty < stepperBounds.maxQty
 
               return (
                 <article
@@ -450,20 +562,66 @@ export default function BuyerCatalogPage() {
                         <button
                           type="button"
                           disabled
-                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EBEDF0] md:bg-[#EFF1F4] md:border md:border-[#D8DCE2] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-[#44474B] md:text-[#94A3B8] cursor-not-allowed"
+                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EBEDF0] lg:bg-[#EFF1F4] lg:border lg:border-[#D8DCE2] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-[#44474B] md:text-[#666E7A] lg:text-[#94A3B8] cursor-not-allowed"
                         >
                           Stok habis
                         </button>
                       )
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleAddToCart(product)}
-                        className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center gap-1 md:gap-1.5 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] px-2 md:px-4 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AE2D3F]"
-                      >
-                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Keranjang</span>
-                      </button>
+                      <div className="space-y-1.5 md:space-y-2">
+                        {isAllStockInCart ? (
+                          <p className="text-[11px] leading-[14px] font-medium text-[#44474B] text-center">
+                            Semua stok sudah di keranjang
+                          </p>
+                        ) : null}
+
+                        {/* Stepper Jumlah 1 kg tepat di atas tombol + Keranjang */}
+                        <div
+                          className={[
+                            'flex h-[32px] md:h-[34px] w-full items-center justify-between rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] px-1',
+                            isAllStockInCart ? 'opacity-55' : '',
+                          ].join(' ')}
+                        >
+                          <button
+                            type="button"
+                            disabled={!canDecrementQty}
+                            onClick={() => handleStepProductQty(product, -1)}
+                            aria-label={`Kurangi jumlah ${displayTitle}`}
+                            className="inline-flex h-[24px] w-[26px] md:h-[26px] md:w-[28px] items-center justify-center rounded-[6px] text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent shrink-0"
+                          >
+                            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+
+                          <span
+                            aria-live="polite"
+                            className="font-mono text-[12px] font-semibold text-[#141A21] tabular-nums whitespace-nowrap select-none px-1"
+                          >
+                            {isAllStockInCart
+                              ? '0 kg'
+                              : formatWeight(selectedQty)}
+                          </span>
+
+                          <button
+                            type="button"
+                            disabled={!canIncrementQty}
+                            onClick={() => handleStepProductQty(product, 1)}
+                            aria-label={`Tambah jumlah ${displayTitle}`}
+                            className="inline-flex h-[24px] w-[26px] md:h-[26px] md:w-[28px] items-center justify-center rounded-[6px] text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent shrink-0"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isAllStockInCart}
+                          onClick={() => handleAddToCart(product)}
+                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center gap-1 md:gap-1.5 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] px-2 md:px-4 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#AE2D3F] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#AE2D3F]"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Keranjang</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                 </article>
@@ -475,7 +633,7 @@ export default function BuyerCatalogPage() {
         {/* Banner Bawah Pre-Order */}
         <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
           <div className="space-y-1.5 sm:space-y-1">
-            <h2 className="text-[15px] sm:text-[16px] font-semibold text-[#141A21]">
+            <h2 className="text-[15px] sm:text-[16px] md:text-[15px] lg:text-[16px] font-semibold text-[#141A21]">
               Butuh jumlah besar atau stok tidak cukup?
             </h2>
             <p className="text-[13px] leading-[19px] text-[#44474B]">

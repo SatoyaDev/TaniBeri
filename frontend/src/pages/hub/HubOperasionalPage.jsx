@@ -438,11 +438,11 @@ export default function HubOperasionalPage() {
     return (
       <div
         key={`${activeTab}-${task.order_id}`}
-        className="py-4 first:pt-1 last:pb-1 flex items-start lg:items-center gap-3.5"
+        className="py-4 first:pt-1 last:pb-1 flex items-start md:items-center gap-3.5"
       >
         {/* Checkbox bulat gelap (Tab 1 & Tab 2) */}
         {showCheckbox ? (
-          <div className="pt-0.5 lg:pt-0 shrink-0">
+          <div className="pt-0.5 md:pt-0 shrink-0">
             <CircleCheckbox
               id={`select-${activeTab}-${task.order_id}`}
               checked={isChecked}
@@ -457,13 +457,13 @@ export default function HubOperasionalPage() {
           </div>
         ) : null}
 
-        {/* 4 Kolom Horizontal (responsif di mobile) */}
-        <div className="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(150px,auto)] gap-3 lg:gap-5 items-start lg:items-center">
+        {/* 4 Kolom Horizontal (Tablet & Desktop, Figma 2187:1588) */}
+        <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.25fr)_auto] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(150px,auto)] gap-3 md:gap-4 lg:gap-5 items-start md:items-center">
           {/* Kolom 1: Order ID · Tipe Pesanan + Batch & sumber */}
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="text-sm font-bold text-[#141A21]">
-                <span className="font-mono">{task.order_id}</span>
+              <p className="text-sm font-bold text-[#141A21] break-words">
+                <span className="font-mono break-all">{task.order_id}</span>
                 {orderType ? ` · ${orderType}` : ''}
               </p>
               {isMixedLocationOrder ? (
@@ -483,7 +483,7 @@ export default function HubOperasionalPage() {
                 return (
                   <p
                     key={`${task.order_id}-${item.trip_stop_cargo_id}-${item.batch_id}`}
-                    className="font-mono text-xs text-[#44474B]"
+                    className="font-mono text-xs text-[#44474B] break-words"
                   >
                     {item.batch_id}
                     {showSource ? ` · ${sourceLabel}` : ''}
@@ -574,7 +574,7 @@ export default function HubOperasionalPage() {
           </div>
 
           {/* Kolom 4: Aksi Timbang Ulang (Tab 1) / Teks Status Deep Teal (Tab 2–4) */}
-          <div className="flex items-center justify-start lg:justify-end">
+          <div className="flex items-center justify-start md:justify-end">
             {activeTab === 'SEDANG_DISIAPKAN' ? (
               <Button
                 variant="secondary"
@@ -594,7 +594,7 @@ export default function HubOperasionalPage() {
             ) : null}
 
             {activeTab === 'SEDANG_DIKIRIM' ? (
-              <span className="text-xs font-semibold text-[#004E5E] lg:text-right">
+              <span className="text-xs font-semibold text-[#004E5E] md:text-right">
                 {isArrived
                   ? 'Telah tiba, menunggu konfirmasi pembeli'
                   : 'Dalam perjalanan'}
@@ -854,7 +854,7 @@ export default function HubOperasionalPage() {
       <div
         role="tablist"
         aria-label="Sub-menu operasional pesanan"
-        className="hidden md:grid bg-white rounded-xl border border-[#E2E8F0] overflow-hidden grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[#E2E8F0]"
+        className="hidden md:grid bg-white rounded-xl border border-[#E2E8F0] overflow-hidden md:grid-cols-4 divide-x divide-y-0 divide-[#E2E8F0]"
       >
         {OPERATIONAL_TABS.map((tab) => {
           const isActive = activeTab === tab.id
