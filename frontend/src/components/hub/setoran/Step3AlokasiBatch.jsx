@@ -36,6 +36,16 @@ function formatRiskMeta(risk) {
   return { label: risk || '—', className: 'text-[#141A21]' }
 }
 
+// Sisa umur <= 0 = stroberi sudah rusak sebelum sempat terjual atau diserahkan
+function formatShelfLifeAtSale(option) {
+  if (option.projected_remaining_hours_at_sale > 0) {
+    return formatHours(option.projected_remaining_hours_at_sale)
+  }
+  return option.route === 'EKSPOR'
+    ? 'Rusak sebelum diserahkan'
+    : 'Rusak sebelum terjual'
+}
+
 /**
  * Langkah 3 Input Setoran: Rekomendasi Alokasi per Batch (BR-24, Berry Slate).
  */
@@ -360,9 +370,7 @@ export default function Step3AlokasiBatch({
                         <dt className="text-[#44474B]">{shelfLifeLabel}</dt>
                         <dd className="font-mono font-semibold text-[#141A21]">
                           {hasHours
-                            ? formatHours(
-                                option.projected_remaining_hours_at_sale
-                              )
+                            ? formatShelfLifeAtSale(option)
                             : '...'}
                         </dd>
                       </div>
@@ -477,9 +485,7 @@ export default function Step3AlokasiBatch({
                         ].join(' ')}
                       >
                         {hasHours
-                          ? formatHours(
-                              option.projected_remaining_hours_at_sale
-                            )
+                          ? formatShelfLifeAtSale(option)
                           : '—'}
                       </dd>
                     </div>
