@@ -16,10 +16,10 @@ from app.domain.pricing import (
     floor_price,
     forecast_premium_share,
     format_rupiah,
-    hub_net_margin,
     margin_projection,
     recommend_price,
     round_half_up,
+    route_margin,
     selling_price,
 )
 from app.models.enums import Grade, ProductCategory
@@ -59,12 +59,17 @@ def test_floor_price_rejects_non_positive_inputs(cost: int, margin: int) -> None
         floor_price(cost, margin)
 
 
-def test_hub_net_margin_matches_contract_example() -> None:
-    assert hub_net_margin(55000, 35000, 5000) == 15000
+def test_route_margin_direct_and_export(cfg: DomainConfig) -> None:
+    zero = Decimal(0)
+    direct = route_margin(55000, 35000, cfg.pricing, cold_storage_per_kg=zero)
+    assert direct == 3660
+    export = route_margin(48000, 35000, cfg.pricing, cold_storage_per_kg=zero, fixed_price=True)
+    assert export == 2350
 
 
-def test_hub_net_margin_may_be_negative() -> None:
-    assert hub_net_margin(38000, 35000, 5000) == -2000
+def test_route_margin_may_be_negative(cfg: DomainConfig) -> None:
+    got = route_margin(36000, 37000, cfg.pricing, cold_storage_per_kg=Decimal(0), fixed_price=True)
+    assert got == -10450  # harga ekspor di bawah floor tidak diangkat ke floor
 
 
 # --- forecast exponential smoothing --------------------------------------------------------

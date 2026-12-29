@@ -87,9 +87,9 @@ def test_cukup_matang_prefers_cold_storage(cfg: DomainConfig) -> None:
     assert cold.feasible is True
     assert cold.projected_remaining_hours_at_sale == pytest.approx(163.44, abs=0.01)
     assert cold.risk == RouteRisk.RENDAH
-    # 55.000 - floor 35.000 - (logistik 5.000 + simpan 2 hari x 2.000)
-    assert cold.estimated_net_margin_per_kg == 11000
-    assert cold.score == Decimal("11000")
+    # n x 55.000 + k x 38.500 - floor 35.000 - (6.500 + simpan 2 hari x 2.000) x 0,9
+    assert cold.estimated_net_margin_per_kg == 60
+    assert cold.score == Decimal("60")
     assert cold.blockers == ()
     assert "Kapasitas cold storage tersisa 135 kg." in cold.notes
 
@@ -105,11 +105,11 @@ def test_sangat_matang_both_routes_feasible_and_tied(cfg: DomainConfig) -> None:
     assert direct.feasible and cold.feasible
     assert direct.projected_remaining_hours_at_sale == pytest.approx(72.0)
     assert cold.projected_remaining_hours_at_sale == pytest.approx(72.0 - 55 / 60 * HUB_RATE)
-    # Sisa 72 jam (<= 96) = FLASH_SALE, tier 96 jam: 44.000. 44.000 - 35.000 - 5.000 = 4.000.
-    assert direct.estimated_net_margin_per_kg == 4000
-    assert cold.estimated_net_margin_per_kg == 4000  # lead time 0 hari: tidak ada biaya simpan
+    # Sisa 72 jam = FLASH_SALE, tier 96 jam: 44.000. 0,9 x (44.000 - 6.500) - 35.000 = -1.250.
+    assert direct.estimated_net_margin_per_kg == -1250
+    assert cold.estimated_net_margin_per_kg == -1250  # lead time 0 hari: tidak ada biaya simpan
     assert direct.risk == RouteRisk.SEDANG  # 72 jam: >= 48 dan < 96
-    assert direct.score == Decimal("3200")  # 4.000 x 0,8
+    assert direct.score == Decimal("-1250")  # margin negatif tidak dikali faktor risiko
     assert rec.recommended_route == StorageRoute.LANGSUNG_JUAL  # seri: urutan allowed_routes
     assert rec.tie_candidates == (StorageRoute.LANGSUNG_JUAL, StorageRoute.COLD_STORAGE)
 
@@ -125,13 +125,13 @@ def test_siap_ekspor_options_and_values(cfg: DomainConfig) -> None:
     assert export.feasible is True
     # Serah H+1 10:00 = 22 jam sejak intake 12:00, seluruhnya di suhu ruang.
     assert export.projected_remaining_hours_at_sale == pytest.approx(240.0 - 22 * HUB_RATE)
-    assert export.estimated_net_margin_per_kg == 8000  # 48.000 - 35.000 - 5.000
+    assert export.estimated_net_margin_per_kg == 2350  # 0,9 x (48.000 - 6.500) - 35.000
     assert export.risk == RouteRisk.RENDAH
 
     cold = option(rec, StorageRoute.COLD_STORAGE)
-    assert cold.estimated_net_margin_per_kg == 11000
-    assert rec.recommended_route == StorageRoute.COLD_STORAGE
-    assert rec.tie_candidates == (StorageRoute.COLD_STORAGE,)  # 8.000 < 11.000 x 0,95
+    assert cold.estimated_net_margin_per_kg == 60
+    assert rec.recommended_route == StorageRoute.EKSPOR
+    assert rec.tie_candidates == (StorageRoute.EKSPOR,)
 
 
 def test_routes_outside_allowed_list_are_not_offered(cfg: DomainConfig) -> None:
@@ -148,7 +148,8 @@ def test_wide_tie_margin_includes_other_feasible_route_but_never_infeasible(
     wide = dataclasses.replace(
         cfg, allocation=dataclasses.replace(cfg.allocation, tie_margin_percent=Decimal("30"))
     )
-    rec = recommend_routing(make_input(wide, MaturityLevel.SIAP_EKSPOR), wide)
+    # final 57.000: cold storage 1.679 vs ekspor 2.350 -> di luar 5%, di dalam 30%
+    rec = recommend_routing(make_input(wide, MaturityLevel.SIAP_EKSPOR, final=57000), wide)
     assert set(rec.tie_candidates) == {StorageRoute.COLD_STORAGE, StorageRoute.EKSPOR}
 
     huge = dataclasses.replace(
@@ -164,9 +165,9 @@ def test_enforce_llm_choice_accepts_only_tie_candidates(cfg: DomainConfig) -> No
     assert enforce_llm_choice(rec, StorageRoute.COLD_STORAGE) == StorageRoute.COLD_STORAGE
 
     rec_ekspor = recommend_routing(make_input(cfg, MaturityLevel.SIAP_EKSPOR), cfg)
-    # EKSPOR layak tetapi skornya di luar rentang tie: pilihan LLM ditolak.
-    assert enforce_llm_choice(rec_ekspor, StorageRoute.EKSPOR) == StorageRoute.COLD_STORAGE
-    assert enforce_llm_choice(rec_ekspor, None) == StorageRoute.COLD_STORAGE
+    # COLD_STORAGE layak tetapi skornya di luar rentang tie: pilihan LLM ditolak.
+    assert enforce_llm_choice(rec_ekspor, StorageRoute.COLD_STORAGE) == StorageRoute.EKSPOR
+    assert enforce_llm_choice(rec_ekspor, None) == StorageRoute.EKSPOR
 
 
 def test_no_feasible_route_gives_no_recommendation(cfg: DomainConfig) -> None:
@@ -237,7 +238,7 @@ def test_changing_farmer_margin_shifts_floor_without_changing_route_gaps(
         option(high, StorageRoute.COLD_STORAGE).estimated_net_margin_per_kg
         - option(high, StorageRoute.EKSPOR).estimated_net_margin_per_kg
     )
-    assert gap_low == gap_high == 3000
+    assert gap_low == gap_high == -2290
     assert low.recommended_route == high.recommended_route
 
 
@@ -537,10 +538,10 @@ def test_siap_ekspor_grade_b_export_margin(cfg: DomainConfig) -> None:
         make_input(cfg, MATURITY.SIAP_EKSPOR, grade=Grade.B, floor=27500, final=29189), cfg
     )
     assert (
-        option(rec, StorageRoute.EKSPOR).estimated_net_margin_per_kg == 3500
-    )  # 36.000 - 27.500 - 5.000
-    # Premium 29.189 - 27.500 - (5.000 + 2 hari x 2.000) = -7.311 (layak tetapi rugi)
-    assert option(rec, StorageRoute.COLD_STORAGE).estimated_net_margin_per_kg == -7311
+        option(rec, StorageRoute.EKSPOR).estimated_net_margin_per_kg == -950
+    )  # 0,9 x (36.000 - 6.500) - 27.500
+    # Premium 29.189, flash ditahan di floor, simpan 2 hari: layak tetapi rugi
+    assert option(rec, StorageRoute.COLD_STORAGE).estimated_net_margin_per_kg == -11191
     assert rec.recommended_route == StorageRoute.EKSPOR
     assert rec.tie_candidates == (StorageRoute.EKSPOR,)
 
@@ -548,9 +549,9 @@ def test_siap_ekspor_grade_b_export_margin(cfg: DomainConfig) -> None:
 @pytest.mark.parametrize(
     ("final", "recommended", "ties"),
     [
-        (38010, StorageRoute.EKSPOR, (StorageRoute.EKSPOR,)),
-        (52000, StorageRoute.EKSPOR, (StorageRoute.EKSPOR, StorageRoute.COLD_STORAGE)),
-        (55000, StorageRoute.COLD_STORAGE, (StorageRoute.COLD_STORAGE,)),
+        (55000, StorageRoute.EKSPOR, (StorageRoute.EKSPOR,)),
+        (57767, StorageRoute.EKSPOR, (StorageRoute.EKSPOR, StorageRoute.COLD_STORAGE)),
+        (60000, StorageRoute.COLD_STORAGE, (StorageRoute.COLD_STORAGE,)),
     ],
 )
 def test_siap_ekspor_grade_a_depends_on_final_price(
@@ -563,9 +564,9 @@ def test_siap_ekspor_grade_a_depends_on_final_price(
 
 def test_all_feasible_routes_negative_margin_picks_least_negative(cfg: DomainConfig) -> None:
     rec = recommend_routing(make_input(cfg, MATURITY.SIAP_EKSPOR, floor=60000, final=65000), cfg)
-    assert option(rec, StorageRoute.EKSPOR).estimated_net_margin_per_kg == -17000
-    assert option(rec, StorageRoute.COLD_STORAGE).estimated_net_margin_per_kg == -4000
-    assert rec.recommended_route == StorageRoute.COLD_STORAGE  # -4.000 > -17.000
+    assert option(rec, StorageRoute.EKSPOR).estimated_net_margin_per_kg == -22650
+    assert option(rec, StorageRoute.COLD_STORAGE).estimated_net_margin_per_kg == -12462
+    assert rec.recommended_route == StorageRoute.COLD_STORAGE  # -12.462 > -22.650
     assert rec.tie_candidates == (StorageRoute.COLD_STORAGE,)  # skor terbaik <= 0: hanya persis
 
 
@@ -575,11 +576,11 @@ def test_all_feasible_routes_negative_margin_picks_least_negative(cfg: DomainCon
 @pytest.mark.parametrize(
     ("lead_days", "transit_minutes", "expected_margin"),
     [
-        (1, 1440.0, 4000),  # disimpan 0 detik -> 0 hari: 44.000 - 35.000 - 5.000
-        (1, 1440.0 - 1 / 60, 2000),  # 1 detik -> 1 hari: biaya 7.000
-        (1, 0.0, 13000),  # tepat 24 jam -> 1 hari: premium 55.000 - 35.000 - 7.000
-        (2, 1440.0, 2000),  # tepat 24 jam -> 1 hari
-        (2, 1440.0 - 1 / 60, 0),  # 24 jam + 1 detik -> 2 hari: biaya 9.000
+        (1, 1440.0, -1250),  # disimpan 0 detik -> 0 hari: biaya 6.500
+        (1, 1440.0 - 1 / 60, -3050),  # 1 detik -> 1 hari: biaya 8.500
+        (1, 0.0, 1860),  # tepat 24 jam -> 1 hari: premium 55.000
+        (2, 1440.0, -3050),  # tepat 24 jam -> 1 hari
+        (2, 1440.0 - 1 / 60, -4850),  # 24 jam + 1 detik -> 2 hari: biaya 10.500
     ],
 )
 def test_storage_days_ceiling_boundaries(
