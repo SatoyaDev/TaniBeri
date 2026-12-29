@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, Info } from 'lucide-react'
 import { updateBatchPrice } from '../../../services/api'
 import {
   formatRupiah,
   getUpdatePriceDisabledReason,
+  roundHalfUp,
 } from '../../../utils/formatters'
 import Button from '../../ui/Button'
 
@@ -24,6 +25,24 @@ function formatDigits(raw) {
   return num.toLocaleString('id-ID')
 }
 
+function formatSignedRupiah(amount) {
+  if (amount === null || amount === undefined) {
+    return '—'
+  }
+  const numeric = Number(amount)
+  if (!Number.isFinite(numeric)) {
+    return '—'
+  }
+  const rounded = roundHalfUp(numeric)
+  if (rounded > 0) {
+    return `+${formatRupiah(rounded)}`
+  }
+  if (rounded < 0) {
+    return formatRupiah(rounded)
+  }
+  return 'Rp0'
+}
+
 function getCategorySubtitle(batch) {
   if (batch.category === 'FLASH_SALE') {
     return `Flash Sale ${batch.grade}`
@@ -35,9 +54,11 @@ function getCategorySubtitle(batch) {
 }
 
 /**
- * Modal Ubah Harga bertema Berry Slate (BR-01 & BR-21):
+ * Modal Ubah Harga bertema Berry Slate (BR-01, BR-09, BR-18, BR-21):
  * - Harga jual baru tidak boleh di bawah harga dasar petani (floor).
- * - Wajib konfirmasi petani (`farmer_price_confirmed: true`).
+ * - Tanpa konfirmasi petani wajib (hak petani tetap floor x seluruh setoran).
+ * - Menampilkan referensi harga aman minimum, proyeksi margin kas per kg setoran,
+ *   dan jadwal 2 tier flash sale otomatis.
  */
 export default function UpdatePriceModal({
   batch,
@@ -49,7 +70,6 @@ export default function UpdatePriceModal({
   const [priceDigits, setPriceDigits] = useState(
     String(batch?.recommended_price_per_kg ?? '')
   )
-  const [confirmed, setConfirmed] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -62,6 +82,15 @@ export default function UpdatePriceModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose, saving])
 
+  const scheduleDesc = useMemo(() => {
+    if (!Array.isArray(batch?.flash_sale_schedule)) {
+      return []
+    }
+    return [...batch.flash_sale_schedule].sort(
+      (a, b) => Number(b.max_hours) - Number(a.max_hours)
+    )
+  }, [batch])
+
   if (!batch) {
     return null
   }
@@ -69,8 +98,36 @@ export default function UpdatePriceModal({
   const disabledReason = getUpdatePriceDisabledReason(batch)
   const isPriceUpdateAllowed = disabledReason === null
   const parsedPrice = parseRupiahDigits(priceDigits)
-  const isBelowFloor =
-    parsedPrice !== null && parsedPrice < Number(batch.floor_price_per_kg || 0)
+  const floorPrice = Number(batch.floor_price_per_kg || 0)
+  const hasUpperBound =
+    batch.upper_bound_price_per_kg !== null &&
+    batch.upper_bound_price_per_kg !== undefined &&
+    Number.isFinite(Number(batch.upper_bound_price_per_kg))
+  const upperBoundPrice = hasUpperBound
+    ? Number(batch.upper_bound_price_per_kg)
+    : null
+  const hasHubMargin =
+    batch.hub_net_margin_per_kg !== null &&
+    batch.hub_net_margin_per_kg !== undefined &&
+    Number.isFinite(Number(batch.hub_net_margin_per_kg))
+  const hubMargin = hasHubMargin ? Number(batch.hub_net_margin_per_kg) : null
+  const isManualSource = batch.price_source === 'MANUAL'
+
+  const isBelowFloor = parsedPrice !== null && parsedPrice < floorPrice
+  const isBelowSafe =
+    parsedPrice !== null &&
+    !isBelowFloor &&
+    upperBoundPrice !== null &&
+    parsedPrice < upperBoundPrice
+
+  const marginColorClass =
+    hubMargin === null
+      ? 'text-[#141A21]'
+      : hubMargin < 0
+        ? 'text-[#AE2D3F]'
+        : hubMargin > 0
+          ? 'text-[#1E7E34]'
+          : 'text-[#141A21]'
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -88,13 +145,9 @@ export default function UpdatePriceModal({
     }
     if (isBelowFloor) {
       showToast(
-        `Harga jual tidak boleh di bawah harga dasar petani (${formatRupiah(batch.floor_price_per_kg)}).`,
+        `Harga jual tidak boleh di bawah harga dasar petani (${formatRupiah(floorPrice)}).`,
         'error'
       )
-      return
-    }
-    if (!confirmed) {
-      showToast('Perubahan harga belum dikonfirmasi petani.', 'error')
       return
     }
 
@@ -102,7 +155,6 @@ export default function UpdatePriceModal({
     try {
       await updateBatchPrice(batch.batch_id, {
         price_per_kg: parsedPrice,
-        farmer_price_confirmed: true,
       })
       await onSaved()
       showToast(
@@ -130,17 +182,24 @@ export default function UpdatePriceModal({
       aria-labelledby="update-price-modal-title"
     >
       <div
-        className="max-w-[540px] w-full bg-white rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5 my-auto"
+        className="max-w-[540px] w-full max-h-[90vh] overflow-y-auto bg-white rounded-2xl p-5 sm:p-7 shadow-2xl space-y-5 my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
         <header>
-          <h2
-            id="update-price-modal-title"
-            className="font-display font-semibold text-[24px] md:text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
-          >
-            Ubah Harga
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="update-price-modal-title"
+              className="font-display font-semibold text-[24px] md:text-[26px] leading-tight tracking-[-0.01em] text-[#141A21]"
+            >
+              Ubah Harga
+            </h2>
+            {isManualSource ? (
+              <span className="inline-flex items-center rounded-md bg-[#EFF1F4] px-2.5 py-1 text-[11px] font-semibold text-[#44474B] shrink-0">
+                Harga Manual
+              </span>
+            ) : null}
+          </div>
           <p className="mt-1 font-mono text-[12px] leading-relaxed md:leading-normal text-[#44474B]">
             <span className="block md:inline">{batch.batch_id}</span>
             <span className="hidden md:inline"> · </span>
@@ -182,7 +241,11 @@ export default function UpdatePriceModal({
             <div
               className={[
                 'flex items-center h-[42px] rounded-lg border bg-[#EFF1F4] md:bg-white px-3.5 focus-within:border-[#004E5E] transition-colors',
-                isBelowFloor ? 'border-[#AE2D3F]' : 'border-[#D8DCE2]',
+                isBelowFloor
+                  ? 'border-[#AE2D3F]'
+                  : isBelowSafe
+                    ? 'border-[#D9A043]'
+                    : 'border-[#D8DCE2]',
               ].join(' ')}
             >
               <span className="font-mono text-[13.5px] font-medium text-[#141A21] select-none">
@@ -202,42 +265,132 @@ export default function UpdatePriceModal({
             </div>
           </div>
 
-          {/* Kotak peringatan amber (berubah merah lembut jika < harga dasar) */}
-          <div
-            role="note"
-            className={[
-              'rounded-lg border px-4 py-3 flex items-center gap-2.5 text-[13px] font-medium',
-              isBelowFloor
-                ? 'bg-[#FDEAE9] border-[#AE2D3F]/40 text-[#AE2D3F]'
-                : 'bg-[#FEF3C7] border-[#E0C68C] text-[#78350F]',
-            ].join(' ')}
-          >
-            <AlertTriangle
-              aria-hidden="true"
-              className={[
-                'w-4 h-4 shrink-0',
-                isBelowFloor ? 'text-[#AE2D3F]' : 'text-[#B45309]',
-              ].join(' ')}
-            />
-            <span>
-              Harga tidak boleh di bawah harga dasar{' '}
-              {formatRupiah(batch.floor_price_per_kg)}.
-            </span>
+          {/* Kotak peringatan batas bawah / harga aman minimum */}
+          {isBelowFloor ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-[#AE2D3F]/40 bg-[#FDEAE9] px-4 py-3 flex items-start gap-2.5 text-[12.5px] font-medium text-[#AE2D3F] leading-snug"
+            >
+              <AlertTriangle
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 text-[#AE2D3F] mt-0.5"
+              />
+              <span>
+                Harga jual tidak boleh di bawah harga dasar petani (
+                {formatRupiah(floorPrice)}).
+              </span>
+            </div>
+          ) : isBelowSafe ? (
+            <div
+              role="note"
+              className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-4 py-3 flex items-start gap-2.5 text-[12.5px] font-medium text-[#78350F] leading-snug"
+            >
+              <AlertTriangle
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 text-[#B45309] mt-0.5"
+              />
+              <span>
+                Harga baru di bawah harga aman minimum (
+                {formatRupiah(upperBoundPrice)}); kas hub berpotensi rugi. Tetap
+                bisa disimpan selama tidak di bawah harga dasar{' '}
+                {formatRupiah(floorPrice)}.
+              </span>
+            </div>
+          ) : (
+            <div
+              role="note"
+              className="rounded-lg border border-[#D8DCE2] bg-[#EFF1F4] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#44474B] leading-snug"
+            >
+              <Info
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 text-[#004E5E] mt-0.5"
+              />
+              <span>
+                Batas bawah mutlak:{' '}
+                <strong className="font-semibold text-[#141A21]">
+                  {formatRupiah(floorPrice)} / kg
+                </strong>
+                . Hak petani tetap dibayar sebesar harga dasar untuk seluruh
+                setoran.
+              </span>
+            </div>
+          )}
+
+          {/* Ringkasan Referensi Harga Aman & Proyeksi Margin Kas (BR-09, BR-18) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-[#D8DCE2] bg-white p-3.5 space-y-1">
+              <p className="text-[11.5px] font-medium text-[#44474B]">
+                Harga aman minimum
+              </p>
+              <p className="font-mono text-[15px] font-bold text-[#004E5E]">
+                {upperBoundPrice !== null
+                  ? `${formatRupiah(upperBoundPrice)} / kg`
+                  : '—'}
+              </p>
+              <p className="text-[11px] leading-snug text-[#44474B]">
+                Acuan agar kas hub tidak rugi (bukan batas keras).
+              </p>
+            </div>
+
+            <div
+              title="Proyeksi margin kas kelompok per kg setoran setelah hak petani penuh, biaya logistik/operasional/simpan, serta prakiraan porsi flash sale dan susut."
+              className="rounded-xl border border-[#D8DCE2] bg-white p-3.5 space-y-1"
+            >
+              <p className="text-[11.5px] font-medium text-[#44474B]">
+                Proyeksi margin kas saat ini
+              </p>
+              <p
+                className={[
+                  'font-mono text-[15px] font-bold',
+                  marginColorClass,
+                ].join(' ')}
+              >
+                {hubMargin !== null
+                  ? `${formatSignedRupiah(hubMargin)} / kg`
+                  : '—'}
+              </p>
+              <p className="text-[11px] leading-snug text-[#44474B]">
+                Proyeksi kas hub per kg setoran (setelah hak petani penuh,
+                biaya, &amp; susut).
+              </p>
+            </div>
           </div>
 
-          {/* Checkbox Konfirmasi Petani (BR-21) dengan aksen #AE2D3F */}
-          <label className="flex items-center gap-2.5 cursor-pointer select-none pt-0.5">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              disabled={saving}
-              onChange={(event) => setConfirmed(event.target.checked)}
-              className="h-4 w-4 rounded border border-[#D8DCE2] accent-[#AE2D3F] cursor-pointer"
-            />
-            <span className="text-[13px] font-medium text-[#141A21]">
-              Petani sudah menyetujui harga baru
-            </span>
-          </label>
+          {/* Referensi Jadwal Flash Sale 2 Tier */}
+          {scheduleDesc.length > 0 ? (
+            <div className="rounded-xl border border-[#D8DCE2] bg-[#F8FAFC] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-[#141A21]">
+                  Jadwal flash sale otomatis ({scheduleDesc.length} tier)
+                </p>
+                <span className="text-[11px] text-[#44474B]">
+                  Dasar: {formatRupiah(batch.normal_price_per_kg)}
+                </span>
+              </div>
+              <dl className="divide-y divide-[#E6E9EE] text-[12px]">
+                {scheduleDesc.map((tier) => (
+                  <div
+                    key={tier.max_hours}
+                    className="py-1.5 flex items-center justify-between gap-3"
+                  >
+                    <dt className="text-[#44474B]">
+                      Sisa ≤ {tier.max_hours} jam · diskon{' '}
+                      {tier.discount_percent}%
+                    </dt>
+                    <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                      {formatRupiah(tier.price_per_kg)}
+                      {tier.is_at_floor_price ? ' (harga dasar)' : ''}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-[11.5px] leading-relaxed text-[#44474B]">
+                Menyimpan harga manual membuat harga jual bersifat{' '}
+                <strong className="font-semibold text-[#141A21]">tetap</strong>{' '}
+                dan tidak lagi turun otomatis mengikuti jadwal flash sale.
+              </p>
+            </div>
+          ) : null}
 
           {!isPriceUpdateAllowed ? (
             <p className="text-xs font-medium text-[#AE2D3F]">
@@ -260,11 +413,7 @@ export default function UpdatePriceModal({
               variant="primary"
               loading={saving}
               disabled={
-                saving ||
-                !isPriceUpdateAllowed ||
-                !confirmed ||
-                isBelowFloor ||
-                !parsedPrice
+                saving || !isPriceUpdateAllowed || isBelowFloor || !parsedPrice
               }
               className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13px] font-medium"
             >

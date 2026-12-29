@@ -42,7 +42,13 @@ class BreakdownOut(BaseModel):
     p_flash_price_per_kg: int
     c_logistik_per_kg: int
     c_operasional_per_kg: int
+    c_cold_storage_per_kg: int
+    average_storage_days: float
     escalation_steps: int
+    break_even_price_per_kg: int
+    discount_safe_price_per_kg: int
+    premium_share_history: list[float]
+    susut_share_history: list[float]
 
 
 class PricePreviewOut(BaseModel):
@@ -50,7 +56,10 @@ class PricePreviewOut(BaseModel):
     floor_price_per_kg: int
     market_reference_price_per_kg: int
     recommended_price_per_kg: int
+    minimum_safe_price_per_kg: int
     final_price_per_kg: int
+    expected_margin_per_kg: int
+    worst_margin_per_kg: int
     is_feasible: bool
     breakdown: BreakdownOut
     flash_sale_schedule: list[dict[str, Any]]
@@ -70,7 +79,7 @@ class BatchCreateIn(BaseModel):
     farmer_margin_per_kg: Money
     floor_price_per_kg: int | None = None
     normal_price_per_kg: Money | None = None
-    farmer_price_confirmed: bool
+    farmer_price_confirmed: bool = True  # diabaikan; disimpan untuk klien lama
     farmer_price_confirmation_notes: str | None = Field(default=None, max_length=500)
     export_handover_date: date | None = None
     intake_time: AwareDatetime | None = None
@@ -88,7 +97,7 @@ class RoutingDecisionsIn(BaseModel):
 
 class PriceUpdateIn(BaseModel):
     price_per_kg: Money
-    farmer_price_confirmed: bool
+    farmer_price_confirmed: bool = True  # diabaikan; disimpan untuk klien lama
 
 
 class OfflineSaleIn(BaseModel):

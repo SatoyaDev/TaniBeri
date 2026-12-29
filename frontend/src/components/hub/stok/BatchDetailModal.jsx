@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronLeft } from 'lucide-react'
+import { AlertTriangle, Check, ChevronLeft } from 'lucide-react'
 import { useAppData } from '../../../context/AppDataContext'
 import { getBatchWeightLogs } from '../../../services/api'
 import {
@@ -9,8 +9,27 @@ import {
   formatRupiah,
   formatTemp,
   formatWeight,
+  roundHalfUp,
 } from '../../../utils/formatters'
 import Button from '../../ui/Button'
+
+function formatSignedRupiah(amount) {
+  if (amount === null || amount === undefined) {
+    return '—'
+  }
+  const numeric = Number(amount)
+  if (!Number.isFinite(numeric)) {
+    return '—'
+  }
+  const rounded = roundHalfUp(numeric)
+  if (rounded > 0) {
+    return `+${formatRupiah(rounded)}`
+  }
+  if (rounded < 0) {
+    return formatRupiah(rounded)
+  }
+  return 'Rp0'
+}
 
 const SHRINKAGE_REASON_LABELS = {
   PENYUSUTAN_ALAMI: 'Penyusutan alami',
@@ -145,11 +164,24 @@ export default function BatchDetailModal({
   const phase1 = batch.monitoring_phase_1_outside
   const phase2 = batch.monitoring_phase_2_cold_storage
   const schedule = Array.isArray(batch.flash_sale_schedule)
-    ? batch.flash_sale_schedule
+    ? [...batch.flash_sale_schedule].sort(
+        (a, b) => Number(b.max_hours) - Number(a.max_hours)
+      )
     : []
   const isExport = isExportBatch(batch)
   const isPendingAlloc = batch.status === 'MENUNGGU_KEPUTUSAN_ALOKASI'
+  const isManualPrice = batch.price_source === 'MANUAL'
   const canRecordOfflineSale = canRecordOfflineSaleForBatch(batch)
+  const hasUpperBound =
+    batch.upper_bound_price_per_kg !== null &&
+    batch.upper_bound_price_per_kg !== undefined &&
+    Number.isFinite(Number(batch.upper_bound_price_per_kg))
+  const hasHubMargin =
+    batch.hub_net_margin_per_kg !== null &&
+    batch.hub_net_margin_per_kg !== undefined &&
+    Number.isFinite(Number(batch.hub_net_margin_per_kg))
+  const hubMargin = hasHubMargin ? Number(batch.hub_net_margin_per_kg) : null
+  const isNegativeMargin = hubMargin !== null && hubMargin < 0
 
   const totalKg = Number(batch.weight_kg || 0)
   const availableKg = Number(batch.available_kg || 0)
@@ -270,15 +302,61 @@ export default function BatchDetailModal({
         </section>
 
         {/* Kartu 2: Harga dan jadwal flash sale */}
-        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3">
-          <h2 className="text-[16px] font-semibold text-[#141A21]">
-            Harga dan jadwal flash sale
-          </h2>
+        <section className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[16px] font-semibold text-[#141A21]">
+              Harga dan jadwal flash sale
+            </h2>
+            {!isExport && isManualPrice ? (
+              <span className="inline-flex items-center rounded-md bg-[#EFF1F4] px-2.5 py-0.5 text-[11px] font-semibold text-[#44474B] shrink-0">
+                Harga Manual
+              </span>
+            ) : null}
+          </div>
 
           {isExport ? (
-            <p className="text-[13px] text-[#44474B]">
-              Batch ekspor tidak dijual lewat katalog.
-            </p>
+            <div className="space-y-3">
+              <p className="text-[13px] text-[#44474B]">
+                Batch ekspor tidak dijual lewat katalog.
+              </p>
+              <dl className="space-y-2 text-[13.5px]">
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-[#44474B]">Harga ekspor</dt>
+                  <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                    {formatRupiah(batch.recommended_price_per_kg)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-[#44474B]">Harga dasar petani</dt>
+                  <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                    {formatRupiah(batch.floor_price_per_kg)}
+                  </dd>
+                </div>
+                {hubMargin !== null ? (
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-[#44474B]">
+                      Proyeksi margin kas / kg setoran
+                    </dt>
+                    <dd
+                      className={[
+                        'font-mono font-semibold shrink-0',
+                        isNegativeMargin
+                          ? 'text-[#AE2D3F]'
+                          : hubMargin > 0
+                            ? 'text-[#1E7E34]'
+                            : 'text-[#141A21]',
+                      ].join(' ')}
+                    >
+                      {formatSignedRupiah(hubMargin)}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              <p className="text-[12px] leading-relaxed text-[#44474B]">
+                Margin ekspor dihitung dari harga ekspor dikurangi harga dasar
+                petani dan estimasi biaya logistik.
+              </p>
+            </div>
           ) : (
             <>
               <dl className="space-y-2.5 text-[13.5px]">
@@ -294,31 +372,94 @@ export default function BatchDetailModal({
                     {formatRupiah(batch.recommended_price_per_kg)}
                   </dd>
                 </div>
+                {hasUpperBound ? (
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-[#44474B]">Harga aman minimum</dt>
+                    <dd className="font-mono font-semibold text-[#004E5E] shrink-0">
+                      {formatRupiah(batch.upper_bound_price_per_kg)}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-4">
                   <dt className="text-[#44474B]">Harga dasar petani</dt>
                   <dd className="font-mono font-semibold text-[#141A21] shrink-0">
                     {formatRupiah(batch.floor_price_per_kg)}
                   </dd>
                 </div>
-
-                {schedule.map((tier) => (
+                {hubMargin !== null ? (
                   <div
-                    key={tier.max_hours}
-                    className="flex items-center justify-between gap-4"
+                    title="Proyeksi margin kas kelompok per kg setoran setelah hak petani penuh, biaya logistik/operasional/simpan, dan prakiraan porsi flash sale serta susut."
+                    className="flex items-center justify-between gap-4 pt-1 border-t border-[#EFF1F4]"
                   >
                     <dt className="text-[#44474B]">
-                      ≤ {tier.max_hours} jam · {tier.discount_percent}%
+                      Proyeksi margin kas / kg setoran
                     </dt>
-                    <dd className="font-mono font-semibold text-[#141A21] shrink-0">
-                      {formatRupiah(tier.price_per_kg)}
-                      {tier.is_at_floor_price ? ' (harga dasar)' : ''}
+                    <dd
+                      className={[
+                        'font-mono font-semibold shrink-0',
+                        isNegativeMargin
+                          ? 'text-[#AE2D3F]'
+                          : hubMargin > 0
+                            ? 'text-[#1E7E34]'
+                            : 'text-[#141A21]',
+                      ].join(' ')}
+                    >
+                      {formatSignedRupiah(hubMargin)}
                     </dd>
                   </div>
-                ))}
+                ) : null}
               </dl>
 
-              <p className="text-[12px] text-[#44474B] pt-1">
-                Disetujui petani sekali di muka.
+              {isNegativeMargin ? (
+                <div className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3.5 py-2.5 flex items-start gap-2 text-[12px] font-medium text-[#78350F] leading-snug">
+                  <AlertTriangle
+                    aria-hidden="true"
+                    className="w-4 h-4 shrink-0 text-[#B45309] mt-0.5"
+                  />
+                  <span>
+                    Proyeksi margin kas hub negatif (
+                    {formatSignedRupiah(hubMargin)} / kg setoran) setelah
+                    memperhitungkan hak petani penuh, biaya, dan prakiraan susut
+                    atau diskon flash sale.
+                  </span>
+                </div>
+              ) : (
+                <p className="text-[12px] leading-relaxed text-[#44474B]">
+                  Proyeksi margin kas per kg setoran memperhitungkan hak petani
+                  penuh untuk seluruh setoran, biaya logistik/operasional/simpan,
+                  serta prakiraan porsi flash sale dan susut.
+                </p>
+              )}
+
+              {schedule.length > 0 ? (
+                <div className="pt-2 border-t border-[#EFF1F4] space-y-2">
+                  <h3 className="text-[12.5px] font-semibold text-[#141A21]">
+                    Jadwal flash sale otomatis ({schedule.length} tier)
+                  </h3>
+                  <dl className="space-y-2 text-[13px]">
+                    {schedule.map((tier) => (
+                      <div
+                        key={tier.max_hours}
+                        className="flex items-center justify-between gap-4"
+                      >
+                        <dt className="text-[#44474B]">
+                          ≤ {tier.max_hours} jam · diskon{' '}
+                          {tier.discount_percent}%
+                        </dt>
+                        <dd className="font-mono font-semibold text-[#141A21] shrink-0">
+                          {formatRupiah(tier.price_per_kg)}
+                          {tier.is_at_floor_price ? ' (harga dasar)' : ''}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ) : null}
+
+              <p className="text-[12px] leading-relaxed text-[#44474B]">
+                {isManualPrice
+                  ? 'Harga manual aktif: harga jual bersifat tetap dan tidak turun otomatis mengikuti jadwal flash sale. Hak petani tetap dibayar sebesar harga dasar untuk seluruh setoran.'
+                  : 'Diskon tidak pernah di bawah harga dasar. Hak petani tetap dibayar sebesar harga dasar untuk seluruh setoran tanpa perlu konfirmasi ulang.'}
               </p>
             </>
           )}

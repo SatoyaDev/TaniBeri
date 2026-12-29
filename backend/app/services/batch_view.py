@@ -6,7 +6,7 @@
 * ``is_sellable`` (ekspor): serah armada masih terkejar dan ``sisa saat serah >= minimum``;
   tanpa lead time dan tanpa susut transit (tujuannya titik serah, bukan pembeli). Aturannya
   ada di ``domain.is_export_feasible``.
-* ``hub_net_margin = harga_jual - floor - biaya`` (BR-09).
+* ``hub_net_margin`` = proyeksi margin kas per kg setoran pada harga final (BR-09).
 """
 
 from datetime import datetime, timedelta
@@ -20,7 +20,7 @@ from app.domain.allocation import (
     pickup_deadline_to_cold_storage,
     pickup_deadline_to_export,
 )
-from app.domain.pricing import hub_net_margin, recommend_price
+from app.domain.pricing import hub_net_margin, margin_projection, recommend_price
 from app.domain.shelf_life import (
     categorize,
     hours_between,
@@ -34,6 +34,7 @@ from app.models.enums import (
     BatchStatus,
     LocationType,
     MaturityLevel,
+    PriceSource,
     StorageRoute,
 )
 from app.schemas.batch import BatchOut, Phase1Out, Phase2Out
@@ -112,6 +113,21 @@ def _advisory(batch: Batch, now: datetime) -> tuple[str | None, str | None]:
     )
 
 
+def _hub_margin(batch: Batch) -> int:
+    """BR-09: proyeksi per kg setoran pada harga final; ekspor memakai selisih sederhana."""
+    if batch.storage_route == StorageRoute.EKSPOR:
+        return hub_net_margin(
+            batch.recommended_price_per_kg,
+            batch.floor_price_per_kg,
+            batch.estimated_logistics_and_storage_cost_per_kg,
+        )
+    manual = batch.price_source == PriceSource.MANUAL or batch.normal_price_per_kg is None
+    price = batch.recommended_price_per_kg if manual else batch.normal_price_per_kg
+    cfg = load_domain_config().pricing
+    projection = margin_projection(price, batch.floor_price_per_kg, cfg, fixed_price=manual)
+    return projection.expected_per_kg
+
+
 def to_out(batch: Batch, ambient_temp_c: float) -> BatchOut:
     """Membentuk respons ``Batch`` lengkap (kontrak §5.1)."""
     cfg = load_domain_config()
@@ -143,11 +159,7 @@ def to_out(batch: Batch, ambient_temp_c: float) -> BatchOut:
         upper_bound_price_per_kg=recommend_price(
             batch.grade, batch.floor_price_per_kg, cfg.pricing
         ).recommended_price_per_kg,
-        hub_net_margin_per_kg=hub_net_margin(
-            batch.recommended_price_per_kg,
-            batch.floor_price_per_kg,
-            batch.estimated_logistics_and_storage_cost_per_kg,
-        ),
+        hub_net_margin_per_kg=_hub_margin(batch),
         is_at_floor_price=batch.recommended_price_per_kg == batch.floor_price_per_kg,
         monitoring_phase_1_outside=phase_1,
         monitoring_phase_2_cold_storage=phase_2,

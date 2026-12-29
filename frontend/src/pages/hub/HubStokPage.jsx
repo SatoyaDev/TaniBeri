@@ -635,9 +635,16 @@ export default function HubStokPage() {
                       <div className="pt-3 border-t border-[#EFF1F4] space-y-2.5">
                         <div className="flex items-end justify-between gap-2">
                           <div>
-                            <p className="text-[11.5px] text-[#44474B]">
-                              Harga jual
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-[11.5px] text-[#44474B]">
+                                Harga jual
+                              </p>
+                              {batch.price_source === 'MANUAL' ? (
+                                <span className="inline-flex items-center rounded bg-[#EFF1F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#44474B]">
+                                  Manual
+                                </span>
+                              ) : null}
+                            </div>
                             <p className="text-[18px] font-bold text-[#141A21] leading-tight tracking-tight">
                               {formatRupiah(batch.recommended_price_per_kg)} /
                               kg
@@ -657,19 +664,36 @@ export default function HubStokPage() {
                         </div>
 
                         {isNegativeMargin ? (
-                          <div className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3 py-2 flex items-center gap-1.5 text-[12px] font-medium text-[#78350F]">
+                          <div
+                            title="Proyeksi margin kas kelompok per kg setoran setelah hak petani penuh, biaya, serta prakiraan porsi flash sale dan susut."
+                            className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3 py-2 flex items-start gap-1.5 text-[12px] font-medium text-[#78350F] leading-snug"
+                          >
                             <AlertTriangle
                               aria-hidden="true"
-                              className="w-3.5 h-3.5 shrink-0 text-[#B45309]"
+                              className="w-3.5 h-3.5 shrink-0 text-[#B45309] mt-0.5"
                             />
                             <span>
-                              Peringatan: Margin hub negatif:{' '}
-                              {formatRupiah(netMargin)}/kg
+                              Proyeksi margin kas negatif:{' '}
+                              <span className="font-mono font-semibold">
+                                {formatRupiah(netMargin)}
+                              </span>{' '}
+                              / kg setoran
                             </span>
                           </div>
                         ) : (
-                          <div className="rounded-lg bg-[#EFF1F4] px-3 py-2 text-[12.5px] text-[#141A21]">
-                            Margin hub: {formatRupiah(netMargin)} / kg
+                          <div
+                            title="Proyeksi margin kas kelompok per kg setoran setelah hak petani penuh, biaya, serta prakiraan porsi flash sale dan susut."
+                            className="rounded-lg bg-[#EFF1F4] px-3 py-2 text-[12px] text-[#141A21] leading-snug"
+                          >
+                            <span className="text-[#44474B]">
+                              Proyeksi margin kas:
+                            </span>{' '}
+                            <span className="font-mono font-semibold text-[#141A21]">
+                              {netMargin > 0
+                                ? `+${formatRupiah(netMargin)}`
+                                : formatRupiah(netMargin)}
+                            </span>{' '}
+                            <span className="text-[#44474B]">/ kg setoran</span>
                           </div>
                         )}
                       </div>

@@ -1623,7 +1623,8 @@
           },
           "farmer_price_confirmed": {
             "type": "boolean",
-            "title": "Farmer Price Confirmed"
+            "title": "Farmer Price Confirmed",
+            "default": true
           },
           "farmer_price_confirmation_notes": {
             "anyOf": [
@@ -1670,8 +1671,7 @@
           "grade",
           "maturity_level",
           "production_cost_per_kg",
-          "farmer_margin_per_kg",
-          "farmer_price_confirmed"
+          "farmer_margin_per_kg"
         ],
         "title": "BatchCreateIn"
       },
@@ -2173,9 +2173,39 @@
             "type": "integer",
             "title": "C Operasional Per Kg"
           },
+          "c_cold_storage_per_kg": {
+            "type": "integer",
+            "title": "C Cold Storage Per Kg"
+          },
+          "average_storage_days": {
+            "type": "number",
+            "title": "Average Storage Days"
+          },
           "escalation_steps": {
             "type": "integer",
             "title": "Escalation Steps"
+          },
+          "break_even_price_per_kg": {
+            "type": "integer",
+            "title": "Break Even Price Per Kg"
+          },
+          "discount_safe_price_per_kg": {
+            "type": "integer",
+            "title": "Discount Safe Price Per Kg"
+          },
+          "premium_share_history": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Premium Share History"
+          },
+          "susut_share_history": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Susut Share History"
           }
         },
         "type": "object",
@@ -2188,7 +2218,13 @@
           "p_flash_price_per_kg",
           "c_logistik_per_kg",
           "c_operasional_per_kg",
-          "escalation_steps"
+          "c_cold_storage_per_kg",
+          "average_storage_days",
+          "escalation_steps",
+          "break_even_price_per_kg",
+          "discount_safe_price_per_kg",
+          "premium_share_history",
+          "susut_share_history"
         ],
         "title": "BreakdownOut"
       },
@@ -2741,6 +2777,14 @@
             "type": "integer",
             "title": "Farmer Payable Total"
           },
+          "farmer_payable_unsold": {
+            "type": "integer",
+            "title": "Farmer Payable Unsold"
+          },
+          "revenue_unrecorded_kg": {
+            "type": "number",
+            "title": "Revenue Unrecorded Kg"
+          },
           "kas_kelompok_tani": {
             "$ref": "#/components/schemas/KasOut"
           },
@@ -2820,6 +2864,8 @@
           "food_loss_avoided_kg",
           "gross_revenue",
           "farmer_payable_total",
+          "farmer_payable_unsold",
+          "revenue_unrecorded_kg",
           "kas_kelompok_tani",
           "kas_per_kg_potential",
           "avg_farmer_price_per_kg",
@@ -3661,9 +3707,21 @@
             "type": "integer",
             "title": "Recommended Price Per Kg"
           },
+          "minimum_safe_price_per_kg": {
+            "type": "integer",
+            "title": "Minimum Safe Price Per Kg"
+          },
           "final_price_per_kg": {
             "type": "integer",
             "title": "Final Price Per Kg"
+          },
+          "expected_margin_per_kg": {
+            "type": "integer",
+            "title": "Expected Margin Per Kg"
+          },
+          "worst_margin_per_kg": {
+            "type": "integer",
+            "title": "Worst Margin Per Kg"
           },
           "is_feasible": {
             "type": "boolean",
@@ -3716,7 +3774,10 @@
           "floor_price_per_kg",
           "market_reference_price_per_kg",
           "recommended_price_per_kg",
+          "minimum_safe_price_per_kg",
           "final_price_per_kg",
+          "expected_margin_per_kg",
+          "worst_margin_per_kg",
           "is_feasible",
           "breakdown",
           "flash_sale_schedule",
@@ -3736,13 +3797,13 @@
           },
           "farmer_price_confirmed": {
             "type": "boolean",
-            "title": "Farmer Price Confirmed"
+            "title": "Farmer Price Confirmed",
+            "default": true
           }
         },
         "type": "object",
         "required": [
-          "price_per_kg",
-          "farmer_price_confirmed"
+          "price_per_kg"
         ],
         "title": "PriceUpdateIn"
       },
@@ -4158,6 +4219,10 @@
             "type": "string",
             "title": "Grade"
           },
+          "intake_kg": {
+            "type": "number",
+            "title": "Intake Kg"
+          },
           "sold_kg": {
             "type": "number",
             "title": "Sold Kg"
@@ -4175,6 +4240,7 @@
         "required": [
           "batch_id",
           "grade",
+          "intake_kg",
           "sold_kg",
           "floor_price_per_kg",
           "amount"

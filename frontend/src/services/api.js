@@ -55,15 +55,16 @@ const DOMAIN_PARAMS = {
     A: 48000,
     B: 36000,
   },
+  cold_storage_fee_per_kg_per_day: 2000,
+  average_storage_days: 1,
   p_flash_reference_discount_percent: 30,
-  p_premium: 0.5976,
   p_susut: 0.1,
   c_logistik_per_kg: 5000,
   c_operasional_per_kg: 1500,
-  price_escalation_step_percent: 5,
-  price_escalation_max_iterations: 20,
+  forecast_alpha: 0.3,
+  premium_share_history: [0.55, 0.62, 0.58, 0.65, 0.6],
+  susut_share_history: [0.1, 0.1, 0.1, 0.1, 0.1],
   flash_sale_tiers: [
-    { max_hours: 24, discount_percent: 40 },
     { max_hours: 48, discount_percent: 30 },
     { max_hours: 96, discount_percent: 20 },
   ],
@@ -73,7 +74,10 @@ const DOMAIN_PARAMS = {
     SIAP_EKSPOR: ['EKSPOR', 'COLD_STORAGE'],
   },
   baseline_food_loss_rate_percent: 25.0,
-  baseline_farmer_price_per_kg: 30000,
+  baseline_farmer_price_per_kg: {
+    A: 30000,
+    B: 24000,
+  },
   cold_storage_warning_percent: 80,
 }
 
@@ -620,21 +624,108 @@ function getCategoryByShelfLife(hours) {
 
 // BR-21: jadwal harga flash sale dihitung sekali di muka dan tidak pernah di bawah floor
 function buildFlashSaleSchedule(normalPrice, floorPrice) {
-  return DOMAIN_PARAMS.flash_sale_tiers.map((tier) => {
-    const rawDiscounted = roundHalfUp(
-      normalPrice * (1 - tier.discount_percent / 100)
-    )
-    const clampedPrice = Math.max(rawDiscounted, floorPrice)
-    return {
-      max_hours: tier.max_hours,
-      discount_percent: tier.discount_percent,
-      price_per_kg: clampedPrice,
-      is_at_floor_price: rawDiscounted <= floorPrice,
-    }
-  })
+  return [...DOMAIN_PARAMS.flash_sale_tiers]
+    .sort((a, b) => a.max_hours - b.max_hours)
+    .map((tier) => {
+      const rawDiscounted = roundHalfUp(
+        normalPrice * (1 - tier.discount_percent / 100)
+      )
+      const clampedPrice = Math.max(rawDiscounted, floorPrice)
+      return {
+        max_hours: tier.max_hours,
+        discount_percent: tier.discount_percent,
+        price_per_kg: clampedPrice,
+        is_at_floor_price: clampedPrice === floorPrice,
+      }
+    })
 }
 
-// BR-18: rumus harga rekomendasi dengan eskalasi bertahap jika di bawah floor
+// Simple exponential smoothing (BR-18), dibulatkan 4 desimal (ROUND_HALF_UP)
+function forecastShareSes(history, alpha) {
+  if (!Array.isArray(history) || history.length === 0) {
+    return 0
+  }
+  let smoothed = Number(history[0])
+  for (let i = 1; i < history.length; i += 1) {
+    smoothed = alpha * Number(history[i]) + (1 - alpha) * smoothed
+  }
+  return roundHalfUp(smoothed * 10000) / 10000
+}
+
+// Helper bersama BR-18 & BR-09 agar price-preview dan batch_view memakai rumus identik
+function getPricingSharesAndCosts(floorPrice) {
+  const alpha = DOMAIN_PARAMS.forecast_alpha
+  const premiumHistory = [...DOMAIN_PARAMS.premium_share_history]
+  const susutHistory = [...DOMAIN_PARAMS.susut_share_history]
+
+  const pPremium = forecastShareSes(premiumHistory, alpha)
+  const pSusut =
+    susutHistory.length > 0
+      ? forecastShareSes(susutHistory, alpha)
+      : DOMAIN_PARAMS.p_susut
+  const pFlash = roundHalfUp((1 - pPremium - pSusut) * 10000) / 10000
+
+  const cLog = DOMAIN_PARAMS.c_logistik_per_kg
+  const cOps = DOMAIN_PARAMS.c_operasional_per_kg
+  const avgStorageDays = Number(DOMAIN_PARAMS.average_storage_days)
+  const cColdStorage = roundHalfUp(
+    DOMAIN_PARAMS.cold_storage_fee_per_kg_per_day * avgStorageDays
+  )
+  const overhead = cLog + cOps + cColdStorage
+  const soldShare = pPremium + pFlash
+  const costsPerKg = floorPrice + overhead * soldShare
+
+  const deepestDiscount = Math.max(
+    ...DOMAIN_PARAMS.flash_sale_tiers.map((t) => Number(t.discount_percent))
+  )
+  const deepestFactor = 1 - deepestDiscount / 100
+
+  return {
+    premiumHistory,
+    susutHistory,
+    pPremium,
+    pSusut,
+    pFlash,
+    cLog,
+    cOps,
+    avgStorageDays,
+    cColdStorage,
+    soldShare,
+    costsPerKg,
+    deepestFactor,
+  }
+}
+
+function computeMinimumSafePrice(floorPrice) {
+  const { pPremium, pFlash, costsPerKg, deepestFactor } =
+    getPricingSharesAndCosts(floorPrice)
+  const breakEvenPrice = roundHalfUp(
+    costsPerKg / (pPremium + deepestFactor * pFlash)
+  )
+  const discountSafePrice = roundHalfUp(floorPrice / deepestFactor)
+  return {
+    breakEvenPrice,
+    discountSafePrice,
+    minimumSafePrice: Math.max(breakEvenPrice, discountSafePrice),
+  }
+}
+
+function computeMarginProjection(pricePerKg, floorPrice, fixedPrice = false) {
+  const { pPremium, pFlash, soldShare, costsPerKg, deepestFactor } =
+    getPricingSharesAndCosts(floorPrice)
+  const factor = fixedPrice ? 1 : deepestFactor
+  const flashPrice = Math.max(pricePerKg * factor, floorPrice)
+  const expectedPerKg = roundHalfUp(
+    pPremium * pricePerKg + pFlash * flashPrice - costsPerKg
+  )
+  const worstPerKg = roundHalfUp(soldShare * flashPrice - costsPerKg)
+  return {
+    expected_per_kg: expectedPerKg,
+    worst_per_kg: worstPerKg,
+  }
+}
+
+// BR-18 & BR-09: harga aman minimum, proyeksi margin kas per kg setoran, dan jadwal flash sale
 function computePricePreviewInternal(payload) {
   const grade = payload?.grade
   const prodCost = Number(payload?.production_cost_per_kg)
@@ -674,49 +765,37 @@ function computePricePreviewInternal(payload) {
 
   const floorPrice = prodCost + farmerMargin
   const marketRef = DOMAIN_PARAMS.market_reference_price_per_kg[grade]
-  const pPremium = DOMAIN_PARAMS.p_premium
-  const pSusut = DOMAIN_PARAMS.p_susut
-  const pFlash = Number((1 - pPremium - pSusut).toFixed(4))
-  const cLog = DOMAIN_PARAMS.c_logistik_per_kg
-  const cOps = DOMAIN_PARAMS.c_operasional_per_kg
-  const flashDisc = DOMAIN_PARAMS.p_flash_reference_discount_percent
+  const {
+    premiumHistory,
+    susutHistory,
+    pPremium,
+    pSusut,
+    pFlash,
+    cLog,
+    cOps,
+    avgStorageDays,
+    cColdStorage,
+  } = getPricingSharesAndCosts(floorPrice)
 
-  let adjustedMarket = marketRef
-  let escalationSteps = 0
-  let pFlashPrice = roundHalfUp(adjustedMarket * (1 - flashDisc / 100))
-  let upperBound = roundHalfUp(
-    adjustedMarket * pPremium + pFlashPrice * pFlash - cLog - cOps
-  )
+  const { breakEvenPrice, discountSafePrice, minimumSafePrice } =
+    computeMinimumSafePrice(floorPrice)
+  const isFeasible = minimumSafePrice <= marketRef
 
-  while (
-    upperBound < floorPrice &&
-    escalationSteps < DOMAIN_PARAMS.price_escalation_max_iterations
-  ) {
-    escalationSteps += 1
-    adjustedMarket = roundHalfUp(
-      adjustedMarket * (1 + DOMAIN_PARAMS.price_escalation_step_percent / 100)
-    )
-    pFlashPrice = roundHalfUp(adjustedMarket * (1 - flashDisc / 100))
-    upperBound = roundHalfUp(
-      adjustedMarket * pPremium + pFlashPrice * pFlash - cLog - cOps
-    )
-  }
+  const flashRefDisc = DOMAIN_PARAMS.p_flash_reference_discount_percent
+  const pFlashPrice = roundHalfUp(marketRef * (1 - flashRefDisc / 100))
 
-  const isFeasible = upperBound >= floorPrice
-  const recommendedPrice = isFeasible ? upperBound : floorPrice
   const warnings = []
-
-  if (!isFeasible) {
+  if (minimumSafePrice > marketRef) {
     warnings.push(
-      `Harga pasar acuan belum menutup harga dasar petani (${formatRupiah(
-        floorPrice
-      )}); rekomendasi ditahan di harga dasar.`
+      `Harga aman minimum ${formatRupiah(
+        minimumSafePrice
+      )} lebih tinggi daripada harga pasar ${formatRupiah(
+        marketRef
+      )}; stroberi mungkin sulit laku.`
     )
   }
 
-  const finalPrice = hasFinalPrice
-    ? finalPriceInput
-    : Math.max(recommendedPrice, floorPrice)
+  const finalPrice = hasFinalPrice ? finalPriceInput : minimumSafePrice
 
   if (finalPrice < floorPrice) {
     throw createApiError(
@@ -727,13 +806,19 @@ function computePricePreviewInternal(payload) {
     )
   }
 
-  if (finalPrice > recommendedPrice) {
+  if (finalPrice < minimumSafePrice) {
     warnings.push(
       `Harga final ${formatRupiah(
         finalPrice
-      )} berada di atas rekomendasi ${formatRupiah(recommendedPrice)}.`
+      )} di bawah harga aman minimum ${formatRupiah(
+        minimumSafePrice
+      )}; hub berpotensi rugi.`
     )
   }
+
+  const margin = computeMarginProjection(finalPrice, floorPrice, false)
+  const expectedMargin = margin.expected_per_kg
+  const worstMargin = margin.worst_per_kg
 
   const flashSaleSchedule = buildFlashSaleSchedule(finalPrice, floorPrice)
   const farmerName = String(payload?.farmer_name || '').trim()
@@ -742,12 +827,18 @@ function computePricePreviewInternal(payload) {
   let farmerWaDraft = null
   let farmerWaUrl = null
   if (farmerPhone) {
-    const greeting = farmerName ? `Halo Pak/Ibu ${farmerName}` : 'Halo Bapak/Ibu'
+    const greeting = farmerName
+      ? `Halo Bapak/Ibu ${farmerName}`
+      : 'Halo Bapak/Ibu'
+    const discountsText = [...flashSaleSchedule]
+      .sort((a, b) => a.discount_percent - b.discount_percent)
+      .map((tier) => `${tier.discount_percent}%`)
+      .join(' / ')
     farmerWaDraft = `${greeting}, untuk stroberi Grade ${grade}: harga dasar ${formatRupiah(
       floorPrice
-    )}/kg, harga jual ${formatRupiah(
+    )}/kg dibayarkan untuk seluruh setoran. Harga jual ${formatRupiah(
       finalPrice
-    )}/kg, diskon flash sale bertahap menyusul sisa umur simpan (20% / 30% / 40%, tidak pernah di bawah harga dasar). Apakah Bapak/Ibu setuju?`
+    )}/kg, diskon flash sale bertahap menyusul sisa umur simpan (${discountsText}, tidak pernah di bawah harga dasar).`
     farmerWaUrl = buildWhatsAppUrl(farmerPhone, farmerWaDraft)
   }
 
@@ -755,19 +846,28 @@ function computePricePreviewInternal(payload) {
     grade,
     floor_price_per_kg: floorPrice,
     market_reference_price_per_kg: marketRef,
-    recommended_price_per_kg: recommendedPrice,
+    recommended_price_per_kg: minimumSafePrice,
+    minimum_safe_price_per_kg: minimumSafePrice,
     final_price_per_kg: finalPrice,
+    expected_margin_per_kg: expectedMargin,
+    worst_margin_per_kg: worstMargin,
     is_feasible: isFeasible,
     breakdown: {
       forecast_method: 'SIMPLE_EXPONENTIAL_SMOOTHING',
       p_premium: pPremium,
       p_flash: pFlash,
       p_susut: pSusut,
-      adjusted_market_price_per_kg: adjustedMarket,
+      adjusted_market_price_per_kg: marketRef,
       p_flash_price_per_kg: pFlashPrice,
       c_logistik_per_kg: cLog,
       c_operasional_per_kg: cOps,
-      escalation_steps: escalationSteps,
+      c_cold_storage_per_kg: cColdStorage,
+      average_storage_days: avgStorageDays,
+      escalation_steps: 0,
+      break_even_price_per_kg: breakEvenPrice,
+      discount_safe_price_per_kg: discountSafePrice,
+      premium_share_history: premiumHistory,
+      susut_share_history: susutHistory,
     },
     flash_sale_schedule: flashSaleSchedule,
     warnings,
@@ -795,14 +895,18 @@ function getEffectiveFlashSalePrice(batch) {
   return Math.max(matched.price_per_kg, batch.floor_price_per_kg)
 }
 
-// BR-01, BR-02, BR-09, BR-21
+// BR-01, BR-02, BR-09, BR-18, BR-21
 function recalculateBatchFinancials(batch) {
+  batch.upper_bound_price_per_kg = computeMinimumSafePrice(
+    batch.floor_price_per_kg
+  ).minimumSafePrice
+
   if (batch.storage_route === 'EKSPOR') {
     batch.category = null
     batch.remaining_shelf_life_hours = null
     batch.flash_sale_price_per_kg = null
     batch.is_at_floor_price =
-      batch.recommended_price_per_kg <= batch.floor_price_per_kg
+      batch.recommended_price_per_kg === batch.floor_price_per_kg
     batch.hub_net_margin_per_kg =
       batch.recommended_price_per_kg -
       batch.floor_price_per_kg -
@@ -833,10 +937,19 @@ function recalculateBatchFinancials(batch) {
 
   batch.is_at_floor_price =
     batch.recommended_price_per_kg === batch.floor_price_per_kg
-  batch.hub_net_margin_per_kg =
-    batch.recommended_price_per_kg -
-    batch.floor_price_per_kg -
-    batch.estimated_logistics_and_storage_cost_per_kg
+
+  const isManual =
+    batch.price_source === 'MANUAL' ||
+    batch.normal_price_per_kg === null ||
+    batch.normal_price_per_kg === undefined
+  const marginRefPrice = isManual
+    ? batch.recommended_price_per_kg
+    : batch.normal_price_per_kg
+  batch.hub_net_margin_per_kg = computeMarginProjection(
+    marginRefPrice,
+    batch.floor_price_per_kg,
+    isManual
+  ).expected_per_kg
 }
 
 function projectRemainingShelfLifeAt(batch, targetIso) {
@@ -2760,12 +2873,7 @@ export async function createBatch(payload) {
     )
   }
 
-  if (payload?.farmer_price_confirmed === undefined) {
-    throw createApiError('Konfirmasi harga petani (farmer_price_confirmed) wajib diisi.', 422)
-  }
-  if (payload.farmer_price_confirmed !== true) {
-    throw createApiError('Harga belum dikonfirmasi petani.', 400)
-  }
+  // BR-21 (Rev. 29 Des): farmer_price_confirmed bersifat opsional dan diabaikan
 
   const todayStr = getWitaDateOnly(getSimNow())
   const exportHandoverDate = payload?.export_handover_date || null
@@ -3024,15 +3132,7 @@ export async function updateBatchPrice(batchId, payload) {
     throw createApiError(disabledReason, 400)
   }
 
-  if (body.farmer_price_confirmed === undefined) {
-    throw createApiError(
-      'Konfirmasi perubahan harga petani (farmer_price_confirmed) wajib diisi.',
-      422
-    )
-  }
-  if (body.farmer_price_confirmed !== true) {
-    throw createApiError('Perubahan harga belum dikonfirmasi petani.', 400)
-  }
+  // BR-21 (Rev. 29 Des): farmer_price_confirmed opsional dan diabaikan
 
   const nextPrice = Number(body.price_per_kg)
   if (!Number.isInteger(nextPrice) || nextPrice <= 0) {
@@ -4740,7 +4840,7 @@ export async function cancelOrder(orderId, reasonInput) {
 
 // ==================== 6.5 NOTA PETANI, KAS KELOMPOK & DAMPAK (BR-27) ====================
 
-function buildFarmerStatementsInternal(farmerNameFilter = null) {
+function computeSoldKgByBatchInternal() {
   const completedOrders = mockState.orders.filter(
     (o) => o.delivery_status === 'SELESAI'
   )
@@ -4748,16 +4848,43 @@ function buildFarmerStatementsInternal(farmerNameFilter = null) {
   // Hitung kg terjual online per batch dari pesanan SELESAI (alokasi sudah memuat actual_kg pasca-reweigh)
   const soldKgByBatch = new Map()
   completedOrders.forEach((order) => {
-    order.items.forEach((item) => {
+    ;(order.items || []).forEach((item) => {
       ;(item.allocations || []).forEach((al) => {
         const prev = soldKgByBatch.get(al.batch_id) || 0
         soldKgByBatch.set(al.batch_id, roundKg(prev + Number(al.qty_kg || 0)))
       })
     })
   })
+  return soldKgByBatch
+}
+
+function getBatchCurrentRemainingHours(batch) {
+  if (
+    batch.remaining_shelf_life_hours !== null &&
+    batch.remaining_shelf_life_hours !== undefined
+  ) {
+    return Number(batch.remaining_shelf_life_hours)
+  }
+  const phase1Hours =
+    batch.monitoring_phase_1_outside?.estimated_shelf_life_after_phase_1_hours
+  if (phase1Hours !== null && phase1Hours !== undefined) {
+    return Number(phase1Hours)
+  }
+  if (batch.storage_route === 'EKSPOR') {
+    return DOMAIN_PARAMS.initial_shelf_life_hours.SIAP_EKSPOR
+  }
+  return 0
+}
+
+function buildFarmerStatementsInternal(farmerNameFilter = null) {
+  const soldKgByBatch = computeSoldKgByBatchInternal()
+
+  const sortedBatches = [...mockState.batches].sort((a, b) =>
+    String(a.batch_id || '').localeCompare(String(b.batch_id || ''))
+  )
 
   const farmerMap = new Map()
-  mockState.batches.forEach((batch) => {
+  sortedBatches.forEach((batch) => {
     if (!farmerMap.has(batch.farmer_name)) {
       farmerMap.set(batch.farmer_name, {
         farmer_name: batch.farmer_name,
@@ -4766,32 +4893,34 @@ function buildFarmerStatementsInternal(farmerNameFilter = null) {
         total_shrinkage_kg: 0.0,
         farmer_payable_amount: 0,
         lines: [],
-        note: 'Estimasi berdasarkan data simulasi. Hanya penjualan online pada pesanan SELESAI.',
+        note: 'Estimasi berdasarkan data simulasi. Harga dasar dibayar untuk seluruh setoran.',
       })
     }
 
     const entry = farmerMap.get(batch.farmer_name)
-    entry.intake_kg = roundKg(entry.intake_kg + batch.weight_kg)
-    entry.total_shrinkage_kg = roundKg(
-      entry.total_shrinkage_kg + batch.total_shrinkage_kg
-    )
-
+    const batchIntakeKg = roundKg(batch.weight_kg)
     const batchSoldKg = soldKgByBatch.get(batch.batch_id) || 0.0
-    if (batchSoldKg > 0) {
-      const amount = roundHalfUp(batchSoldKg * batch.floor_price_per_kg)
-      entry.sold_kg = roundKg(entry.sold_kg + batchSoldKg)
-      entry.farmer_payable_amount += amount
-      entry.lines.push({
-        batch_id: batch.batch_id,
-        grade: batch.grade,
-        sold_kg: batchSoldKg,
-        floor_price_per_kg: batch.floor_price_per_kg,
-        amount,
-      })
-    }
+    const amount = roundHalfUp(batchIntakeKg * batch.floor_price_per_kg)
+
+    entry.intake_kg = roundKg(entry.intake_kg + batchIntakeKg)
+    entry.sold_kg = roundKg(entry.sold_kg + batchSoldKg)
+    entry.total_shrinkage_kg = roundKg(
+      entry.total_shrinkage_kg + Number(batch.total_shrinkage_kg || 0)
+    )
+    entry.farmer_payable_amount += amount
+    entry.lines.push({
+      batch_id: batch.batch_id,
+      grade: batch.grade,
+      intake_kg: batchIntakeKg,
+      sold_kg: batchSoldKg,
+      floor_price_per_kg: batch.floor_price_per_kg,
+      amount,
+    })
   })
 
-  let statements = Array.from(farmerMap.values())
+  let statements = Array.from(farmerMap.values()).sort((a, b) =>
+    String(a.farmer_name || '').localeCompare(String(b.farmer_name || ''))
+  )
   if (farmerNameFilter) {
     const keyword = String(farmerNameFilter).trim().toLowerCase()
     statements = statements.filter((s) =>
@@ -4823,6 +4952,7 @@ export async function getImpactSummary() {
   evaluateRunningTrips()
 
   const statements = buildFarmerStatementsInternal()
+  const soldKgByBatch = computeSoldKgByBatchInternal()
   const completedOrders = mockState.orders.filter(
     (o) => o.delivery_status === 'SELESAI'
   )
@@ -4831,52 +4961,121 @@ export async function getImpactSummary() {
   )
 
   const intakeKg = roundKg(
-    mockState.batches.reduce((sum, b) => sum + b.weight_kg, 0)
+    mockState.batches.reduce((sum, b) => sum + Number(b.weight_kg || 0), 0)
   )
   const soldKg = roundKg(
-    statements.reduce((sum, s) => sum + s.sold_kg, 0)
+    statements.reduce((sum, s) => sum + Number(s.sold_kg || 0), 0)
   )
   const totalShrinkageKg = roundKg(
-    mockState.batches.reduce((sum, b) => sum + b.total_shrinkage_kg, 0)
+    mockState.batches.reduce(
+      (sum, b) => sum + Number(b.total_shrinkage_kg || 0),
+      0
+    )
   )
   const totalOfflineSoldKg = roundKg(
-    mockState.batches.reduce((sum, b) => sum + b.total_offline_sold_kg, 0)
+    mockState.batches.reduce(
+      (sum, b) => sum + Number(b.total_offline_sold_kg || 0),
+      0
+    )
   )
 
-  const foodLossRate =
-    intakeKg > 0 ? round1((totalShrinkageKg / intakeKg) * 100) : 0.0
+  const rawLossRate = intakeKg > 0 ? (totalShrinkageKg / intakeKg) * 100 : 0.0
+  const foodLossRate = round1(rawLossRate)
   const baselineLossRate = DOMAIN_PARAMS.baseline_food_loss_rate_percent
   const foodLossAvoidedKg = Math.max(
     0.0,
-    round1((intakeKg * (baselineLossRate - foodLossRate)) / 100)
+    roundKg((intakeKg * (baselineLossRate - rawLossRate)) / 100)
   )
 
   const grossRevenue = completedOrders.reduce(
-    (sum, o) => sum + o.total_amount,
+    (sum, o) => sum + Number(o.total_amount || 0),
     0
   )
   const farmerPayableTotal = statements.reduce(
-    (sum, s) => sum + s.farmer_payable_amount,
+    (sum, s) => sum + Number(s.farmer_payable_amount || 0),
     0
   )
   const logisticsCostTotal = completedTrips.reduce(
-    (sum, r) => sum + (r.metrics?.total_cost || 0),
+    (sum, r) => sum + Number(r.metrics?.total_cost || 0),
     0
   )
-  const grossSurplus = grossRevenue - farmerPayableTotal
+
+  const exportedKgOf = (batch) =>
+    batch.current_location === 'ARMADA_EKSPOR'
+      ? roundKg(batch.available_kg || 0)
+      : 0.0
+
+  const goneKgOf = (batch) => {
+    const exported = exportedKgOf(batch)
+    const expired = getBatchCurrentRemainingHours(batch) <= 0 && exported <= 0
+    return roundKg(
+      Number(batch.total_shrinkage_kg || 0) +
+        Number(batch.total_offline_sold_kg || 0) +
+        exported +
+        (expired ? Number(batch.available_kg || 0) : 0)
+    )
+  }
+
+  const usedFarmerPayable = mockState.batches.reduce((sum, batch) => {
+    const batchSold = soldKgByBatch.get(batch.batch_id) || 0.0
+    const usedKg = roundKg(batchSold + goneKgOf(batch))
+    return sum + roundHalfUp(usedKg * batch.floor_price_per_kg)
+  }, 0)
+
+  const farmerPayableUnsold = farmerPayableTotal - usedFarmerPayable
+  const revenueUnrecordedKg = roundKg(
+    mockState.batches.reduce(
+      (sum, batch) =>
+        sum + Number(batch.total_offline_sold_kg || 0) + exportedKgOf(batch),
+      0
+    )
+  )
+
+  const grossSurplus = grossRevenue - usedFarmerPayable
   const netKas = grossSurplus - logisticsCostTotal
+
+  const carriedKg = roundKg(
+    completedTrips.reduce((tripSum, trip) => {
+      const stopTotal = (trip.stops || []).reduce((stopSum, stop) => {
+        const loadTotal = (stop.loads || []).reduce((cargoSum, cargo) => {
+          const qty =
+            cargo.actual_qty_kg !== null && cargo.actual_qty_kg !== undefined
+              ? Number(cargo.actual_qty_kg)
+              : Number(cargo.qty_kg || 0)
+          return cargoSum + qty
+        }, 0)
+        return stopSum + loadTotal
+      }, 0)
+      return tripSum + stopTotal
+    }, 0)
+  )
+
+  const baselinePrices = DOMAIN_PARAMS.baseline_farmer_price_per_kg
+  const weightsByGrade = { A: 0, B: 0 }
+  mockState.batches.forEach((batch) => {
+    const g = batch.grade === 'B' ? 'B' : 'A'
+    weightsByGrade[g] = roundKg(weightsByGrade[g] + Number(batch.weight_kg || 0))
+  })
+  const totalGradeWeight = roundKg(weightsByGrade.A + weightsByGrade.B)
+  const baselineFarmerPrice =
+    totalGradeWeight > 0
+      ? roundHalfUp(
+          (baselinePrices.A * weightsByGrade.A +
+            baselinePrices.B * weightsByGrade.B) /
+            totalGradeWeight
+        )
+      : baselinePrices.A
 
   const kasPerKgPotential =
     soldKg > 0 ? roundHalfUp(netKas / soldKg) : null
   const avgFarmerPrice =
-    soldKg > 0 ? roundHalfUp(farmerPayableTotal / soldKg) : null
-  const baselineFarmerPrice = DOMAIN_PARAMS.baseline_farmer_price_per_kg
+    intakeKg > 0 ? roundHalfUp(farmerPayableTotal / intakeKg) : null
   const farmerPriceUplift =
     avgFarmerPrice !== null
       ? round1((avgFarmerPrice / baselineFarmerPrice - 1) * 100)
       : null
   const logisticsCostPerKg =
-    soldKg > 0 ? roundHalfUp(logisticsCostTotal / soldKg) : null
+    carriedKg > 0 ? roundHalfUp(logisticsCostTotal / carriedKg) : null
 
   const savingsValues = completedTrips
     .map((r) => r.metrics?.savings_vs_separate_trips_percent)
@@ -4899,6 +5098,8 @@ export async function getImpactSummary() {
     food_loss_avoided_kg: foodLossAvoidedKg,
     gross_revenue: grossRevenue,
     farmer_payable_total: farmerPayableTotal,
+    farmer_payable_unsold: farmerPayableUnsold,
+    revenue_unrecorded_kg: revenueUnrecordedKg,
     kas_kelompok_tani: {
       gross_surplus: grossSurplus,
       logistics_cost_total: logisticsCostTotal,

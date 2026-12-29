@@ -34,8 +34,6 @@ const DEFAULT_GRADE_PRICING = {
     preview: null,
     previewFloorKey: null,
     farmerPreviews: [],
-    confirmed: false,
-    confirmation_notes: '',
   },
   B: {
     production_cost_per_kg: '22000',
@@ -44,8 +42,6 @@ const DEFAULT_GRADE_PRICING = {
     preview: null,
     previewFloorKey: null,
     farmerPreviews: [],
-    confirmed: false,
-    confirmation_notes: '',
   },
 }
 
@@ -359,7 +355,6 @@ export default function HubSetoranPage() {
           gradeConfig?.farmer_margin_per_kg
         )
         const normalPrice = parseIntegerDigits(gradeConfig?.final_price_per_kg)
-        const notes = String(gradeConfig?.confirmation_notes || '').trim()
         const resolvedPhone =
           String(row.farmer_phone || '').trim() ||
           resolveFarmerPhone(row.farmer_name, row.id)
@@ -400,8 +395,6 @@ export default function HubSetoranPage() {
           production_cost_per_kg: prodCost,
           farmer_margin_per_kg: farmerMargin,
           normal_price_per_kg: normalPrice,
-          farmer_price_confirmed: true,
-          farmer_price_confirmation_notes: notes || null,
           export_handover_date: row.export_handover_date || null,
         }
 

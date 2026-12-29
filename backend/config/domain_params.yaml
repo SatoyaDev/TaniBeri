@@ -61,7 +61,6 @@ pricing:
     source: ""
     status: "dummy"
     tiers:
-      - {max_hours: 24, discount_percent: 40}
       - {max_hours: 48, discount_percent: 30}
       - {max_hours: 96, discount_percent: 20}
   # Harga ekspor acuan per grade, hanya untuk memperkirakan margin rute EKSPOR pada rekomendasi alokasi.
@@ -69,13 +68,14 @@ pricing:
     A: {value: 48000, unit: "IDR", source: "", status: "dummy"}
     B: {value: 36000, unit: "IDR", source: "", status: "dummy"}
   cold_storage_fee_per_kg_per_day: {value: 2000, unit: "IDR", source: "", status: "dummy"}
-  # Rumus harga rekomendasi / batas atas (BR-18). Menunggu mekanisme final Yogi.
-  #   upper_bound = (P_premium*p_premium) + (P_flash*p_flash) - C_logistik - C_operasional
-  #   P_premium = harga pasar stroberi periode sebelumnya = pricing.normal_price_per_kg[grade]
-  #   P_flash   = P_premium * (1 - p_flash_reference_discount_percent/100)
-  #   p_premium = hasil forecast exponential smoothing (bagian sales_forecast di bawah)
-  #   p_flash   = 1 - p_premium - p_susut
-  # Hasil upper_bound = harga rekomendasi premium untuk pengelola.
+  # Rata-rata lama simpan di cold storage per kg terjual, untuk harga aman minimum (BR-18).
+  average_storage_days: {value: 1, unit: "days", source: "Asumsi awal, menunggu Yogi", status: "dummy"}
+  # Harga aman minimum (BR-18), per kg setoran:
+  #   M = max((floor + C*(n+k)) / (n + (1-d)*k), floor / (1-d))
+  #   n = porsi premium, k = porsi flash sale, C = c_logistik + c_operasional
+  #       + cold_storage_fee_per_kg_per_day * average_storage_days,
+  #   d = diskon flash sale terdalam. p_susut = porsi susut default bila riwayat kosong.
+  # Harga pasar = normal_price_per_kg[grade]; diskon referensi hanya untuk tampilan.
   upper_bound_formula:
     p_susut: {value: 0.10, unit: "fraction", source: "", status: "dummy"}
     p_flash_reference_discount_percent: {value: 30, unit: "percent", source: "", status: "dummy"}
@@ -88,11 +88,8 @@ pricing:
     method: "SIMPLE_EXPONENTIAL_SMOOTHING"
     alpha: {value: 0.3, unit: "fraction", source: "", status: "dummy"}
     premium_share_history: {values: [0.55, 0.62, 0.58, 0.65, 0.60], period: "mingguan", source: "", status: "dummy"}
-  # Pengecekan floor (BR-18): jika upper_bound < floor, naikkan P_premium (P_flash ikut) bertahap
-  # lalu hitung ulang. Mekanisme yang lebih realistis sedang dicari Yogi; hanya isi fungsi yang berubah.
-  price_escalation:
-    step_percent: {value: 5.0, unit: "percent", source: "Placeholder; menunggu mekanisme Yogi", status: "dummy"}
-    max_iterations: {value: 20, unit: "count", source: "Placeholder; menunggu mekanisme Yogi", status: "dummy"}
+    # Porsi susut mingguan; kosong = pakai upper_bound_formula.p_susut.
+    susut_share_history: {values: [0.10, 0.10, 0.10, 0.10, 0.10], period: "mingguan", source: "", status: "dummy"}
 
 # ---------------------------------------------------------------------------
 # 3. PESANAN & LOGISTIK (S6, S7)

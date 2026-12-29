@@ -8,6 +8,7 @@ from app.schemas.common import Kg, WitaDateTime
 class StatementLineOut(BaseModel):
     batch_id: str
     grade: str
+    intake_kg: Kg
     sold_kg: Kg
     floor_price_per_kg: int
     amount: int
@@ -40,6 +41,8 @@ class ImpactSummaryOut(BaseModel):
     food_loss_avoided_kg: Kg
     gross_revenue: int
     farmer_payable_total: int
+    farmer_payable_unsold: int
+    revenue_unrecorded_kg: Kg
     kas_kelompok_tani: KasOut
     kas_per_kg_potential: int | None
     avg_farmer_price_per_kg: int | None
