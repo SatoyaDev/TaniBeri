@@ -5,6 +5,7 @@ import { useCart } from '../../context/CartContext'
 import { useRoleHistory } from '../../hooks/useRoleHistory'
 import BrandLogo from '../ui/BrandLogo'
 import RoleBackButton from '../ui/RoleBackButton'
+import DemoControlModal from './DemoControlModal'
 
 const BUYER_NAV_ITEMS = [
   { label: 'Katalog', to: '/pembeli/katalog' },
@@ -17,7 +18,7 @@ const BUYER_NAV_ITEMS = [
  * Tablet & Desktop (>= md): top navbar 1 baris (Figma desktop high-fi).
  */
 export default function BuyerLayout() {
-  const { setRole } = useAppData()
+  const { setRole, closeDemoControl } = useAppData()
   const { totalItemCount } = useCart()
   const location = useLocation()
   const navigate = useNavigate()
@@ -34,6 +35,7 @@ export default function BuyerLayout() {
     : 'flex-1 mx-auto w-full max-w-6xl px-4 py-4 md:px-12 lg:px-6 md:pt-8 md:pb-12'
 
   const handleSwitchRole = () => {
+    closeDemoControl()
     setRole(null)
     navigate('/')
   }
@@ -200,6 +202,7 @@ export default function BuyerLayout() {
         ) : null}
         <Outlet />
       </main>
+      <DemoControlModal variant="buyer" />
     </div>
   )
 }

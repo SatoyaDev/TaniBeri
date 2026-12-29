@@ -17,6 +17,16 @@ import {
 } from '../../components/buyer/buyerHelpers'
 import { getCatalogProductImage } from '../../components/buyer/catalogImages'
 
+const MIN_ORDER_KG = 5
+
+function getCartItemMinQty(availStock) {
+  const safeAvail = Math.max(0, roundKgValue(availStock))
+  if (safeAvail > 0 && safeAvail < MIN_ORDER_KG) {
+    return safeAvail
+  }
+  return MIN_ORDER_KG
+}
+
 function formatCartStockMeta(item, availStock, shelfLifeHours) {
   const isFlashSale = (item.category || '').toUpperCase() === 'FLASH_SALE'
   const hoursNum = Number(shelfLifeHours)
@@ -87,6 +97,53 @@ export default function BuyerCartPage() {
   } = useCart()
 
   const [catalogProducts, setCatalogProducts] = useState([])
+  const [qtyDraftByKey, setQtyDraftByKey] = useState({})
+
+  const clearQtyDraft = (catalogKey) => {
+    setQtyDraftByKey((prev) => {
+      if (prev[catalogKey] === undefined) {
+        return prev
+      }
+      const next = { ...prev }
+      delete next[catalogKey]
+      return next
+    })
+  }
+
+  const handleQtyInputChange = (item, rawValue, minQty) => {
+    setQtyDraftByKey((prev) => ({
+      ...prev,
+      [item.catalog_key]: rawValue,
+    }))
+    const parsed = roundKgValue(rawValue)
+    if (parsed >= minQty) {
+      updateQty(item.catalog_key, parsed)
+    }
+  }
+
+  const handleQtyInputBlur = (item, minQty) => {
+    const rawDraft = qtyDraftByKey[item.catalog_key]
+    clearQtyDraft(item.catalog_key)
+    if (rawDraft === undefined) {
+      return
+    }
+    const parsed = roundKgValue(rawDraft)
+    if (parsed <= 0) {
+      updateQty(item.catalog_key, Math.max(minQty, roundKgValue(item.qty_kg)))
+      return
+    }
+    if (parsed < minQty) {
+      updateQty(item.catalog_key, minQty)
+      showToast(
+        `Jumlah minimal pembelian ${formatCatalogDisplayTitle(
+          item
+        )} adalah ${formatWeight(minQty)}.`,
+        'info'
+      )
+      return
+    }
+    updateQty(item.catalog_key, parsed)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -142,6 +199,7 @@ export default function BuyerCartPage() {
       }
     }
 
+    const belowMinItems = []
     const flashOverStock = []
     const premiumOverStock = []
     let hasFlashSale = false
@@ -151,6 +209,10 @@ export default function BuyerCartPage() {
       const avail = Number(
         latest?.available_stock_kg ?? item.available_kg ?? 0
       )
+      const minQty = getCartItemMinQty(avail)
+      if (Number(item.qty_kg) < minQty) {
+        belowMinItems.push({ item, minQty })
+      }
       const isFlash = (item.category || '').toUpperCase() === 'FLASH_SALE'
       if (isFlash) {
         hasFlashSale = true
@@ -163,6 +225,18 @@ export default function BuyerCartPage() {
         }
       }
     })
+
+    if (belowMinItems.length > 0) {
+      const first = belowMinItems[0]
+      return {
+        canProceed: false,
+        routeAsPreOrder: false,
+        errorMessage: `Jumlah minimal pembelian ${formatCatalogDisplayTitle(
+          first.item
+        )} adalah ${formatWeight(first.minQty)}. Tambah jumlah item terlebih dahulu untuk melanjutkan checkout.`,
+        infoMessage: null,
+      }
+    }
 
     if (flashOverStock.length > 0) {
       const first = flashOverStock[0]
@@ -306,6 +380,7 @@ export default function BuyerCartPage() {
                 const availStock = Number(
                   latest?.available_stock_kg ?? item.available_kg ?? 0
                 )
+                const minCartQty = getCartItemMinQty(availStock)
                 const shelfLifeHours =
                   latest?.min_remaining_shelf_life_hours ??
                   item.min_remaining_shelf_life_hours
@@ -414,13 +489,17 @@ export default function BuyerCartPage() {
                       <div className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#F5F6F8] px-2 py-1">
                         <button
                           type="button"
-                          disabled={Number(item.qty_kg) <= 1}
-                          onClick={() =>
+                          disabled={Number(item.qty_kg) <= minCartQty}
+                          onClick={() => {
+                            clearQtyDraft(item.catalog_key)
                             updateQty(
                               item.catalog_key,
-                              Math.max(1, roundKgValue(item.qty_kg - 1))
+                              Math.max(
+                                minCartQty,
+                                roundKgValue(Number(item.qty_kg) - 1)
+                              )
                             )
-                          }
+                          }}
                           aria-label={`Kurangi jumlah ${displayTitle}`}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         >
@@ -430,17 +509,21 @@ export default function BuyerCartPage() {
                         <div className="inline-flex items-center justify-center min-w-[52px]">
                           <input
                             type="number"
-                            min="0.01"
-                            step="0.01"
+                            min={minCartQty}
+                            step="1"
                             inputMode="decimal"
                             aria-label={`Jumlah kg ${displayTitle}`}
-                            value={item.qty_kg}
-                            onChange={(e) => {
-                              const parsed = roundKgValue(e.target.value)
-                              if (parsed > 0) {
-                                updateQty(item.catalog_key, parsed)
-                              }
-                            }}
+                            value={
+                              qtyDraftByKey[item.catalog_key] ?? item.qty_kg
+                            }
+                            onChange={(e) =>
+                              handleQtyInputChange(
+                                item,
+                                e.target.value,
+                                minCartQty
+                              )
+                            }
+                            onBlur={() => handleQtyInputBlur(item, minCartQty)}
                             className="w-10 bg-transparent text-center font-mono text-[13px] font-medium text-[#141A21] focus:outline-none tabular-nums"
                           />
                           <span className="font-mono text-[13px] font-medium text-[#141A21]">
@@ -450,12 +533,13 @@ export default function BuyerCartPage() {
 
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            clearQtyDraft(item.catalog_key)
                             updateQty(
                               item.catalog_key,
-                              roundKgValue(item.qty_kg + 1)
+                              roundKgValue(Number(item.qty_kg) + 1)
                             )
-                          }
+                          }}
                           aria-label={`Tambah jumlah ${displayTitle}`}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#141A21] hover:bg-white transition-colors"
                         >
@@ -469,7 +553,10 @@ export default function BuyerCartPage() {
 
                       <button
                         type="button"
-                        onClick={() => removeItem(item.catalog_key)}
+                        onClick={() => {
+                          clearQtyDraft(item.catalog_key)
+                          removeItem(item.catalog_key)
+                        }}
                         aria-label={`Hapus ${displayTitle}`}
                         className="px-1 py-1 text-[13px] font-medium text-[#AE2D3F] hover:underline"
                       >
@@ -567,6 +654,7 @@ export default function BuyerCartPage() {
                   const availStock = Number(
                     latest?.available_stock_kg ?? item.available_kg ?? 0
                   )
+                  const minCartQty = getCartItemMinQty(availStock)
                   const shelfLifeHours =
                     latest?.min_remaining_shelf_life_hours ??
                     item.min_remaining_shelf_life_hours
@@ -685,13 +773,17 @@ export default function BuyerCartPage() {
                         <div className="inline-flex items-center gap-1.5 md:gap-1 lg:gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#EFF1F4] px-2 py-1">
                           <button
                             type="button"
-                            disabled={Number(item.qty_kg) <= 1}
-                            onClick={() =>
+                            disabled={Number(item.qty_kg) <= minCartQty}
+                            onClick={() => {
+                              clearQtyDraft(item.catalog_key)
                               updateQty(
                                 item.catalog_key,
-                                Math.max(1, roundKgValue(item.qty_kg - 1))
+                                Math.max(
+                                  minCartQty,
+                                  roundKgValue(Number(item.qty_kg) - 1)
+                                )
                               )
-                            }
+                            }}
                             aria-label={`Kurangi jumlah ${displayTitle}`}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                           >
@@ -701,17 +793,23 @@ export default function BuyerCartPage() {
                           <div className="inline-flex items-center justify-center min-w-[54px] md:min-w-[46px] lg:min-w-[54px] px-1 md:px-0 lg:px-1">
                             <input
                               type="number"
-                              min="0.01"
-                              step="0.01"
+                              min={minCartQty}
+                              step="1"
                               inputMode="decimal"
                               aria-label={`Jumlah kg ${displayTitle}`}
-                              value={item.qty_kg}
-                              onChange={(e) => {
-                                const parsed = roundKgValue(e.target.value)
-                                if (parsed > 0) {
-                                  updateQty(item.catalog_key, parsed)
-                                }
-                              }}
+                              value={
+                                qtyDraftByKey[item.catalog_key] ?? item.qty_kg
+                              }
+                              onChange={(e) =>
+                                handleQtyInputChange(
+                                  item,
+                                  e.target.value,
+                                  minCartQty
+                                )
+                              }
+                              onBlur={() =>
+                                handleQtyInputBlur(item, minCartQty)
+                              }
                               className="w-11 md:w-9 lg:w-11 bg-transparent text-center font-mono text-[13px] font-semibold text-[#141A21] focus:outline-none tabular-nums"
                             />
                             <span className="font-mono text-[13px] font-semibold text-[#141A21]">
@@ -721,12 +819,13 @@ export default function BuyerCartPage() {
 
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              clearQtyDraft(item.catalog_key)
                               updateQty(
                                 item.catalog_key,
-                                roundKgValue(item.qty_kg + 1)
+                                roundKgValue(Number(item.qty_kg) + 1)
                               )
-                            }
+                            }}
                             aria-label={`Tambah jumlah ${displayTitle}`}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#141A21] hover:bg-white transition-colors"
                           >
@@ -741,7 +840,10 @@ export default function BuyerCartPage() {
 
                           <button
                             type="button"
-                            onClick={() => removeItem(item.catalog_key)}
+                            onClick={() => {
+                              clearQtyDraft(item.catalog_key)
+                              removeItem(item.catalog_key)
+                            }}
                             aria-label={`Hapus ${displayTitle}`}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#44474B] hover:bg-[#FDF2F4] hover:text-[#AE2D3F] transition-colors"
                           >
