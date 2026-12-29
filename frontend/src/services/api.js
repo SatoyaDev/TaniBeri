@@ -55,15 +55,16 @@ const DOMAIN_PARAMS = {
     A: 48000,
     B: 36000,
   },
+  cold_storage_fee_per_kg_per_day: 2000,
+  average_storage_days: 1,
   p_flash_reference_discount_percent: 30,
-  p_premium: 0.5976,
   p_susut: 0.1,
   c_logistik_per_kg: 5000,
   c_operasional_per_kg: 1500,
-  price_escalation_step_percent: 5,
-  price_escalation_max_iterations: 20,
+  forecast_alpha: 0.3,
+  premium_share_history: [0.55, 0.62, 0.58, 0.65, 0.6],
+  susut_share_history: [0.1, 0.1, 0.1, 0.1, 0.1],
   flash_sale_tiers: [
-    { max_hours: 24, discount_percent: 40 },
     { max_hours: 48, discount_percent: 30 },
     { max_hours: 96, discount_percent: 20 },
   ],
@@ -620,21 +621,35 @@ function getCategoryByShelfLife(hours) {
 
 // BR-21: jadwal harga flash sale dihitung sekali di muka dan tidak pernah di bawah floor
 function buildFlashSaleSchedule(normalPrice, floorPrice) {
-  return DOMAIN_PARAMS.flash_sale_tiers.map((tier) => {
-    const rawDiscounted = roundHalfUp(
-      normalPrice * (1 - tier.discount_percent / 100)
-    )
-    const clampedPrice = Math.max(rawDiscounted, floorPrice)
-    return {
-      max_hours: tier.max_hours,
-      discount_percent: tier.discount_percent,
-      price_per_kg: clampedPrice,
-      is_at_floor_price: rawDiscounted <= floorPrice,
-    }
-  })
+  return [...DOMAIN_PARAMS.flash_sale_tiers]
+    .sort((a, b) => a.max_hours - b.max_hours)
+    .map((tier) => {
+      const rawDiscounted = roundHalfUp(
+        normalPrice * (1 - tier.discount_percent / 100)
+      )
+      const clampedPrice = Math.max(rawDiscounted, floorPrice)
+      return {
+        max_hours: tier.max_hours,
+        discount_percent: tier.discount_percent,
+        price_per_kg: clampedPrice,
+        is_at_floor_price: clampedPrice === floorPrice,
+      }
+    })
 }
 
-// BR-18: rumus harga rekomendasi dengan eskalasi bertahap jika di bawah floor
+// Simple exponential smoothing (BR-18), dibulatkan 4 desimal (ROUND_HALF_UP)
+function forecastShareSes(history, alpha) {
+  if (!Array.isArray(history) || history.length === 0) {
+    return 0
+  }
+  let smoothed = Number(history[0])
+  for (let i = 1; i < history.length; i += 1) {
+    smoothed = alpha * Number(history[i]) + (1 - alpha) * smoothed
+  }
+  return roundHalfUp(smoothed * 10000) / 10000
+}
+
+// BR-18 & BR-09: harga aman minimum, proyeksi margin kas per kg setoran, dan jadwal flash sale
 function computePricePreviewInternal(payload) {
   const grade = payload?.grade
   const prodCost = Number(payload?.production_cost_per_kg)
@@ -674,49 +689,54 @@ function computePricePreviewInternal(payload) {
 
   const floorPrice = prodCost + farmerMargin
   const marketRef = DOMAIN_PARAMS.market_reference_price_per_kg[grade]
-  const pPremium = DOMAIN_PARAMS.p_premium
-  const pSusut = DOMAIN_PARAMS.p_susut
-  const pFlash = Number((1 - pPremium - pSusut).toFixed(4))
+  const alpha = DOMAIN_PARAMS.forecast_alpha
+  const premiumHistory = [...DOMAIN_PARAMS.premium_share_history]
+  const susutHistory = [...DOMAIN_PARAMS.susut_share_history]
+
+  const pPremium = forecastShareSes(premiumHistory, alpha)
+  const pSusut =
+    susutHistory.length > 0
+      ? forecastShareSes(susutHistory, alpha)
+      : DOMAIN_PARAMS.p_susut
+  const pFlash = roundHalfUp((1 - pPremium - pSusut) * 10000) / 10000
+
   const cLog = DOMAIN_PARAMS.c_logistik_per_kg
   const cOps = DOMAIN_PARAMS.c_operasional_per_kg
-  const flashDisc = DOMAIN_PARAMS.p_flash_reference_discount_percent
-
-  let adjustedMarket = marketRef
-  let escalationSteps = 0
-  let pFlashPrice = roundHalfUp(adjustedMarket * (1 - flashDisc / 100))
-  let upperBound = roundHalfUp(
-    adjustedMarket * pPremium + pFlashPrice * pFlash - cLog - cOps
+  const avgStorageDays = Number(DOMAIN_PARAMS.average_storage_days)
+  const cColdStorage = roundHalfUp(
+    DOMAIN_PARAMS.cold_storage_fee_per_kg_per_day * avgStorageDays
   )
+  const overhead = cLog + cOps + cColdStorage
+  const soldShare = pPremium + pFlash
+  const costsPerKg = floorPrice + overhead * soldShare
 
-  while (
-    upperBound < floorPrice &&
-    escalationSteps < DOMAIN_PARAMS.price_escalation_max_iterations
-  ) {
-    escalationSteps += 1
-    adjustedMarket = roundHalfUp(
-      adjustedMarket * (1 + DOMAIN_PARAMS.price_escalation_step_percent / 100)
-    )
-    pFlashPrice = roundHalfUp(adjustedMarket * (1 - flashDisc / 100))
-    upperBound = roundHalfUp(
-      adjustedMarket * pPremium + pFlashPrice * pFlash - cLog - cOps
-    )
-  }
+  const deepestDiscount = Math.max(
+    ...DOMAIN_PARAMS.flash_sale_tiers.map((t) => Number(t.discount_percent))
+  )
+  const deepestFactor = 1 - deepestDiscount / 100
 
-  const isFeasible = upperBound >= floorPrice
-  const recommendedPrice = isFeasible ? upperBound : floorPrice
+  const breakEvenPrice = roundHalfUp(
+    costsPerKg / (pPremium + deepestFactor * pFlash)
+  )
+  const discountSafePrice = roundHalfUp(floorPrice / deepestFactor)
+  const minimumSafePrice = Math.max(breakEvenPrice, discountSafePrice)
+  const isFeasible = minimumSafePrice <= marketRef
+
+  const flashRefDisc = DOMAIN_PARAMS.p_flash_reference_discount_percent
+  const pFlashPrice = roundHalfUp(marketRef * (1 - flashRefDisc / 100))
+
   const warnings = []
-
-  if (!isFeasible) {
+  if (minimumSafePrice > marketRef) {
     warnings.push(
-      `Harga pasar acuan belum menutup harga dasar petani (${formatRupiah(
-        floorPrice
-      )}); rekomendasi ditahan di harga dasar.`
+      `Harga aman minimum ${formatRupiah(
+        minimumSafePrice
+      )} lebih tinggi daripada harga pasar ${formatRupiah(
+        marketRef
+      )}; stroberi mungkin sulit laku.`
     )
   }
 
-  const finalPrice = hasFinalPrice
-    ? finalPriceInput
-    : Math.max(recommendedPrice, floorPrice)
+  const finalPrice = hasFinalPrice ? finalPriceInput : minimumSafePrice
 
   if (finalPrice < floorPrice) {
     throw createApiError(
@@ -727,13 +747,21 @@ function computePricePreviewInternal(payload) {
     )
   }
 
-  if (finalPrice > recommendedPrice) {
+  if (finalPrice < minimumSafePrice) {
     warnings.push(
       `Harga final ${formatRupiah(
         finalPrice
-      )} berada di atas rekomendasi ${formatRupiah(recommendedPrice)}.`
+      )} di bawah harga aman minimum ${formatRupiah(
+        minimumSafePrice
+      )}; hub berpotensi rugi.`
     )
   }
+
+  const deepestFlashPrice = Math.max(finalPrice * deepestFactor, floorPrice)
+  const expectedMargin = roundHalfUp(
+    pPremium * finalPrice + pFlash * deepestFlashPrice - costsPerKg
+  )
+  const worstMargin = roundHalfUp(soldShare * deepestFlashPrice - costsPerKg)
 
   const flashSaleSchedule = buildFlashSaleSchedule(finalPrice, floorPrice)
   const farmerName = String(payload?.farmer_name || '').trim()
@@ -742,12 +770,18 @@ function computePricePreviewInternal(payload) {
   let farmerWaDraft = null
   let farmerWaUrl = null
   if (farmerPhone) {
-    const greeting = farmerName ? `Halo Pak/Ibu ${farmerName}` : 'Halo Bapak/Ibu'
+    const greeting = farmerName
+      ? `Halo Bapak/Ibu ${farmerName}`
+      : 'Halo Bapak/Ibu'
+    const discountsText = [...flashSaleSchedule]
+      .sort((a, b) => a.discount_percent - b.discount_percent)
+      .map((tier) => `${tier.discount_percent}%`)
+      .join(' / ')
     farmerWaDraft = `${greeting}, untuk stroberi Grade ${grade}: harga dasar ${formatRupiah(
       floorPrice
-    )}/kg, harga jual ${formatRupiah(
+    )}/kg dibayarkan untuk seluruh setoran. Harga jual ${formatRupiah(
       finalPrice
-    )}/kg, diskon flash sale bertahap menyusul sisa umur simpan (20% / 30% / 40%, tidak pernah di bawah harga dasar). Apakah Bapak/Ibu setuju?`
+    )}/kg, diskon flash sale bertahap menyusul sisa umur simpan (${discountsText}, tidak pernah di bawah harga dasar).`
     farmerWaUrl = buildWhatsAppUrl(farmerPhone, farmerWaDraft)
   }
 
@@ -755,19 +789,28 @@ function computePricePreviewInternal(payload) {
     grade,
     floor_price_per_kg: floorPrice,
     market_reference_price_per_kg: marketRef,
-    recommended_price_per_kg: recommendedPrice,
+    recommended_price_per_kg: minimumSafePrice,
+    minimum_safe_price_per_kg: minimumSafePrice,
     final_price_per_kg: finalPrice,
+    expected_margin_per_kg: expectedMargin,
+    worst_margin_per_kg: worstMargin,
     is_feasible: isFeasible,
     breakdown: {
       forecast_method: 'SIMPLE_EXPONENTIAL_SMOOTHING',
       p_premium: pPremium,
       p_flash: pFlash,
       p_susut: pSusut,
-      adjusted_market_price_per_kg: adjustedMarket,
+      adjusted_market_price_per_kg: marketRef,
       p_flash_price_per_kg: pFlashPrice,
       c_logistik_per_kg: cLog,
       c_operasional_per_kg: cOps,
-      escalation_steps: escalationSteps,
+      c_cold_storage_per_kg: cColdStorage,
+      average_storage_days: avgStorageDays,
+      escalation_steps: 0,
+      break_even_price_per_kg: breakEvenPrice,
+      discount_safe_price_per_kg: discountSafePrice,
+      premium_share_history: premiumHistory,
+      susut_share_history: susutHistory,
     },
     flash_sale_schedule: flashSaleSchedule,
     warnings,
@@ -2760,12 +2803,7 @@ export async function createBatch(payload) {
     )
   }
 
-  if (payload?.farmer_price_confirmed === undefined) {
-    throw createApiError('Konfirmasi harga petani (farmer_price_confirmed) wajib diisi.', 422)
-  }
-  if (payload.farmer_price_confirmed !== true) {
-    throw createApiError('Harga belum dikonfirmasi petani.', 400)
-  }
+  // BR-21 (Rev. 29 Des): farmer_price_confirmed bersifat opsional dan diabaikan
 
   const todayStr = getWitaDateOnly(getSimNow())
   const exportHandoverDate = payload?.export_handover_date || null
