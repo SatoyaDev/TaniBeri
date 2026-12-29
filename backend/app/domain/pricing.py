@@ -31,7 +31,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from app.domain.config import DiscountTier, PricingConfig, ShelfLifeConfig
 from app.domain.errors import DomainRuleError
 from app.domain.shelf_life import categorize
-from app.models.enums import Grade, ProductCategory
+from app.models.enums import Grade, MaturityLevel, ProductCategory
 
 FORECAST_METHOD = "SIMPLE_EXPONENTIAL_SMOOTHING"
 _FOUR_PLACES = Decimal("0.0001")
@@ -113,7 +113,8 @@ def round_half_up(value: Decimal | float | int | str) -> int:
 
 def format_rupiah(amount: int) -> str:
     """Format rupiah berpemisah titik, mis. ``35000`` -> ``"Rp35.000"``."""
-    return f"Rp{amount:,}".replace(",", ".")
+    sign = "-" if amount < 0 else ""
+    return f"{sign}Rp{abs(amount):,}".replace(",", ".")
 
 
 # --- floor & margin ------------------------------------------------------------------------
@@ -166,14 +167,19 @@ class _Shares:
     susut: Decimal
 
 
-def _shares(cfg: PricingConfig) -> _Shares:
-    """Prakiraan porsi dari riwayat; susut memakai ``p_susut`` bila riwayat belum ada."""
+def _shares(cfg: PricingConfig, *, starts_flash: bool = False) -> _Shares:
+    """Prakiraan porsi dari riwayat; susut memakai ``p_susut`` bila riwayat belum ada.
+
+    ``starts_flash``: sejak setoran sudah flash sale, jadi tidak ada porsi harga penuh.
+    """
     premium = forecast_premium_share(cfg.premium_share_history, cfg.forecast_alpha)
     susut = (
         forecast_premium_share(cfg.susut_share_history, cfg.forecast_alpha)
         if cfg.susut_share_history
         else cfg.p_susut
     )
+    if starts_flash:
+        premium = Decimal(0)
     return _Shares(premium, Decimal(1) - premium - susut, susut)
 
 
@@ -204,14 +210,29 @@ def _costs_per_kg(
     return Decimal(floor_price_per_kg) + overhead * (shares.premium + shares.flash)
 
 
+def entry_discount_percent(
+    maturity: MaturityLevel, shelf_cfg: ShelfLifeConfig, tiers: Sequence[DiscountTier]
+) -> Decimal | None:
+    """Diskon flash sale yang sudah berlaku saat setoran (BR-02); ``None`` bila masih premium."""
+    base = shelf_cfg.base_shelf_life_hours[maturity]
+    if categorize(base, shelf_cfg) != ProductCategory.FLASH_SALE:
+        return None
+    return flash_tier_for(base, build_flash_sale_schedule(1, 0, tiers)).discount_percent
+
+
 def recommend_price(
-    grade: Grade, floor_price_per_kg: int, cfg: PricingConfig
+    grade: Grade, floor_price_per_kg: int, cfg: PricingConfig, *, starts_flash: bool = False
 ) -> PriceRecommendation:
-    """Harga aman minimum (BR-18): ``max(syarat impas, syarat diskon)``."""
-    shares = _shares(cfg)
+    """Harga aman minimum (BR-18): ``max(syarat impas, syarat diskon)``.
+
+    ``starts_flash``: seluruh kg layak jual dihitung di diskon terdalam, tanpa sewa simpan.
+    """
+    shares = _shares(cfg, starts_flash=starts_flash)
+    cold_storage = Decimal(0) if starts_flash else _cold_storage_per_kg(cfg)
     factor = _deepest_factor(cfg)
     break_even = round_half_up(
-        _costs_per_kg(floor_price_per_kg, shares, cfg) / (shares.premium + factor * shares.flash)
+        _costs_per_kg(floor_price_per_kg, shares, cfg, cold_storage)
+        / (shares.premium + factor * shares.flash)
     )
     discount_safe = round_half_up(Decimal(floor_price_per_kg) / factor)
     safe = max(break_even, discount_safe)
@@ -236,8 +257,8 @@ def recommend_price(
         p_susut=shares.susut,
         c_logistik_per_kg=cfg.c_logistik_per_kg,
         c_operasional_per_kg=cfg.c_operasional_per_kg,
-        c_cold_storage_per_kg=round_half_up(_cold_storage_per_kg(cfg)),
-        average_storage_days=cfg.average_storage_days,
+        c_cold_storage_per_kg=round_half_up(cold_storage),
+        average_storage_days=Decimal(0) if starts_flash else cfg.average_storage_days,
         break_even_price_per_kg=break_even,
         discount_safe_price_per_kg=discount_safe,
         premium_share_history=cfg.premium_share_history,
@@ -250,12 +271,29 @@ def recommend_price(
 
 
 def margin_projection(
-    price_per_kg: int, floor_price_per_kg: int, cfg: PricingConfig, *, fixed_price: bool = False
+    price_per_kg: int,
+    floor_price_per_kg: int,
+    cfg: PricingConfig,
+    *,
+    fixed_price: bool = False,
+    entry_discount: Decimal | None = None,
 ) -> MarginProjection:
     """Margin kas per kg setoran (BR-09) pada harga ``price_per_kg``.
 
     ``fixed_price``: harga manual yang tidak turun lagi saat flash sale.
+    ``entry_discount``: batch sejak setoran sudah flash sale; perkiraan memakai diskon itu,
+    kasus terburuk diskon terdalam, tanpa porsi harga penuh dan sewa simpan.
     """
+    if entry_discount is not None:
+        flash = (Decimal(1) - entry_discount / Decimal(100)) * price_per_kg
+        entry_price = round_half_up(max(flash, Decimal(floor_price_per_kg)))
+        deepest = max(Decimal(price_per_kg) * _deepest_factor(cfg), Decimal(floor_price_per_kg))
+        shares = _shares(cfg, starts_flash=True)
+        costs = _costs_per_kg(floor_price_per_kg, shares, cfg, Decimal(0))
+        return MarginProjection(
+            round_half_up(shares.flash * entry_price - costs),
+            round_half_up(shares.flash * deepest - costs),
+        )
     shares = _shares(cfg)
     factor = Decimal(1) if fixed_price else _deepest_factor(cfg)
     flash_price = max(Decimal(price_per_kg) * factor, Decimal(floor_price_per_kg))
@@ -270,7 +308,7 @@ def route_margin(
     floor_price_per_kg: int,
     cfg: PricingConfig,
     *,
-    cold_storage_per_kg: Decimal,
+    cold_storage_per_kg: Decimal | None,
     fixed_price: bool = False,
 ) -> int:
     """Margin kas per kg setoran untuk satu rute (BR-09, BR-24); boleh negatif.

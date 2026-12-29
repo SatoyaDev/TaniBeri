@@ -9,6 +9,7 @@ from app.core.params import load_domain_config
 from app.domain.errors import DomainRuleError
 from app.domain.pricing import (
     PriceBelowFloorError,
+    entry_discount_percent,
     evaluate_final_price,
     floor_price,
     recommend_price,
@@ -75,7 +76,8 @@ def create_batch(db: Session, data: BatchCreateIn) -> BatchOut:
         raise InputError("intake_time tidak boleh di masa depan.")
     if data.export_handover_date and data.export_handover_date < now.date():
         raise InputError("export_handover_date tidak boleh sebelum hari ini.")
-    rec = recommend_price(data.grade, floor, cfg.pricing)
+    ripe = entry_discount_percent(data.maturity_level, cfg.shelf_life, cfg.pricing.flash_sale_tiers)
+    rec = recommend_price(data.grade, floor, cfg.pricing, starts_flash=ripe is not None)
     final = evaluate_final_price(data.normal_price_per_kg, rec).final_price_per_kg
 
     cold_storage = master_repo.cold_storage(db)
