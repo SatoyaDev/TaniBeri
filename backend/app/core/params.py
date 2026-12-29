@@ -52,6 +52,11 @@ def _validate_forecast(pricing: dict[str, Any]) -> None:
     # menjadi 0,9000 sehingga lolos bila hanya nilai terbulat yang diperiksa.
     raw = exponential_smoothing(history, alpha)
     rounded = forecast_premium_share(history, alpha)
+    susut = [_dec(x) for x in pricing["sales_forecast"]["susut_share_history"]["values"]]
+    if any(x < 0 or x > 1 for x in susut):
+        raise ValueError("susut_share_history harus di antara 0 dan 1.")
+    if susut:
+        p_susut = max(p_susut, forecast_premium_share(susut, alpha))
     upper = 1 - p_susut
     if not (0 <= raw <= upper and 0 <= rounded <= upper):
         raise ValueError(
@@ -140,10 +145,6 @@ def _validate_numeric_ranges(params: dict[str, Any]) -> None:
     )
     if not (0 <= reference_discount <= 100):
         raise ValueError("p_flash_reference_discount_percent harus di antara 0 dan 100.")
-    if _dec(pricing["price_escalation"]["step_percent"]["value"]) < 0:
-        raise ValueError("escalation_step_percent tidak boleh negatif.")
-    if _dec(pricing["price_escalation"]["max_iterations"]["value"]) < 0:
-        raise ValueError("escalation_max_iterations tidak boleh negatif (0 berarti dimatikan).")
 
 
 def _validate_risk(allocation: dict[str, Any]) -> None:
@@ -200,6 +201,7 @@ _BOUNDS: tuple[tuple[str, int, bool], ...] = (
     ("pricing.export_price_per_kg.A.value", 0, False),
     ("pricing.export_price_per_kg.B.value", 0, False),
     ("pricing.cold_storage_fee_per_kg_per_day.value", 0, True),
+    ("pricing.average_storage_days.value", 0, True),
     ("pricing.upper_bound_formula.c_logistik_per_kg.value", 0, True),
     ("pricing.upper_bound_formula.c_operasional_per_kg.value", 0, True),
     ("orders.min_lead_time_days.PREMIUM.value", 0, True),

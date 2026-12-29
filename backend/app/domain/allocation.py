@@ -34,15 +34,19 @@ Kelayakan (BR-23): ``sisa_jual - transit_shelf_life_loss >= min_remaining_on_arr
 EKSPOR memakai ``sisa_serah >= min_remaining_on_arrival`` karena tujuannya titik serah
 armada, bukan pembeli, dan serah harus masih dapat dikejar.
 
-Margin per kg (``estimated_net_margin_per_kg``; PLACEHOLDER, tanpa ``c_operasional``,
-menunggu konfirmasi Yogi)::
+Margin kas per kg setoran (``estimated_net_margin_per_kg``, BR-24), rumus yang sama dengan
+layar harga (BR-09, ``pricing.route_margin``)::
 
-    LANGSUNG_JUAL = harga_jual - floor - c_logistik
-    COLD_STORAGE  = harga_jual - floor - (c_logistik + biaya_simpan_per_hari * hari_simpan)
-    EKSPOR        = harga_ekspor[grade] - floor - c_logistik
+    (n x P) + (k x P_flash) - floor - (c_logistik + c_operasional + c_simpan) x (n + k)
 
-``harga_jual`` = harga final bila sisa > ambang (PREMIUM), selain itu harga tier jadwal.
-``hari_simpan`` = ``ceil(jam_di_CS / 24)``.
+    n, k           porsi laku normal dan laku flash sale (sisanya susut)
+    LANGSUNG_JUAL  c_simpan = 0
+    COLD_STORAGE   c_simpan = biaya_simpan_per_hari x ceil(jam_di_CS / 24)
+    EKSPOR         c_simpan = 0, P = P_flash = harga_ekspor[grade] (tanpa diskon)
+
+``P`` = harga final; ``P_flash`` = ``max((1 - diskon terdalam) x P, floor)``. Bila saat jual
+batch sudah ``FLASH_SALE``, ``P = P_flash`` = harga tier jadwal. Angka porsi dan biaya masih
+dummy (menunggu validasi Yogi). Rekomendasi hanya saran; keputusan tetap di pengelola.
 
 Skor = ``margin * risk_multiplier[risk]`` hanya bila margin > 0; margin <= 0 dibiarkan apa
 adanya (mengalikan angka negatif dengan faktor < 1 malah "memperbaikinya").
@@ -62,7 +66,7 @@ from app.domain.config import (
     RouteRisk,
     ShelfLifeConfig,
 )
-from app.domain.pricing import FlashSaleTier, hub_net_margin, selling_price
+from app.domain.pricing import FlashSaleTier, route_margin, selling_price
 from app.domain.shelf_life import categorize, decay_rate, hours_between, is_sellable
 from app.models.enums import Grade, MaturityLevel, ProductCategory, StorageRoute
 
@@ -303,6 +307,18 @@ def recommend_routing(inp: AllocationInput, cfg: DomainConfig) -> RoutingRecomme
             score=score,
         )
 
+    def sale_margin(remaining_at_sale: float, cold_storage_per_kg: Decimal) -> int:
+        category_at_sale, price = selling_price(
+            remaining_at_sale, inp.final_price_per_kg, inp.flash_sale_schedule, sl
+        )
+        return route_margin(
+            price,
+            inp.floor_price_per_kg,
+            cfg.pricing,
+            cold_storage_per_kg=cold_storage_per_kg,
+            fixed_price=category_at_sale == ProductCategory.FLASH_SALE,
+        )
+
     def direct_sale() -> RouteOption:
         sale_time = max(sale_target, now)
         remaining = remaining_now - max(0.0, hours_between(now, sale_time)) * hub_rate
@@ -310,8 +326,7 @@ def recommend_routing(inp: AllocationInput, cfg: DomainConfig) -> RoutingRecomme
         margin = None
         blockers: list[str] = []
         if feasible:
-            _, price = selling_price(remaining, inp.final_price_per_kg, inp.flash_sale_schedule, sl)
-            margin = hub_net_margin(price, inp.floor_price_per_kg, cfg.pricing.c_logistik_per_kg)
+            margin = sale_margin(remaining, Decimal(0))
         else:
             label = _lead_label(category, lead_days)
             blockers.append(f"Sisa umur di suhu hub tidak memenuhi lead time {label}.")
@@ -329,11 +344,8 @@ def recommend_routing(inp: AllocationInput, cfg: DomainConfig) -> RoutingRecomme
         margin = None
         blockers: list[str] = []
         if feasible:
-            _, price = selling_price(remaining, inp.final_price_per_kg, inp.flash_sale_schedule, sl)
-            cost = cfg.pricing.c_logistik_per_kg + (
-                cfg.pricing.cold_storage_fee_per_kg_per_day * storage_days
-            )
-            margin = hub_net_margin(price, inp.floor_price_per_kg, cost)
+            fee = cfg.pricing.cold_storage_fee_per_kg_per_day * storage_days
+            margin = sale_margin(remaining, Decimal(fee))
         else:
             blockers.append(
                 "Sisa umur saat dijual dari cold storage tidak memenuhi batas layak jual."
@@ -356,10 +368,12 @@ def recommend_routing(inp: AllocationInput, cfg: DomainConfig) -> RoutingRecomme
         feasible = not blockers
         margin = None
         if feasible:
-            margin = hub_net_margin(
+            margin = route_margin(
                 cfg.pricing.export_price_per_kg[inp.grade],
                 inp.floor_price_per_kg,
-                cfg.pricing.c_logistik_per_kg,
+                cfg.pricing,
+                cold_storage_per_kg=Decimal(0),
+                fixed_price=True,
             )
         return build(StorageRoute.EKSPOR, remaining, feasible, margin, blockers, [])
 

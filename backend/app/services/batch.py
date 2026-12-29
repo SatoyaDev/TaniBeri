@@ -67,8 +67,6 @@ def create_batch(db: Session, data: BatchCreateIn) -> BatchOut:
     """Batch baru menunggu keputusan alokasi; diasumsikan di hub sejak ``intake_time``."""
     now = clock.now()
     cfg = load_domain_config()
-    if not data.farmer_price_confirmed:
-        raise DomainRuleError("Harga belum dikonfirmasi petani.")
     floor = floor_price(data.production_cost_per_kg, data.farmer_margin_per_kg)
     if data.floor_price_per_kg is not None and data.floor_price_per_kg != floor:
         raise InputError("floor_price_per_kg harus sama dengan biaya produksi + margin petani.")
@@ -143,10 +141,8 @@ def create_batch(db: Session, data: BatchCreateIn) -> BatchOut:
 
 @serialized
 def update_price(db: Session, batch_id: str, data: PriceUpdateIn) -> BatchOut:
-    """Harga manual: butuh konfirmasi petani lagi dan tidak boleh di bawah floor."""
+    """Harga manual: tidak boleh di bawah floor (hak petani tidak berubah)."""
     batch = require_batch(db, batch_id, for_update=True)
-    if not data.farmer_price_confirmed:
-        raise DomainRuleError("Perubahan harga belum dikonfirmasi petani.")
     if batch.storage_route == StorageRoute.EKSPOR:
         raise DomainRuleError("Batch ekspor tidak dijual lewat katalog.")
     if batch.status == BatchStatus.MENUNGGU_KEPUTUSAN_ALOKASI:

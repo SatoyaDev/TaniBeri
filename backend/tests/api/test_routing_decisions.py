@@ -25,7 +25,11 @@ def test_three_routes(seeded: TestClient, make_batch) -> None:
 
     export = make_batch("EKSPOR", maturity_level="SIAP_EKSPOR")
     assert export["status"] == "DIALOKASIKAN_EKSPOR"
-    assert export["routing_decision_status"] == "DIUBAH"  # rekomendasinya COLD_STORAGE
+    assert export["routing_decision_status"] == "DISETUJUI"  # sama dengan rekomendasi
+    assert export["hub_net_margin_per_kg"] == 2350  # harga ekspor grade A, bukan harga jual
+
+    stored = make_batch("COLD_STORAGE", maturity_level="SIAP_EKSPOR")
+    assert stored["routing_decision_status"] == "DIUBAH"  # pengelola bebas memilih rute lain
     assert export["category"] is None and export["flash_sale_schedule"] is None
     assert export["remaining_shelf_life_hours"] is None
     assert export["farmer_price_confirmed_at"] is not None
@@ -35,7 +39,7 @@ def test_redecision_from_export_rebuilds_schedule(seeded: TestClient, make_batch
     batch = make_batch("EKSPOR", maturity_level="SIAP_EKSPOR")
     body = decide(seeded, (batch["batch_id"], "COLD_STORAGE")).json()[0]
     assert body["category"] == "PREMIUM"
-    assert len(body["flash_sale_schedule"]) == 3
+    assert len(body["flash_sale_schedule"]) == 2
     assert body["remaining_shelf_life_hours"] == 240.0
 
 

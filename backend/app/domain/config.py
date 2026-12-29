@@ -67,8 +67,8 @@ class PricingConfig:
     c_operasional_per_kg: int
     forecast_alpha: Decimal
     premium_share_history: tuple[Decimal, ...]
-    escalation_step_percent: Decimal
-    escalation_max_iterations: int
+    susut_share_history: tuple[Decimal, ...]
+    average_storage_days: Decimal
 
 
 @dataclass(frozen=True)
@@ -162,7 +162,6 @@ class DomainConfig:
         )
         formula = pr["upper_bound_formula"]
         forecast = pr["sales_forecast"]
-        escalation = pr["price_escalation"]
         pricing = PricingConfig(
             normal_price_per_kg=_frozen_map(
                 {Grade(k): int(_value(v)) for k, v in pr["normal_price_per_kg"].items()}
@@ -182,8 +181,8 @@ class DomainConfig:
             premium_share_history=tuple(
                 _dec(x) for x in forecast["premium_share_history"]["values"]
             ),
-            escalation_step_percent=_dec(_value(escalation["step_percent"])),
-            escalation_max_iterations=int(_value(escalation["max_iterations"])),
+            average_storage_days=_dec(_value(pr["average_storage_days"])),
+            susut_share_history=tuple(_dec(x) for x in forecast["susut_share_history"]["values"]),
         )
 
         allocation = AllocationConfig(
