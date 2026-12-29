@@ -168,7 +168,7 @@ Ada migrasi baru `e52a9c7d3b10` dan `a7c3e19b4d02` (kolom `holds_cargo`, di API 
 | BR-06 | Umur simpan dihitung dua fase: pra-*cold storage* (suhu BMKG/fallback; `hours_outside` memakai ETA stop *cold storage* pada rencana, lalu waktu aktual setelah berjalan), lalu di dalam *cold storage* (suhu fasilitas). |
 | BR-07 | `grade` dan `maturity_level` adalah dua atribut terpisah. |
 | BR-08 | Setiap pemanggilan *tool* agen dicatat di `tool_calls` dan tabel `ai_tool_logs`, lalu ditampilkan di UI. |
-| BR-09 | `hub_net_margin_per_kg` = proyeksi margin **kas kelompok tani per kg setoran** pada harga final `P` (`normal_price_per_kg`, atau harga manual): `n×P + k×max((1−d)×P, floor) − floor − C×(n+k)` (harga manual tidak turun lagi: `(n+k)×P − floor − C×(n+k)`); `n`, `k`, `C`, `d` seperti BR-18. Boleh negatif; UI memberi peringatan. Batch `EKSPOR`: `(E − c_logistik − c_operasional)×(n+k) − floor`, `E` = `export_price_per_kg[grade]` (tanpa diskon dan sewa simpan). Petani menerima `floor` untuk seluruh setoran (BR-27). |
+| BR-09 | `hub_net_margin_per_kg` = proyeksi margin **kas kelompok tani per kg setoran** pada harga final `P` (`normal_price_per_kg`, atau harga manual): `n×P + k×max((1−d)×P, floor) − floor − C×(n+k)` (harga manual tidak turun lagi: `(n+k)×P − floor − C×(n+k)`); `n`, `k`, `C`, `d` seperti BR-18. Boleh negatif; UI memberi peringatan. Batch `FLASH_SALE`: seluruh porsi layak jual `(n+k)` di harga flash sale yang berlaku; sewa simpan 0 untuk jual langsung dan stok yang sejak setoran sudah flash sale. Batch `EKSPOR`: `(E − c_logistik − c_operasional)×(n+k) − floor`, `E` = `export_price_per_kg[grade]` (tanpa diskon dan sewa simpan). Petani menerima `floor` untuk seluruh setoran (BR-27). |
 | BR-10 | **Rahasia harga dasar.** `/api/catalog` tidak boleh menampilkan `floor_price_per_kg`, `upper_bound_price_per_kg`, `production_cost_per_kg`, maupun `farmer_margin_per_kg`. |
 | BR-11 | Satu pesanan dikirim dalam **satu stop**. Alokasi campuran (hub + *cold storage*) = stop di leg `RETURN`; stok hub ikut sepanjang perjalanan; beri `warnings` bila sisa umur saat tiba di bawah batas minimum (YAML). |
 | BR-12 | Muatan di setiap titik perjalanan tidak boleh melebihi `vehicle.capacity_kg`. |
@@ -698,6 +698,7 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
   "worst_margin_per_kg": -8000,
   "final_price_per_kg": 55000,
   "is_feasible": true,
+  "starts_in_flash_sale": false,
   "breakdown": { "forecast_method": "SIMPLE_EXPONENTIAL_SMOOTHING", "p_premium": 0.5976, "p_flash": 0.3024, "p_susut": 0.1, "adjusted_market_price_per_kg": 55000, "p_flash_price_per_kg": 38500, "c_logistik_per_kg": 5000, "c_operasional_per_kg": 1500, "c_cold_storage_per_kg": 2000, "average_storage_days": 1.0, "escalation_steps": 0, "break_even_price_per_kg": 52701, "discount_safe_price_per_kg": 50000, "premium_share_history": [0.55, 0.62, 0.58, 0.65, 0.6], "susut_share_history": [0.1, 0.1, 0.1, 0.1, 0.1] },
   "flash_sale_schedule": [
     { "max_hours": 48, "discount_percent": 30, "price_per_kg": 38500, "is_at_floor_price": false },
@@ -708,6 +709,7 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
   "farmer_whatsapp_url": "https://wa.me/6281200000101?text=..."
 }
 ```
+- `maturity_levels` opsional: daftar kematangan setoran pada grade itu. Kematangan yang sejak setoran sudah flash sale (`SANGAT_MATANG`) tidak punya porsi harga penuh: perkiraan margin memakai diskon yang berlaku saat setoran, terburuk diskon terdalam, harga aman `max((floor + C×(n+k)) / ((1−d)×(n+k)), floor/(1−d))` tanpa sewa simpan. Bila seluruh daftar begitu, angka utama memakainya (`starts_in_flash_sale: true`, `p_premium: 0`); bila campuran, angka utama tetap premium dan angka batch matang-lanjut muncul di `warnings`.
 - `adjusted_market_price_per_kg` = harga pasar dan `escalation_steps` = `0` (kenaikan bertahap dihapus; field dipertahankan untuk klien lama). `recommended_price_per_kg` = `minimum_safe_price_per_kg`. `worst_margin_per_kg` = margin bila semua yang laku terjual pada diskon terdalam. `warnings` muncul bila harga final < harga aman minimum, atau harga aman > harga pasar.
 - `farmer_whatsapp_*` hanya terisi bila `farmer_phone` dikirim (`whatsapp_url` dibangun saat serialisasi dan tidak disimpan).
 - **Beberapa petani pada satu grade:** harga ditentukan per grade, satu `final_price_per_kg` untuk semua petani pada grade itu. Karena endpoint ini tidak menyimpan apa pun dan hanya menerima satu petani, frontend memanggilnya sekali per grade (tanpa `farmer_*`) untuk menampilkan rekomendasi dan jadwal, lalu sekali lagi **per petani** (dengan `farmer_name`, `farmer_phone`, dan `final_price_per_kg` yang sama) untuk tombol "Kirim ke petani via WA" masing-masing. `POST /api/batches` tetap dipanggil per baris setoran dengan harga dan konfirmasi yang sama.

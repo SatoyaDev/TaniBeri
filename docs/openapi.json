@@ -3727,6 +3727,21 @@
               }
             ],
             "title": "Farmer Phone"
+          },
+          "maturity_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MaturityLevel"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maturity Levels"
           }
         },
         "type": "object",
@@ -3773,6 +3788,11 @@
           "is_feasible": {
             "type": "boolean",
             "title": "Is Feasible"
+          },
+          "starts_in_flash_sale": {
+            "type": "boolean",
+            "title": "Starts In Flash Sale",
+            "default": false
           },
           "breakdown": {
             "$ref": "#/components/schemas/BreakdownOut"

@@ -36,6 +36,7 @@ from app.models.enums import (
     LocationType,
     MaturityLevel,
     PriceSource,
+    ProductCategory,
     StorageRoute,
 )
 from app.schemas.batch import BatchOut, Phase1Out, Phase2Out
@@ -126,6 +127,20 @@ def _hub_margin(batch: Batch) -> int:
             fixed_price=True,
         )
     manual = batch.price_source == PriceSource.MANUAL or batch.normal_price_per_kg is None
+    if batch.category == ProductCategory.FLASH_SALE:
+        # Seluruh sisa dijual di harga flash sale yang sedang berlaku, bukan harga penuh.
+        shelf = load_domain_config().shelf_life
+        no_storage = batch.storage_route == StorageRoute.LANGSUNG_JUAL or (
+            categorize(shelf.base_shelf_life_hours[batch.maturity_level], shelf)
+            == ProductCategory.FLASH_SALE
+        )
+        return route_margin(
+            batch.recommended_price_per_kg if manual else batch.flash_sale_price_per_kg,
+            batch.floor_price_per_kg,
+            cfg,
+            cold_storage_per_kg=Decimal(0) if no_storage else None,
+            fixed_price=True,
+        )
     price = batch.recommended_price_per_kg if manual else batch.normal_price_per_kg
     projection = margin_projection(price, batch.floor_price_per_kg, cfg, fixed_price=manual)
     return projection.expected_per_kg

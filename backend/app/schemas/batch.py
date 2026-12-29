@@ -31,6 +31,7 @@ class PricePreviewIn(BaseModel):
     final_price_per_kg: Money | None = None
     farmer_name: Name | None = None
     farmer_phone: Phone | None = None
+    maturity_levels: list[MaturityLevel] | None = Field(default=None, max_length=10)
 
 
 class BreakdownOut(BaseModel):
@@ -61,6 +62,7 @@ class PricePreviewOut(BaseModel):
     expected_margin_per_kg: int
     worst_margin_per_kg: int
     is_feasible: bool
+    starts_in_flash_sale: bool = False
     breakdown: BreakdownOut
     flash_sale_schedule: list[dict[str, Any]]
     warnings: list[str]

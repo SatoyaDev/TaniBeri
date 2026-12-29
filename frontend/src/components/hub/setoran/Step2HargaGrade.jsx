@@ -207,6 +207,20 @@ export default function Step2HargaGrade({
     )
   }, [rowsForActiveGrade, floorPrice])
 
+  // Kematangan per grade ikut dihitung: sangat matang langsung masuk flash sale
+  const getMaturityLevelsForGrade = (grade) =>
+    Array.from(
+      new Set(
+        draftRows
+          .filter((row) => row.grade === grade)
+          .map((row) => row.maturity_level)
+          .filter(Boolean)
+      )
+    ).sort()
+
+  const getPreviewKey = (grade, productionCost, margin) =>
+    `${productionCost}|${margin}|${getMaturityLevelsForGrade(grade).join(',')}`
+
   const getUniqueFarmersForGrade = (grade) => {
     const seen = new Map()
     draftRows
@@ -248,6 +262,7 @@ export default function Step2HargaGrade({
         grade,
         production_cost_per_kg: productionCost,
         farmer_margin_per_kg: margin,
+        maturity_levels: getMaturityLevelsForGrade(grade),
       }
       if (finalPriceOverride !== null && finalPriceOverride !== undefined) {
         basePayload.final_price_per_kg = finalPriceOverride
@@ -276,6 +291,7 @@ export default function Step2HargaGrade({
             production_cost_per_kg: productionCost,
             farmer_margin_per_kg: margin,
             final_price_per_kg: effectiveFinal,
+            maturity_levels: getMaturityLevelsForGrade(grade),
             farmer_name: farmer.farmer_name,
             farmer_phone: farmer.farmer_phone,
           })
@@ -296,7 +312,7 @@ export default function Step2HargaGrade({
       onUpdateGradePricing(grade, (prev) => ({
         ...prev,
         preview: basePreview,
-        previewFloorKey: `${productionCost}|${margin}`,
+        previewFloorKey: getPreviewKey(grade, productionCost, margin),
         final_price_per_kg: String(effectiveFinal),
         farmerPreviews: farmerResults,
       }))
@@ -347,7 +363,8 @@ export default function Step2HargaGrade({
     const nextFinal = parseRupiahDigits(rawDigits)
     const isFloorSynced =
       currentPricing?.preview &&
-      currentPricing?.previewFloorKey === `${prodCost}|${farmerMargin}`
+      currentPricing?.previewFloorKey ===
+        getPreviewKey(activeGrade, prodCost, farmerMargin)
 
     if (
       isFloorSynced &&
@@ -396,8 +413,8 @@ export default function Step2HargaGrade({
     if (!g.preview) {
       return `Hitung harga aman terlebih dahulu untuk Grade ${grade}.`
     }
-    if (g.previewFloorKey !== `${pCost}|${fMargin}`) {
-      return `Biaya produksi atau margin Grade ${grade} berubah — hitung ulang harga aman terlebih dahulu.`
+    if (g.previewFloorKey !== getPreviewKey(grade, pCost, fMargin)) {
+      return `Biaya, margin, atau kematangan Grade ${grade} berubah — hitung ulang harga aman terlebih dahulu.`
     }
     if (!fPrice || fPrice <= 0) {
       return `Masukkan harga jual per kg yang valid untuk Grade ${grade}.`
@@ -414,7 +431,8 @@ export default function Step2HargaGrade({
 
   const isActivePreviewStale =
     Boolean(currentPricing?.preview) &&
-    currentPricing?.previewFloorKey !== `${prodCost}|${farmerMargin}`
+    currentPricing?.previewFloorKey !==
+      getPreviewKey(activeGrade, prodCost, farmerMargin)
 
   const isFinalBelowFloor =
     floorPrice !== null && finalPrice !== null && finalPrice < floorPrice
@@ -847,7 +865,9 @@ export default function Step2HargaGrade({
                     </p>
                     <p>
                       Dibagi porsi uang masuk {formatDecimal3Id(revenueFactor)}{' '}
-                      (premium penuh + flash sale diskon {deepestDiscount}%) ={' '}
+                      (
+                      {pPremium > 0 ? 'premium penuh + ' : ''}flash sale diskon{' '}
+                      {deepestDiscount}%) ={' '}
                       <strong className="font-semibold text-[#141A21]">
                         {formatRupiah(breakEvenPrice)}
                       </strong>

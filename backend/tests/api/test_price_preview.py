@@ -89,3 +89,45 @@ def test_preview_saves_nothing(client: TestClient, db_session: Session) -> None:
     client.post(URL, json={**BASE, "farmer_name": "X", "farmer_phone": "081200000199"})
     assert db_session.scalar(select(func.count()).select_from(Batch)) == 0
     assert db_session.scalar(select(func.count()).select_from(Farmer)) == 0
+
+
+RIPE = {"grade": "B", "production_cost_per_kg": 22000, "farmer_margin_per_kg": 8000}
+
+
+def test_sangat_matang_starts_in_flash_sale(client: TestClient) -> None:
+    body = client.post(
+        URL, json={**RIPE, "final_price_per_kg": 47000, "maturity_levels": ["SANGAT_MATANG"]}
+    ).json()
+    assert body["starts_in_flash_sale"] is True
+    # 0,9 x (47.000 x 80% - 6.500) - 30.000; terburuk memakai diskon 30%.
+    assert body["expected_margin_per_kg"] == -2010
+    assert body["worst_margin_per_kg"] == -6240
+    assert body["minimum_safe_price_per_kg"] == 56905  # (30.000 + 5.850) / 0,63
+    assert body["breakdown"]["p_premium"] == 0
+    assert body["breakdown"]["c_cold_storage_per_kg"] == 0
+    assert any("langsung masuk flash sale" in w for w in body["warnings"])
+
+
+def test_mixed_maturity_keeps_premium_numbers_and_warns(client: TestClient) -> None:
+    fresh = client.post(URL, json={**RIPE, "final_price_per_kg": 47000}).json()
+    mixed = client.post(
+        URL,
+        json={
+            **RIPE,
+            "final_price_per_kg": 47000,
+            "maturity_levels": ["CUKUP_MATANG", "SANGAT_MATANG"],
+        },
+    ).json()
+    assert mixed["starts_in_flash_sale"] is False
+    assert mixed["expected_margin_per_kg"] == fresh["expected_margin_per_kg"]
+    assert mixed["minimum_safe_price_per_kg"] == fresh["minimum_safe_price_per_kg"]
+    ripe = [w for w in mixed["warnings"] if "sangat matang" in w]
+    assert len(ripe) == 1 and "-Rp2.010" in ripe[0] and "Rp56.905" in ripe[0]
+
+
+def test_stock_margin_of_flash_batch_uses_current_price(client: TestClient, make_batch) -> None:
+    ripe = make_batch(
+        "LANGSUNG_JUAL", **RIPE, maturity_level="SANGAT_MATANG", normal_price_per_kg=47000
+    )
+    assert ripe["category"] == "FLASH_SALE"
+    assert ripe["hub_net_margin_per_kg"] == -2010

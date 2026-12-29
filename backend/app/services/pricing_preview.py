@@ -6,6 +6,7 @@
 from app.core.params import load_domain_config
 from app.domain.pricing import (
     build_flash_sale_schedule,
+    entry_discount_percent,
     evaluate_final_price,
     floor_price,
     format_rupiah,
@@ -18,12 +19,32 @@ from app.services.whatsapp import whatsapp_url
 
 
 def preview(data: PricePreviewIn) -> PricePreviewOut:
-    cfg = load_domain_config().pricing
+    domain = load_domain_config()
+    cfg = domain.pricing
     floor = floor_price(data.production_cost_per_kg, data.farmer_margin_per_kg)
-    rec = recommend_price(data.grade, floor, cfg)
+    levels = data.maturity_levels or []
+    discounts_at_entry = [
+        entry_discount_percent(level, domain.shelf_life, cfg.flash_sale_tiers) for level in levels
+    ]
+    ripe = next((d for d in discounts_at_entry if d is not None), None)
+    all_ripe = bool(levels) and None not in discounts_at_entry
+    rec = recommend_price(data.grade, floor, cfg, starts_flash=all_ripe)
     check = evaluate_final_price(data.final_price_per_kg, rec)
     schedule = build_flash_sale_schedule(check.final_price_per_kg, floor, cfg.flash_sale_tiers)
-    margin = margin_projection(check.final_price_per_kg, floor, cfg)
+    margin = margin_projection(
+        check.final_price_per_kg, floor, cfg, entry_discount=ripe if all_ripe else None
+    )
+    ripe_warnings = []
+    if ripe is not None:
+        ripe_margin = margin_projection(check.final_price_per_kg, floor, cfg, entry_discount=ripe)
+        safe = recommend_price(data.grade, floor, cfg, starts_flash=True).recommended_price_per_kg
+        ripe_warnings.append(
+            "Stroberi sangat matang langsung masuk flash sale. Pada harga jual "
+            f"{format_rupiah(check.final_price_per_kg)}, perkiraan margin "
+            f"{format_rupiah(ripe_margin.expected_per_kg)}/kg (terburuk "
+            f"{format_rupiah(ripe_margin.worst_per_kg)}/kg); harga aman minimum untuk batch ini "
+            f"{format_rupiah(safe)}."
+        )
     message = url = None
     if data.farmer_phone:
         greeting = f"Halo Bapak/Ibu {data.farmer_name}" if data.farmer_name else "Halo Bapak/Ibu"
@@ -47,6 +68,7 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
         expected_margin_per_kg=margin.expected_per_kg,
         worst_margin_per_kg=margin.worst_per_kg,
         is_feasible=rec.is_feasible,
+        starts_in_flash_sale=all_ripe,
         breakdown=BreakdownOut(
             forecast_method=rec.forecast_method,
             p_premium=float(rec.p_premium),
@@ -65,7 +87,7 @@ def preview(data: PricePreviewIn) -> PricePreviewOut:
             susut_share_history=[float(x) for x in rec.susut_share_history],
         ),
         flash_sale_schedule=[tier_to_dict(t) for t in schedule],
-        warnings=list(rec.warnings + check.warnings),
+        warnings=ripe_warnings + list(rec.warnings + check.warnings),
         farmer_whatsapp_draft_message=message,
         farmer_whatsapp_url=url,
     )
