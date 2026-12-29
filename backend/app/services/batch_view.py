@@ -10,6 +10,7 @@
 """
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from app.core import clock
 from app.core.params import load_domain_config
@@ -20,7 +21,7 @@ from app.domain.allocation import (
     pickup_deadline_to_cold_storage,
     pickup_deadline_to_export,
 )
-from app.domain.pricing import hub_net_margin, margin_projection, recommend_price
+from app.domain.pricing import margin_projection, recommend_price, route_margin
 from app.domain.shelf_life import (
     categorize,
     hours_between,
@@ -114,16 +115,18 @@ def _advisory(batch: Batch, now: datetime) -> tuple[str | None, str | None]:
 
 
 def _hub_margin(batch: Batch) -> int:
-    """BR-09: proyeksi per kg setoran pada harga final; ekspor memakai selisih sederhana."""
+    """BR-09: proyeksi per kg setoran pada harga final; ekspor memakai harga ekspor per grade."""
+    cfg = load_domain_config().pricing
     if batch.storage_route == StorageRoute.EKSPOR:
-        return hub_net_margin(
-            batch.recommended_price_per_kg,
+        return route_margin(
+            cfg.export_price_per_kg[batch.grade],
             batch.floor_price_per_kg,
-            batch.estimated_logistics_and_storage_cost_per_kg,
+            cfg,
+            cold_storage_per_kg=Decimal(0),
+            fixed_price=True,
         )
     manual = batch.price_source == PriceSource.MANUAL or batch.normal_price_per_kg is None
     price = batch.recommended_price_per_kg if manual else batch.normal_price_per_kg
-    cfg = load_domain_config().pricing
     projection = margin_projection(price, batch.floor_price_per_kg, cfg, fixed_price=manual)
     return projection.expected_per_kg
 

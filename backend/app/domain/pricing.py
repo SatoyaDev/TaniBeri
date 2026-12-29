@@ -129,15 +129,6 @@ def floor_price(production_cost_per_kg: int, farmer_margin_per_kg: int) -> int:
     return production_cost_per_kg + farmer_margin_per_kg
 
 
-def hub_net_margin(price_per_kg: int, floor_price_per_kg: int, cost_per_kg: int) -> int:
-    """Margin bersih hub per kg (BR-09): ``harga - floor - biaya_per_kg``; boleh negatif.
-
-    Ini estimasi tambahan **kas kelompok tani** di atas floor. Floor diperlakukan sebagai
-    biaya tetap (hak petani); angka ini bukan saran untuk mengubah margin petani.
-    """
-    return price_per_kg - floor_price_per_kg - cost_per_kg
-
-
 # --- forecast p_premium --------------------------------------------------------------------
 
 
@@ -197,9 +188,19 @@ def _cold_storage_per_kg(cfg: PricingConfig) -> Decimal:
     return cfg.cold_storage_fee_per_kg_per_day * cfg.average_storage_days
 
 
-def _costs_per_kg(floor_price_per_kg: int, shares: _Shares, cfg: PricingConfig) -> Decimal:
-    """Floor untuk seluruh setoran + biaya angkut, operasional, simpan untuk kg terjual."""
-    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg + _cold_storage_per_kg(cfg)
+def _costs_per_kg(
+    floor_price_per_kg: int,
+    shares: _Shares,
+    cfg: PricingConfig,
+    cold_storage_per_kg: Decimal | None = None,
+) -> Decimal:
+    """Floor untuk seluruh setoran + biaya angkut, operasional, simpan untuk kg terjual.
+
+    ``cold_storage_per_kg`` ``None`` -> rata-rata dari parameter.
+    """
+    if cold_storage_per_kg is None:
+        cold_storage_per_kg = _cold_storage_per_kg(cfg)
+    overhead = cfg.c_logistik_per_kg + cfg.c_operasional_per_kg + cold_storage_per_kg
     return Decimal(floor_price_per_kg) + overhead * (shares.premium + shares.flash)
 
 
@@ -262,6 +263,28 @@ def margin_projection(
     expected = shares.premium * price_per_kg + shares.flash * flash_price - costs
     worst = (shares.premium + shares.flash) * flash_price - costs
     return MarginProjection(round_half_up(expected), round_half_up(worst))
+
+
+def route_margin(
+    price_per_kg: int,
+    floor_price_per_kg: int,
+    cfg: PricingConfig,
+    *,
+    cold_storage_per_kg: Decimal,
+    fixed_price: bool = False,
+) -> int:
+    """Margin kas per kg setoran untuk satu rute (BR-09, BR-24); boleh negatif.
+
+    Rumus sama dengan ``margin_projection``, tetapi sewa cold storage mengikuti rute
+    (0 untuk jual langsung dan ekspor). ``fixed_price``: seluruh kg layak jual memakai
+    ``price_per_kg`` (sudah flash sale, atau harga ekspor), tanpa diangkat ke floor.
+    """
+    shares = _shares(cfg)
+    flash_price = Decimal(price_per_kg)
+    if not fixed_price:
+        flash_price = max(flash_price * _deepest_factor(cfg), Decimal(floor_price_per_kg))
+    costs = _costs_per_kg(floor_price_per_kg, shares, cfg, cold_storage_per_kg)
+    return round_half_up(shares.premium * price_per_kg + shares.flash * flash_price - costs)
 
 
 def evaluate_final_price(
