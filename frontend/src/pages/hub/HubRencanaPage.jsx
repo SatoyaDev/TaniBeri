@@ -8,6 +8,8 @@ import {
   generateRecommendation,
   getAiRecommendations,
   getOrders,
+  getVehicleOptions,
+  getVehicles,
 } from '../../services/api'
 import {
   formatRupiah,
@@ -15,10 +17,13 @@ import {
   formatWitaDate,
   formatWitaDateTime,
   formatWitaTime,
+  roundWeight,
 } from '../../utils/formatters'
 import AiBadge from '../../components/ui/AiBadge'
 import Button from '../../components/ui/Button'
 import RejectRecommendationModal from '../../components/hub/rencana/RejectRecommendationModal'
+import VehicleDetailModal from '../../components/hub/rencana/VehicleDetailModal'
+import VehicleOptionsCard from '../../components/hub/rencana/VehicleOptionsCard'
 
 const STATUS_BADGE_META = {
   MENUNGGU_PERSETUJUAN: {
@@ -268,6 +273,25 @@ function hasExplainPlanTrace(rec) {
 }
 
 /**
+ * Total kg muatan yang dimuat pada rencana (seluruh baris LOAD di stops).
+ */
+function getCarriedKgFromRec(rec) {
+  if (!rec || !Array.isArray(rec.stops)) {
+    return 0
+  }
+  const total = rec.stops.reduce(
+    (sum, stop) =>
+      sum +
+      (stop.loads || []).reduce(
+        (s, cargo) => s + Number(cargo?.qty_kg || 0),
+        0
+      ),
+    0
+  )
+  return roundWeight(total)
+}
+
+/**
  * Halaman Pengelola Hub – Rencana Pengiriman AI (`/hub/rencana`, Berry Slate).
  */
 export default function HubRencanaPage() {
@@ -277,6 +301,7 @@ export default function HubRencanaPage() {
     batches: contextBatches,
     loading: contextLoading,
     refreshTrigger,
+    isResettingDemo,
     triggerRefresh,
     syncRecommendationsSilently,
     showToast,
@@ -299,6 +324,17 @@ export default function HubRencanaPage() {
   const [busyAction, setBusyAction] = useState(null)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [explanationPollSeed, setExplanationPollSeed] = useState(0)
+  const [recsSyncEpoch, setRecsSyncEpoch] = useState(0)
+  const [vehicleOptionsReloadSeed, setVehicleOptionsReloadSeed] = useState(0)
+  const [vehicleOptionsState, setVehicleOptionsState] = useState({
+    recId: null,
+    items: [],
+    loading: false,
+    error: null,
+  })
+  const [masterVehicles, setMasterVehicles] = useState([])
+  const [masterVehiclesLoading, setMasterVehiclesLoading] = useState(false)
+  const [vehicleModalState, setVehicleModalState] = useState(null)
   const [isTabletOrDesktopGrid, setIsTabletOrDesktopGrid] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -308,6 +344,8 @@ export default function HubRencanaPage() {
 
   const instructionInputRef = useRef(null)
   const focusedReplanRef = useRef(null)
+  const masterVehiclesLoadedRef = useRef(false)
+  const masterVehiclesInFlightRef = useRef(false)
 
   useEffect(() => {
     if (
@@ -336,6 +374,7 @@ export default function HubRencanaPage() {
         }
         setRecommendations(Array.isArray(recData) ? recData : [])
         setOrders(Array.isArray(orderData) ? orderData : [])
+        setRecsSyncEpoch((prev) => prev + 1)
       } catch (error) {
         if (!cancelled) {
           handleApiError(error, 'Gagal memuat data rencana pengiriman.')
@@ -498,8 +537,261 @@ export default function HubRencanaPage() {
 
   const selectedRecId = selectedRec?.recommendation_id || null
   const selectedRecStatus = selectedRec?.status || null
+  const selectedRecCargoHeld = Boolean(selectedRec?.cargo_held)
   const selectedRecExplanation = selectedRec?.ai_explanation || ''
   const selectedRecHasExplainTrace = hasExplainPlanTrace(selectedRec)
+
+  const canFetchVehicleOptions = Boolean(
+    selectedRecId &&
+      (selectedRecStatus === 'MENUNGGU_PERSETUJUAN' ||
+        selectedRecStatus === 'DIREVISI_AI' ||
+        (selectedRecStatus === 'DITOLAK' && selectedRecCargoHeld))
+  )
+
+  // Fetch perbandingan armada HANYA untuk rencana yang bisa diubah (nol HTTP 400 saat/setelah approve atau read-only)
+  useEffect(() => {
+    if (
+      !canFetchVehicleOptions ||
+      pageLoading ||
+      isResettingDemo ||
+      busyAction === 'approve' ||
+      busyAction === 'dispatch' ||
+      busyAction === 'replan' ||
+      busyAction === 'change-vehicle'
+    ) {
+      return undefined
+    }
+
+    let cancelled = false
+
+    async function loadVehicleOptions() {
+      setVehicleOptionsState((prev) => ({
+        recId: selectedRecId,
+        items: prev.recId === selectedRecId ? prev.items : [],
+        loading: true,
+        error: null,
+      }))
+
+      try {
+        const data = await getVehicleOptions(selectedRecId)
+        if (cancelled) {
+          return
+        }
+        setVehicleOptionsState({
+          recId: selectedRecId,
+          items: Array.isArray(data) ? data : [],
+          loading: false,
+          error: null,
+        })
+      } catch (error) {
+        if (cancelled) {
+          return
+        }
+        const detail =
+          (typeof error?.detail === 'string' && error.detail.trim()) ||
+          (typeof error?.message === 'string' && error.message.trim()) ||
+          'Gagal memuat pilihan armada sewa.'
+        setVehicleOptionsState({
+          recId: selectedRecId,
+          items: [],
+          loading: false,
+          error: detail,
+        })
+      }
+    }
+
+    loadVehicleOptions()
+    return () => {
+      cancelled = true
+    }
+  }, [
+    selectedRecId,
+    selectedRecStatus,
+    selectedRecCargoHeld,
+    canFetchVehicleOptions,
+    pageLoading,
+    isResettingDemo,
+    busyAction,
+    recsSyncEpoch,
+    vehicleOptionsReloadSeed,
+  ])
+
+  const hasSelectedRec = Boolean(selectedRecId)
+
+  // Mode read-only (Opsi 1): cache daftar master armada via GET /api/vehicles (hanya fetch sekali atau setelah reset demo)
+  useEffect(() => {
+    if (isResettingDemo) {
+      masterVehiclesLoadedRef.current = false
+      return undefined
+    }
+    if (
+      !hasSelectedRec ||
+      canFetchVehicleOptions ||
+      masterVehiclesLoadedRef.current ||
+      masterVehiclesInFlightRef.current
+    ) {
+      return undefined
+    }
+
+    let cancelled = false
+    masterVehiclesInFlightRef.current = true
+
+    async function loadMasterVehicles() {
+      setMasterVehiclesLoading(true)
+      try {
+        const data = await getVehicles()
+        if (!cancelled && Array.isArray(data)) {
+          setMasterVehicles(data)
+          if (data.length > 0) {
+            masterVehiclesLoadedRef.current = true
+          }
+        }
+      } catch {
+        // Fallback aman: tetap tampilkan armada dari selectedRec.vehicle
+      } finally {
+        masterVehiclesInFlightRef.current = false
+        if (!cancelled) {
+          setMasterVehiclesLoading(false)
+        }
+      }
+    }
+
+    loadMasterVehicles()
+    return () => {
+      cancelled = true
+      masterVehiclesInFlightRef.current = false
+    }
+  }, [hasSelectedRec, canFetchVehicleOptions, isResettingDemo])
+
+  const displayedVehicleOptions = useMemo(() => {
+    if (!selectedRec) {
+      return []
+    }
+    if (canReplan) {
+      return vehicleOptionsState.recId === selectedRec.recommendation_id
+        ? vehicleOptionsState.items
+        : []
+    }
+
+    const currentVehicle = selectedRec.vehicle
+    const currentVehicleId = currentVehicle?.vehicle_id || null
+    const recCarriedKg = getCarriedKgFromRec(selectedRec)
+
+    const buildCurrentReadOnlyOption = () =>
+      currentVehicle
+        ? {
+            vehicle: currentVehicle,
+            is_current: true,
+            is_recommended: false,
+            is_available: true,
+            total_cost: selectedRec.metrics?.total_cost ?? null,
+            cost_per_kg: selectedRec.metrics?.cost_per_kg ?? null,
+            total_distance_km: selectedRec.metrics?.total_distance_km ?? null,
+            departure_time: selectedRec.departure_time ?? null,
+            estimated_return_time: selectedRec.estimated_return_time ?? null,
+            carried_kg: recCarriedKg,
+            unassigned_items: Array.isArray(selectedRec.unassigned_items)
+              ? selectedRec.unassigned_items
+              : [],
+            warnings: Array.isArray(selectedRec.warnings)
+              ? selectedRec.warnings
+              : [],
+            is_read_only_other: false,
+          }
+        : null
+
+    if (!Array.isArray(masterVehicles) || masterVehicles.length === 0) {
+      const currentOnly = buildCurrentReadOnlyOption()
+      return currentOnly ? [currentOnly] : []
+    }
+
+    const mapped = masterVehicles.map((vehicle) => {
+      if (currentVehicleId && vehicle.vehicle_id === currentVehicleId) {
+        return buildCurrentReadOnlyOption()
+      }
+      return {
+        vehicle: {
+          vehicle_id: vehicle.vehicle_id,
+          vendor_name: vehicle.vendor_name,
+          vehicle_type: vehicle.vehicle_type,
+          plate_number: vehicle.plate_number,
+          capacity_kg: vehicle.capacity_kg,
+          has_thermal_box: Boolean(vehicle.has_thermal_box),
+          base_fee: vehicle.base_fee,
+          per_km_fee: vehicle.per_km_fee,
+        },
+        is_current: false,
+        is_recommended: false,
+        is_available: vehicle.is_available !== false,
+        total_cost: null,
+        cost_per_kg: null,
+        total_distance_km: null,
+        departure_time: null,
+        estimated_return_time: null,
+        carried_kg: null,
+        unassigned_items: [],
+        warnings: [],
+        is_read_only_other: true,
+      }
+    })
+
+    const hasCurrentInMaster =
+      currentVehicleId &&
+      mapped.some((opt) => opt?.vehicle?.vehicle_id === currentVehicleId)
+    if (!hasCurrentInMaster) {
+      const currentOnly = buildCurrentReadOnlyOption()
+      if (currentOnly) {
+        mapped.unshift(currentOnly)
+      }
+    }
+
+    return mapped.filter(Boolean)
+  }, [selectedRec, canReplan, vehicleOptionsState, masterVehicles])
+
+  const totalDemandKg = useMemo(() => {
+    if (!selectedRec) {
+      return null
+    }
+    const recCarried = getCarriedKgFromRec(selectedRec)
+    const fullCarrier = displayedVehicleOptions.find(
+      (opt) =>
+        !opt.is_read_only_other &&
+        opt.is_available !== false &&
+        Number(opt.carried_kg || 0) > 0 &&
+        (!Array.isArray(opt.unassigned_items) ||
+          opt.unassigned_items.length === 0)
+    )
+    if (fullCarrier) {
+      return roundWeight(Number(fullCarrier.carried_kg))
+    }
+    if (
+      recCarried > 0 &&
+      (!Array.isArray(selectedRec.unassigned_items) ||
+        selectedRec.unassigned_items.length === 0)
+    ) {
+      return recCarried
+    }
+    const maxCarried = displayedVehicleOptions.reduce(
+      (max, opt) => Math.max(max, Number(opt.carried_kg || 0)),
+      recCarried
+    )
+    return maxCarried > 0 ? roundWeight(maxCarried) : null
+  }, [selectedRec, displayedVehicleOptions])
+
+  const isVehicleOptionsLoading = canReplan
+    ? vehicleOptionsState.loading ||
+      vehicleOptionsState.recId !== selectedRecId
+    : masterVehiclesLoading && displayedVehicleOptions.length === 0
+
+  const vehicleOptionsError = canReplan ? vehicleOptionsState.error : null
+
+  // Modal otomatis tertutup saat isResettingDemo aktif atau selectedRecId berubah
+  const activeVehicleModal =
+    !isResettingDemo &&
+    vehicleModalState &&
+    vehicleModalState.recId === selectedRecId
+      ? vehicleModalState
+      : null
 
   // Re-fetch ringan untuk menangkap pembaruan latar belakang `ai_explanation` (jejak `explain_plan`, Poin E)
   useEffect(() => {
@@ -592,10 +884,17 @@ export default function HubRencanaPage() {
     setBusyAction('approve')
     try {
       const updated = await approveRecommendation(selectedRec.recommendation_id)
+      // Perbarui status lokal seketika ke DISETUJUI sebelum refresh agar vehicle-options tidak terpanggil
+      setRecommendations((prev) =>
+        prev.map((rec) =>
+          rec.recommendation_id === updated.recommendation_id ? updated : rec
+        )
+      )
+      setVehicleModalState(null)
       clearReplanParam()
-      await triggerRefresh()
       setUserSelectedTab('MENUNGGU')
       setUserSelectedRecId(updated.recommendation_id)
+      await triggerRefresh()
       showToast(
         `Rencana ${updated.recommendation_id} disetujui. Pastikan pesanan muatan hub berstatus Siap Dikirim sebelum berangkat.`,
         'success'
@@ -646,6 +945,17 @@ export default function HubRencanaPage() {
       return
     }
 
+    const currentVehicleId = selectedRec.vehicle?.vehicle_id || null
+    const currentVehicleOpt = currentVehicleId
+      ? displayedVehicleOptions.find(
+          (opt) => opt.vehicle?.vehicle_id === currentVehicleId
+        )
+      : null
+    const preservedVehicleId =
+      currentVehicleId && currentVehicleOpt?.is_available !== false
+        ? currentVehicleId
+        : undefined
+
     const startedAt = Date.now()
     let generated = null
     let replanError = null
@@ -653,15 +963,25 @@ export default function HubRencanaPage() {
     try {
       generated = await generateRecommendation({
         trip_date: selectedRec.trip_date,
+        vehicle_id: preservedVehicleId,
         instruction: trimmed || undefined,
         replace_recommendation_id: selectedRec.recommendation_id,
       })
       setInstruction('')
       clearReplanParam()
-      await triggerRefresh()
-      setUserSelectedTab('MENUNGGU')
+      setRecommendations((prev) => [
+        generated,
+        ...prev.map((rec) =>
+          rec.recommendation_id === selectedRec.recommendation_id
+            ? { ...rec, status: 'DITOLAK', cargo_held: false }
+            : rec
+        ),
+      ])
+      setUserSelectedTab(getTabForStatus(generated.status))
       setUserSelectedRecId(generated.recommendation_id)
+      setVehicleOptionsReloadSeed((prev) => prev + 1)
       setExplanationPollSeed((prev) => prev + 1)
+      await triggerRefresh()
     } catch (error) {
       replanError = error
     } finally {
@@ -687,6 +1007,93 @@ export default function HubRencanaPage() {
         'success'
       )
     }
+  }
+
+  const executeUseVehicle = async (option) => {
+    if (!selectedRec || !canReplan || !option?.vehicle?.vehicle_id) {
+      return
+    }
+    const targetVehicle = option.vehicle
+    const startedAt = Date.now()
+    let generated = null
+    let changeError = null
+    setVehicleModalState(null)
+    setBusyAction('change-vehicle')
+
+    try {
+      generated = await generateRecommendation({
+        vehicle_id: targetVehicle.vehicle_id,
+        replace_recommendation_id: selectedRec.recommendation_id,
+        trip_date: selectedRec.trip_date,
+      })
+      clearReplanParam()
+      setRecommendations((prev) => [
+        generated,
+        ...prev.map((rec) =>
+          rec.recommendation_id === selectedRec.recommendation_id
+            ? { ...rec, status: 'DITOLAK', cargo_held: false }
+            : rec
+        ),
+      ])
+      setUserSelectedTab(getTabForStatus(generated.status))
+      setUserSelectedRecId(generated.recommendation_id)
+      setVehicleOptionsReloadSeed((prev) => prev + 1)
+      setExplanationPollSeed((prev) => prev + 1)
+      await triggerRefresh()
+    } catch (error) {
+      changeError = error
+    } finally {
+      if (!changeError) {
+        const remaining = Math.max(
+          0,
+          MIN_AI_OVERLAY_MS - (Date.now() - startedAt)
+        )
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining))
+        }
+      }
+      setBusyAction(null)
+    }
+
+    if (changeError) {
+      handleApiError(changeError)
+      return
+    }
+    if (generated) {
+      showToast(
+        `Armada diganti ke ${generated.vehicle?.vehicle_type || targetVehicle.vehicle_type} (${generated.recommendation_id}).`,
+        'success'
+      )
+    }
+  }
+
+  const handleOpenVehicleDetail = (option) => {
+    if (!selectedRecId || !option) {
+      return
+    }
+    setVehicleModalState({
+      recId: selectedRecId,
+      option,
+      confirmUnassigned: false,
+    })
+  }
+
+  const handleRequestUseVehicle = (option) => {
+    if (!selectedRecId || !canReplan || !option) {
+      return
+    }
+    const hasUnassigned =
+      Array.isArray(option.unassigned_items) &&
+      option.unassigned_items.length > 0
+    if (hasUnassigned) {
+      setVehicleModalState({
+        recId: selectedRecId,
+        option,
+        confirmUnassigned: true,
+      })
+      return
+    }
+    executeUseVehicle(option)
   }
 
   const handleRejected = async (updatedRec) => {
@@ -1139,43 +1546,16 @@ export default function HubRencanaPage() {
   ) : null
 
   const vehicleCard = selectedRec ? (
-    <section
-      aria-label="Kendaraan sewa"
-      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-5 space-y-2.5"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display font-semibold text-[18px] leading-snug text-[#141A21]">
-          Kendaraan sewa
-        </h2>
-        <span className="font-mono text-xs font-semibold bg-[#E2E8F0] text-[#141A21] px-2.5 py-1 rounded-md shrink-0">
-          {selectedRec.vehicle?.vehicle_id || '-'}
-        </span>
-      </div>
-      <p className="text-xs leading-relaxed text-[#44474B]">
-        {selectedRec.vehicle ? (
-          <>
-            {selectedRec.vehicle.vehicle_type} ·{' '}
-            <span className="font-mono">
-              {selectedRec.vehicle.plate_number}
-            </span>{' '}
-            · {selectedRec.vehicle.vendor_name} · kapasitas{' '}
-            <span className="font-mono">
-              {formatWeight(selectedRec.vehicle.capacity_kg)}
-            </span>{' '}
-            · biaya dasar{' '}
-            <span className="font-mono">
-              {formatRupiah(selectedRec.vehicle.base_fee)}
-            </span>{' '}
-            +{' '}
-            <span className="font-mono">
-              {formatRupiah(selectedRec.vehicle.per_km_fee)}/km
-            </span>
-          </>
-        ) : (
-          'Informasi kendaraan tidak tersedia.'
-        )}
-      </p>
-    </section>
+    <VehicleOptionsCard
+      options={displayedVehicleOptions}
+      peakLoadKg={selectedRec.metrics?.peak_load_kg}
+      isReadOnly={!canReplan}
+      loading={isVehicleOptionsLoading}
+      errorMessage={vehicleOptionsError}
+      busy={Boolean(busyAction)}
+      onOpenDetail={handleOpenVehicleDetail}
+      onUseVehicle={handleRequestUseVehicle}
+    />
   ) : null
 
   const aiReasonCard = selectedRec ? (
@@ -1849,8 +2229,8 @@ export default function HubRencanaPage() {
         </>
       )}
 
-      {/* Overlay Kartu Loading Susun Ulang Rencana (frame 2417:171) */}
-      {busyAction === 'replan' ? (
+      {/* Overlay Kartu Loading Susun Ulang / Ganti Armada (frame 2417:171) */}
+      {busyAction === 'replan' || busyAction === 'change-vehicle' ? (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F1729]/55 p-4"
           role="dialog"
@@ -1868,7 +2248,9 @@ export default function HubRencanaPage() {
                 id="replan-loading-title"
                 className="text-[18px] font-semibold leading-snug text-[#0F1729]"
               >
-                AI sedang menyusun ulang rencana...
+                {busyAction === 'change-vehicle'
+                  ? 'Menyusun rencana dengan armada pilihan Anda...'
+                  : 'AI sedang menyusun ulang rencana...'}
               </h2>
             </div>
             <p className="text-[13px] font-medium leading-relaxed text-[#4D5461]">
@@ -1877,6 +2259,20 @@ export default function HubRencanaPage() {
             </p>
           </div>
         </div>
+      ) : null}
+
+      {/* Modal Detail Armada (z-50 di bawah ResetDemoOverlay z-[55]) */}
+      {activeVehicleModal ? (
+        <VehicleDetailModal
+          key={`${activeVehicleModal.recId}-${activeVehicleModal.option?.vehicle?.vehicle_id}-${activeVehicleModal.confirmUnassigned ? 'confirm' : 'view'}`}
+          option={activeVehicleModal.option}
+          totalDemandKg={totalDemandKg}
+          isReadOnly={!canReplan}
+          busy={Boolean(busyAction)}
+          initialConfirmUnassigned={activeVehicleModal.confirmUnassigned}
+          onClose={() => setVehicleModalState(null)}
+          onConfirmUse={executeUseVehicle}
+        />
       ) : null}
 
       {/* Modal Tolak Rencana */}

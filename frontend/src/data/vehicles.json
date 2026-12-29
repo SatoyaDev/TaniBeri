@@ -1,12 +1,12 @@
 [
   {
     "vehicle_id": "VEH-01",
-    "vendor_name": "Mitra Sewa Bedugul Express",
-    "vehicle_type": "Blind Van Termal",
-    "plate_number": "DK 8104 FC",
+    "vendor_name": "Mitra Sewa Bali Fresh Trans",
+    "vehicle_type": "Pick-up Bak Terbuka",
+    "plate_number": "DK 1234 AB",
     "capacity_kg": 80.0,
-    "has_thermal_box": true,
-    "base_fee": 110000,
+    "has_thermal_box": false,
+    "base_fee": 100000,
     "per_km_fee": 2000,
     "is_available": true
   },
@@ -23,13 +23,13 @@
   },
   {
     "vehicle_id": "VEH-03",
-    "vendor_name": "Mitra Sewa Dewata Cold Cargo",
-    "vehicle_type": "Truk Engkel Box Termal",
-    "plate_number": "DK 9455 FC",
-    "capacity_kg": 300.0,
+    "vendor_name": "Mitra Sewa Bali Fresh Trans",
+    "vehicle_type": "Truk Box Pendingin",
+    "plate_number": "DK 8800 FD",
+    "capacity_kg": 400.0,
     "has_thermal_box": true,
-    "base_fee": 240000,
-    "per_km_fee": 3200,
+    "base_fee": 350000,
+    "per_km_fee": 4000,
     "is_available": true
   }
 ]

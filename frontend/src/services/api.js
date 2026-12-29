@@ -1777,6 +1777,30 @@ function allocateTripCostProportionally(totalCost, weightItems) {
   })
 }
 
+function getBusyVehicleIdsForDate(tripDate, skipRecId = null) {
+  const busy = new Set()
+  mockState.aiRecommendations.forEach((rec) => {
+    if (skipRecId && rec.recommendation_id === skipRecId) {
+      return
+    }
+    const isCommittedSameDay =
+      ['DISETUJUI', 'BERJALAN'].includes(rec.status) &&
+      rec.trip_date === tripDate
+    const isCrossMidnightRunning =
+      rec.status === 'BERJALAN' &&
+      rec.trip_date < tripDate &&
+      Boolean(rec.estimated_return_time) &&
+      tripDate <= getWitaDateOnly(rec.estimated_return_time)
+    if (
+      (isCommittedSameDay || isCrossMidnightRunning) &&
+      rec.vehicle?.vehicle_id
+    ) {
+      busy.add(rec.vehicle.vehicle_id)
+    }
+  })
+  return busy
+}
+
 function buildDeterministicTripPlan({
   tripDate,
   candidateBatches,
@@ -1787,13 +1811,18 @@ function buildDeterministicTripPlan({
   instruction = null,
   createdBy = 'PENGELOLA',
   trigger = 'MANUAL',
+  dryRun = false,
+  skipBusyRecId = null,
+  extraUnassigned = [],
 }) {
   const hubLoc = getLocationById('LOC-HUB-01')
   const csLoc = getLocationById('LOC-CS-01')
   const expLoc = getLocationById('LOC-EXP-01')
 
   const warnings = []
-  const unassignedItems = []
+  const unassignedItems = Array.isArray(extraUnassigned)
+    ? cloneData(extraUnassigned)
+    : []
   const includedBatchIds = new Set()
   const includedOrderIds = new Set()
 
@@ -2036,6 +2065,7 @@ function buildDeterministicTripPlan({
         .reduce((sum, c) => sum + c.qty_kg, 0)
   )
   const peakNeeded = Math.max(outboundLoadTotal, returnLoadTotal)
+  const busyVehicleIds = getBusyVehicleIdsForDate(tripDate, skipBusyRecId)
 
   let chosenVehicle = null
   if (preferredVehicleId) {
@@ -2045,30 +2075,121 @@ function buildDeterministicTripPlan({
     if (!chosenVehicle) {
       throw createApiError(`Armada ${preferredVehicleId} tidak ditemukan.`, 404)
     }
-    if (chosenVehicle.capacity_kg < peakNeeded) {
+    if (!chosenVehicle.is_available || busyVehicleIds.has(chosenVehicle.vehicle_id)) {
+      if (dryRun) {
+        return null
+      }
       throw createApiError(
-        `Kapasitas armada ${chosenVehicle.vehicle_id} (${chosenVehicle.capacity_kg} kg) tidak cukup untuk muatan puncak ${peakNeeded} kg.`,
+        `Armada ${chosenVehicle.vehicle_id} tidak tersedia pada tanggal itu.`,
         400
       )
     }
+    if (chosenVehicle.capacity_kg < peakNeeded) {
+      // Coba muat sebagian sesuai kapasitas armada (selaras dengan routing.py backend)
+      const nextBatches = [...candidateBatches]
+      const nextOrders = [...candidateOrders]
+      let dropped = null
+      if (nextOrders.length > 0) {
+        const droppedOrder = nextOrders.pop()
+        dropped = {
+          type: 'ORDER',
+          id: droppedOrder.order_id,
+          reason:
+            'Tidak muat: melebihi kapasitas armada atau jumlah titik maksimum.',
+        }
+      } else if (nextBatches.length > 0) {
+        const droppedBatch = nextBatches.pop()
+        dropped = {
+          type: 'BATCH',
+          id: droppedBatch.batch_id,
+          reason:
+            'Tidak muat: melebihi kapasitas armada atau jumlah titik maksimum.',
+        }
+      }
+      if (!dropped) {
+        return dryRun
+          ? {
+              stops: [],
+              metrics: null,
+              warnings: chosenVehicle.has_thermal_box
+                ? warnings
+                : [
+                    ...warnings,
+                    `Armada ${chosenVehicle.vehicle_id} tanpa box termal; stroberi terpapar suhu luar.`,
+                  ],
+              unassigned_items: unassignedItems,
+            }
+          : null
+      }
+      if (nextBatches.length === 0 && nextOrders.length === 0) {
+        return dryRun
+          ? {
+              stops: [],
+              metrics: null,
+              warnings: chosenVehicle.has_thermal_box
+                ? warnings
+                : [
+                    ...warnings,
+                    `Armada ${chosenVehicle.vehicle_id} tanpa box termal; stroberi terpapar suhu luar.`,
+                  ],
+              unassigned_items: [...unassignedItems, dropped],
+            }
+          : null
+      }
+      return buildDeterministicTripPlan({
+        tripDate,
+        candidateBatches: nextBatches,
+        candidateOrders: nextOrders,
+        preferredVehicleId,
+        departureTimeOverride,
+        rankOffset,
+        instruction,
+        createdBy,
+        trigger,
+        dryRun,
+        skipBusyRecId,
+        extraUnassigned: [...unassignedItems, dropped],
+      })
+    }
   } else {
     const eligibleVehicles = mockState.vehicles
-      .filter((v) => v.is_available && v.capacity_kg >= peakNeeded)
+      .filter(
+        (v) =>
+          v.is_available &&
+          !busyVehicleIds.has(v.vehicle_id) &&
+          v.capacity_kg >= peakNeeded
+      )
       .sort(
         (a, b) =>
-          a.base_fee + a.per_km_fee * 100 - (b.base_fee + b.per_km_fee * 100)
+          (a.has_thermal_box ? 0 : 1) - (b.has_thermal_box ? 0 : 1) ||
+          a.base_fee + a.per_km_fee * 100 - (b.base_fee + b.per_km_fee * 100) ||
+          a.vehicle_id.localeCompare(b.vehicle_id)
       )
     chosenVehicle =
       eligibleVehicles[0] ||
       mockState.vehicles
         .filter((v) => v.capacity_kg >= peakNeeded)
-        .sort((a, b) => a.base_fee - b.base_fee)[0]
+        .sort(
+          (a, b) =>
+            (a.has_thermal_box ? 0 : 1) - (b.has_thermal_box ? 0 : 1) ||
+            a.base_fee - b.base_fee ||
+            a.vehicle_id.localeCompare(b.vehicle_id)
+        )[0]
   }
 
   if (!chosenVehicle) {
+    if (dryRun) {
+      return null
+    }
     throw createApiError(
       `Tidak ada armada dengan kapasitas mencukupi untuk muatan puncak ${peakNeeded} kg.`,
       400
+    )
+  }
+
+  if (!chosenVehicle.has_thermal_box) {
+    warnings.push(
+      `Armada ${chosenVehicle.vehicle_id} tanpa box termal; stroberi terpapar suhu luar.`
     )
   }
 
@@ -2132,18 +2253,20 @@ function buildDeterministicTripPlan({
   const selected =
     candidates[Math.min(rankOffset, candidates.length - 1)] || candidates[0]
 
-  // Assign stop_id & cargo_id unik
+  // Assign stop_id & cargo_id unik (lewati inkremen counter bila dryRun)
+  let localStopId = mockState.nextStopId
+  let localCargoId = mockState.nextCargoId
   const stopsWithIds = selected.stops.map((stop) => {
-    const stopId = mockState.nextStopId
-    mockState.nextStopId += 1
+    const stopId = localStopId
+    localStopId += 1
     const loads = (stop.loads || []).map((cargo) => {
-      const cargoId = mockState.nextCargoId
-      mockState.nextCargoId += 1
+      const cargoId = localCargoId
+      localCargoId += 1
       return { cargo_id: cargoId, ...cargo }
     })
     const unloads = (stop.unloads || []).map((cargo) => {
-      const cargoId = mockState.nextCargoId
-      mockState.nextCargoId += 1
+      const cargoId = localCargoId
+      localCargoId += 1
       return { cargo_id: cargoId, ...cargo }
     })
     return {
@@ -2153,6 +2276,10 @@ function buildDeterministicTripPlan({
       unloads,
     }
   })
+  if (!dryRun) {
+    mockState.nextStopId = localStopId
+    mockState.nextCargoId = localCargoId
+  }
 
   // Cek peringatan sisa umur simpan saat tiba di pembeli (BR-11)
   stopsWithIds.forEach((stop) => {
@@ -2183,7 +2310,9 @@ function buildDeterministicTripPlan({
   ])
 
   const recId = `REC-AI-${mockState.nextRecSeq}`
-  mockState.nextRecSeq += 1
+  if (!dryRun) {
+    mockState.nextRecSeq += 1
+  }
 
   const discussionHistory = []
   if (instruction) {
@@ -2229,6 +2358,7 @@ function buildDeterministicTripPlan({
     warnings,
     unassigned_items: unassignedItems,
     is_fallback_mode: false,
+    cargo_held: false,
     tool_calls: [
       {
         step: 1,
@@ -3531,6 +3661,153 @@ export async function getAiRecommendations(filters = {}) {
   return cloneData(result)
 }
 
+export async function getVehicleOptions(recommendationId) {
+  if (!USE_MOCK_API) {
+    return requestApi(
+      `/api/ai/recommendations/${encodeURIComponent(recommendationId)}/vehicle-options`
+    )
+  }
+
+  evaluateRunningTrips()
+  mockState.batches.forEach(enrichDynamicBatchFields)
+
+  const rec = mockState.aiRecommendations.find(
+    (r) => r.recommendation_id === recommendationId
+  )
+  if (!rec) {
+    throw createApiError(`Rencana ${recommendationId} tidak ditemukan.`, 404)
+  }
+
+  const isReplaceable =
+    ['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI'].includes(rec.status) ||
+    (rec.status === 'DITOLAK' && Boolean(rec.cargo_held))
+  if (!isReplaceable) {
+    throw createApiError(
+      'Hanya draf atau rencana yang muatannya ditahan yang bisa diganti.',
+      400
+    )
+  }
+
+  const activeOtherPlans = mockState.aiRecommendations.filter(
+    (r) =>
+      r.recommendation_id !== recommendationId &&
+      ['MENUNGGU_PERSETUJUAN', 'DIREVISI_AI', 'DISETUJUI', 'BERJALAN'].includes(
+        r.status
+      )
+  )
+  const findBlockingPlan = (type, id) =>
+    activeOtherPlans.find((r) =>
+      type === 'ORDER'
+        ? (r.order_ids || []).includes(id)
+        : (r.batch_ids || []).includes(id)
+    )
+
+  const todayStr = getWitaDateOnly(getSimNow())
+  const tripDate =
+    rec.trip_date && rec.trip_date >= todayStr ? rec.trip_date : todayStr
+  const keptBatchSet = new Set(rec.batch_ids || [])
+  const keptOrderSet = new Set(rec.order_ids || [])
+
+  const candidateBatches = mockState.batches.filter(
+    (b) =>
+      ['MENUNGGU_LOGISTIK', 'DIALOKASIKAN_EKSPOR'].includes(b.status) &&
+      (keptBatchSet.has(b.batch_id) || !findBlockingPlan('BATCH', b.batch_id))
+  )
+  const candidateOrders = mockState.orders.filter(
+    (o) =>
+      ['SEDANG_DISIAPKAN', 'SIAP_DIKIRIM'].includes(o.delivery_status) &&
+      (keptOrderSet.has(o.order_id) ||
+        (o.delivery_date === tripDate && !findBlockingPlan('ORDER', o.order_id)))
+  )
+
+  const busyIds = getBusyVehicleIdsForDate(tripDate, recommendationId)
+  const defaultPlan = buildDeterministicTripPlan({
+    tripDate,
+    candidateBatches,
+    candidateOrders,
+    preferredVehicleId: null,
+    dryRun: true,
+    skipBusyRecId: recommendationId,
+  })
+  const recommendedId = defaultPlan?.vehicle?.vehicle_id || null
+  const currentId = rec.vehicle?.vehicle_id || null
+
+  return mockState.vehicles.map((vehicle) => {
+    const vehicleInfo = {
+      vehicle_id: vehicle.vehicle_id,
+      vendor_name: vehicle.vendor_name,
+      vehicle_type: vehicle.vehicle_type,
+      plate_number: vehicle.plate_number,
+      capacity_kg: vehicle.capacity_kg,
+      has_thermal_box: Boolean(vehicle.has_thermal_box),
+      base_fee: vehicle.base_fee,
+      per_km_fee: vehicle.per_km_fee,
+    }
+    const isAvailable =
+      Boolean(vehicle.is_available) && !busyIds.has(vehicle.vehicle_id)
+
+    if (!isAvailable) {
+      return {
+        vehicle: vehicleInfo,
+        is_current: vehicle.vehicle_id === currentId,
+        is_recommended: vehicle.vehicle_id === recommendedId,
+        is_available: false,
+        total_cost: null,
+        cost_per_kg: null,
+        total_distance_km: null,
+        departure_time: null,
+        estimated_return_time: null,
+        carried_kg: 0,
+        unassigned_items: [],
+        warnings: [],
+      }
+    }
+
+    const simulated = buildDeterministicTripPlan({
+      tripDate,
+      candidateBatches,
+      candidateOrders,
+      preferredVehicleId: vehicle.vehicle_id,
+      dryRun: true,
+      skipBusyRecId: recommendationId,
+    })
+
+    const carries = Boolean(simulated && Array.isArray(simulated.stops) && simulated.stops.length > 0)
+    const carriedKg = carries
+      ? roundKg(
+          simulated.stops.reduce(
+            (sum, stop) =>
+              sum +
+              (stop.loads || []).reduce(
+                (s, cargo) => s + Number(cargo.qty_kg || 0),
+                0
+              ),
+            0
+          )
+        )
+      : 0
+
+    return {
+      vehicle: vehicleInfo,
+      is_current: vehicle.vehicle_id === currentId,
+      is_recommended: vehicle.vehicle_id === recommendedId,
+      is_available: true,
+      total_cost: carries ? simulated.metrics?.total_cost ?? null : null,
+      cost_per_kg: carries ? simulated.metrics?.cost_per_kg ?? null : null,
+      total_distance_km: carries
+        ? simulated.metrics?.total_distance_km ?? null
+        : null,
+      departure_time: carries ? simulated.departure_time ?? null : null,
+      estimated_return_time: carries
+        ? simulated.estimated_return_time ?? null
+        : null,
+      carried_kg: carriedKg,
+      unassigned_items: cloneData(simulated?.unassigned_items || []),
+      warnings: cloneData(simulated?.warnings || []),
+    }
+  })
+}
+
 export async function generateRecommendation(payload = {}) {
   const instruction =
     payload?.instruction !== undefined && payload?.instruction !== null
@@ -3687,6 +3964,7 @@ export async function generateRecommendation(payload = {}) {
     instruction,
     createdBy: 'PENGELOLA',
     trigger: 'MANUAL',
+    skipBusyRecId: replaceId,
   })
 
   if (!created) {
