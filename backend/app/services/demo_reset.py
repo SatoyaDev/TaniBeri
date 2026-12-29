@@ -25,8 +25,9 @@ def reset_demo(db: Session) -> None:
         db.execute(delete(table))
     db.expunge_all()
     weather.clear_cache()
-    seed(db)
-    clock.set_simulated_now(initial_simulated_now())
+    start = initial_simulated_now()
+    seed(db, start)
+    clock.set_simulated_now(start)
     for rec in trip_repo.list_all(db):
         trip_repo.clear_route(db, rec.recommendation_id)
         db.delete(rec)

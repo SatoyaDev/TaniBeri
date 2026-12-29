@@ -26,6 +26,11 @@ def is_simulated() -> bool:
     return _simulated_now is not None
 
 
+def real_now() -> datetime:
+    """Waktu nyata WITA, tanpa memedulikan jam simulasi."""
+    return datetime.now(WITA_TZ)
+
+
 def now() -> datetime:
     """Mengembalikan waktu saat ini dalam zona WITA (atau jam simulasi jika disetel)."""
     if _simulated_now is not None:

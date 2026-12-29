@@ -17,6 +17,7 @@ uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | tidak | Kosong berarti jalur aturan (`is_fallback_mode: true`). Isi lewat panel rahasia penyedia, jangan di repo |
 | `BMKG_URL_TEMPLATE` | tidak | Default `https://www.bmkg.go.id/publik/cuaca/{adm4}` |
 | `BMKG_CACHE_TTL_SECONDS` | tidak | Default 3600, tidak boleh negatif |
+| `SIMULATION_START` | tidak | `auto` = Reset Data Demo memakai 12.00 WITA terdekat (cuaca BMKG tersambung); kosong = 19 Des 2026 |
 | `ENABLE_DEMO_RESET` | tidak | Default `true`. Isi `false` agar `POST /api/demo/reset` ditolak 403 |
 
 ## Urutan pertama kali

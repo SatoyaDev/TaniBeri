@@ -1,6 +1,7 @@
 """Data demo v5.0, idempoten, dari YAML (kontrak §7).
 
-Tanggal relatif terhadap ``simulation.initial_simulated_now``. Sisa umur, harga, jadwal
+Tanggal relatif terhadap jam awal demo (``clock_state.initial_simulated_now``).
+Sisa umur, harga, jadwal
 flash sale (BR-02, BR-06, BR-21), dan rekomendasi BATCH-BDG-006 (BR-24) dihitung
 ``app.domain``. Batch yang sudah diputuskan memakai snapshot rekomendasi ringkas.
 """
@@ -61,6 +62,7 @@ from app.models import (
 )
 from app.repositories import batch as batch_repo
 from app.services import routing_recommendation
+from app.services.clock_state import initial_simulated_now
 from app.services.shelf_state import new_schedule, reprice
 
 TWO_DP = Decimal("0.01")
@@ -140,12 +142,12 @@ def _upsert_buyer(
     return buyer
 
 
-def seed(session: Session) -> dict[str, int]:
+def seed(session: Session, sim_now: datetime | None = None) -> dict[str, int]:
     """Mengisi data dummy v5.0 secara idempoten dari YAML (tanpa angka domain tertanam)."""
     params = load_domain_params()
     matrix = load_route_matrix()
 
-    sim_now = to_wita(datetime.fromisoformat(params["simulation"]["initial_simulated_now"]))
+    sim_now = sim_now or initial_simulated_now()
     date_tag = sim_now.strftime("%Y%m%d")
 
     # 1. Delivery locations dari route_matrix.yaml
