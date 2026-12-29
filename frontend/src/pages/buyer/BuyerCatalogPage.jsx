@@ -760,17 +760,17 @@ export default function BuyerCatalogPage() {
           aria-labelledby="cart-added-popup-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 backdrop-blur-[2px] p-4"
         >
-          <div className="relative w-full max-w-sm rounded-2xl bg-[#0F172A] border border-slate-700/70 p-6 text-center text-white shadow-2xl">
+          <div className="relative w-full max-w-sm rounded-2xl bg-[#7A1C2B] border border-white/15 p-6 text-center text-white shadow-2xl">
             <button
               type="button"
               onClick={() => setAddedPopup(null)}
               aria-label="Tutup notifikasi keranjang"
-              className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
+              className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#004E5E] ring-4 ring-[#E0F4F8]/15 text-white">
+            <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-white/15 ring-4 ring-white/10 text-white">
               <Check className="w-6 h-6" strokeWidth={2.5} />
             </div>
 
@@ -781,7 +781,7 @@ export default function BuyerCatalogPage() {
               Berhasil ditambahkan ke keranjang
             </h2>
 
-            <p className="mt-1.5 font-mono text-xs sm:text-[13px] text-slate-300 tabular-nums">
+            <p className="mt-1.5 font-mono text-xs sm:text-[13px] text-white/85 tabular-nums">
               +{formatWeight(addedPopup.qty)} {addedPopup.title}
               {addedPopup.totalQtyInCart > addedPopup.qty
                 ? ` (total ${formatWeight(addedPopup.totalQtyInCart)})`
@@ -791,7 +791,7 @@ export default function BuyerCatalogPage() {
             <button
               type="button"
               onClick={handleGoToCartFromPopup}
-              className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-slate-100 py-2.5 px-4 text-sm font-bold text-[#0F172A] transition-colors"
+              className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white bg-white hover:bg-[#FFF1F3] py-2.5 px-4 text-sm font-semibold text-[#7A1C2B] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <span>Menuju ke Keranjang</span>
               <ArrowRight className="w-4 h-4" />
