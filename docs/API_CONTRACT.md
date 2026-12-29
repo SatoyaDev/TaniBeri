@@ -825,7 +825,7 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
   "carried_kg": 80.0, "unassigned_items": [], "warnings": []
 }
 ```
-- Muatan = sama dengan `generate` + `replace_recommendation_id` rencana ini. Angka dari perencana deterministik (BR-14); angka contoh hanya ilustrasi bentuk. Hasil "Susun Ulang" dengan `instruction` atau setelah waktu berjalan bisa berbeda.
+- Muatan = sama dengan `generate` + `replace_recommendation_id` rencana ini. Angka dari perencana deterministik (BR-14); angka contoh hanya ilustrasi bentuk. Hasil "Susun Ulang" bisa berbeda: bila LLM aktif, agen ikut memilih (termasuk jam berangkat) walau tanpa `instruction`, dan waktu terus berjalan. `cost_per_kg` hanya membagi kg terangkut: UI wajib menampilkan `carried_kg` dan `unassigned_items` di samping biaya.
 - `is_available: false` (tidak tersedia atau sudah dipakai pada tanggal itu) atau tidak ada muatan terangkut: biaya, jarak, dan jam `null`, `carried_kg: 0`.
 - Memilih armada: `POST .../generate` dengan `vehicle_id` dan `replace_recommendation_id`.
 - `404` rencana tidak dikenal; `400` rencana yang tidak bisa diganti (sama dengan `generate`).
