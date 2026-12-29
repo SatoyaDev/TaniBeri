@@ -36,6 +36,23 @@ class TripVehicleOut(BaseModel):
     per_km_fee: int
 
 
+class VehicleOptionOut(BaseModel):
+    """Perkiraan satu armada untuk muatan sebuah draf; angka ``None`` bila tidak bisa dipakai."""
+
+    vehicle: TripVehicleOut
+    is_current: bool
+    is_recommended: bool
+    is_available: bool
+    total_cost: int | None
+    cost_per_kg: int | None
+    total_distance_km: int | None
+    departure_time: WitaDateTime | None
+    estimated_return_time: WitaDateTime | None
+    carried_kg: Kg
+    unassigned_items: list[dict[str, Any]]
+    warnings: list[str]
+
+
 class CargoOut(BaseModel):
     cargo_id: int
     cargo_type: str

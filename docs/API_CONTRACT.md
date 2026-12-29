@@ -817,6 +817,21 @@ Frontend: tampilkan sebagai banner bila tidak `null`; bila field tidak ada (mock
 - `201 AiRecommendation` (`MENUNGGU_PERSETUJUAN`). LLM menjelaskan; jika LLM gagal, jalur aturan dengan `is_fallback_mode: true`.
 - `400`: tidak ada muatan (`"Tidak ada muatan yang perlu diangkut untuk tanggal tersebut."`); item sudah dalam rencana aktif (`"BATCH-BDG-002 sudah termasuk dalam rencana REC-AI-101."`). `404`: `vehicle_id`, `batch_ids`, `order_ids`, atau `replace_recommendation_id` tidak dikenal. `400` juga untuk `trip_date` yang sudah lewat, armada tidak tersedia pada tanggal itu, item yang belum bisa diangkut, atau rencana pengganti yang bukan draf maupun ditahan. Muatan yang tidak muat/tidak memenuhi syarat tidak menggagalkan rencana; dicatat di `unassigned_items` dan `warnings`.
 
+**`GET /api/ai/recommendations/{id}/vehicle-options`** (bandingkan armada sebelum "Susun Ulang"; hanya membaca, tanpa LLM) → `200 VehicleOption[]`, satu baris per armada di `vehicles`:
+```json
+{
+  "vehicle": { "vehicle_id": "VEH-02", "vendor_name": "Mitra Sewa Bali Fresh Trans", "vehicle_type": "Pick-up Box Termal", "plate_number": "DK 9021 FC", "capacity_kg": 150.0, "has_thermal_box": true, "base_fee": 150000, "per_km_fee": 2500 },
+  "is_current": true, "is_recommended": true, "is_available": true,
+  "total_cost": 400000, "cost_per_kg": 5000, "total_distance_km": 100,
+  "departure_time": "2026-12-19T13:00:00+08:00", "estimated_return_time": "2026-12-19T18:00:00+08:00",
+  "carried_kg": 80.0, "unassigned_items": [], "warnings": []
+}
+```
+- Muatan = sama dengan `generate` + `replace_recommendation_id` rencana ini. Angka dari perencana deterministik (BR-14); angka contoh hanya ilustrasi bentuk. Hasil "Susun Ulang" bisa berbeda: bila LLM aktif, agen ikut memilih (termasuk jam berangkat) walau tanpa `instruction`, dan waktu terus berjalan. `cost_per_kg` hanya membagi kg terangkut: UI wajib menampilkan `carried_kg` dan `unassigned_items` di samping biaya.
+- `is_available: false` (tidak tersedia atau sudah dipakai pada tanggal itu) atau tidak ada muatan terangkut: biaya, jarak, dan jam `null`, `carried_kg: 0`.
+- Memilih armada: `POST .../generate` dengan `vehicle_id` dan `replace_recommendation_id`.
+- `404` rencana tidak dikenal; `400` rencana yang tidak bisa diganti (sama dengan `generate`).
+
 **`POST /api/ai/recommendations/{id}/approve`** — hanya `MENUNGGU_PERSETUJUAN`/`DIREVISI_AI`. `200`: `status: "DISETUJUI"`. Efek di §4.2. Diperiksa ulang lebih dulu; bila gagal `400` diakhiri `"Susun ulang rencana ini."` (jam berangkat lewat, muatan berubah, armada tidak tersedia, melebihi kapasitas armada, kapasitas cold storage tidak cukup). `404`; `400` (`"Rencana ini sudah disetujui."` / `"Rencana ini sudah ditolak."`).
 
 **`POST /api/ai/recommendations/{id}/reject`** — `{ "reason": "Biaya terlalu mahal" }` (1–300 karakter, kosong `422`). Hanya `MENUNGGU_PERSETUJUAN`/`DIREVISI_AI`. `200`: rencana revisi `DIREVISI_AI` (stop/armada/metrik dapat berubah); `discussion_history` +2 entri (`HUB`, `AI`). Dengan LLM, agen yang sama mencari revisi yang mengangkut semua muatan dan berbeda dari rencana lama (`is_fallback_mode: false`). **Wajib ada cadangan deterministik** jika LLM gagal: biaya mahal → armada lebih murah; jadwal tidak cocok → geser jam berangkat; urutan kurang sesuai → urutan terbaik berikutnya; kapasitas/jenis kendaraan → armada lebih besar; `is_fallback_mode: true`. Jadwal digeser sebesar `dispatch_preparation_minutes` (lebih awal; lebih lambat bila sudah paling awal atau alasan menyebut "pagi"). Revisi harus mengangkut semua muatan yang sama. Tanpa alternatif, atau alasan tidak dikenali: `DITOLAK` dengan penjelasan dan `cargo_held: true`; muatannya tidak direncanakan otomatis sampai "Susun Ulang". Rencana `DISETUJUI` ke atas: `400` `"Rencana yang sudah disetujui tidak bisa ditolak."`

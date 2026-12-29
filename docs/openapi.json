@@ -1198,6 +1198,53 @@
         }
       }
     },
+    "/api/ai/recommendations/{recommendation_id}/vehicle-options": {
+      "get": {
+        "tags": [
+          "recommendations"
+        ],
+        "summary": "Get Vehicle Options",
+        "description": "Perbandingan biaya tiap armada untuk muatan draf ini.",
+        "operationId": "get_vehicle_options_api_ai_recommendations__recommendation_id__vehicle_options_get",
+        "parameters": [
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VehicleOptionOut"
+                  },
+                  "title": "Response Get Vehicle Options Api Ai Recommendations  Recommendation Id  Vehicle Options Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/recommendations/generate": {
       "post": {
         "tags": [
@@ -4488,6 +4535,116 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VehicleOptionOut": {
+        "properties": {
+          "vehicle": {
+            "$ref": "#/components/schemas/TripVehicleOut"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "is_recommended": {
+            "type": "boolean",
+            "title": "Is Recommended"
+          },
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available"
+          },
+          "total_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost"
+          },
+          "cost_per_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Kg"
+          },
+          "total_distance_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Distance Km"
+          },
+          "departure_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departure Time"
+          },
+          "estimated_return_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Return Time"
+          },
+          "carried_kg": {
+            "type": "number",
+            "title": "Carried Kg"
+          },
+          "unassigned_items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Unassigned Items"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle",
+          "is_current",
+          "is_recommended",
+          "is_available",
+          "total_cost",
+          "cost_per_kg",
+          "total_distance_km",
+          "departure_time",
+          "estimated_return_time",
+          "carried_kg",
+          "unassigned_items",
+          "warnings"
+        ],
+        "title": "VehicleOptionOut",
+        "description": "Perkiraan satu armada untuk muatan sebuah draf; angka ``None`` bila tidak bisa dipakai."
       },
       "VehicleOut": {
         "properties": {

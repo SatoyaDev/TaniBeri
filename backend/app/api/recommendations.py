@@ -7,7 +7,12 @@ from fastapi import APIRouter
 
 from app.api.deps import Db
 from app.models.enums import RecommendationStatus
-from app.schemas.recommendation import GenerateIn, RecommendationOut, RejectIn
+from app.schemas.recommendation import (
+    GenerateIn,
+    RecommendationOut,
+    RejectIn,
+    VehicleOptionOut,
+)
 from app.services import (
     approval,
     dispatch,
@@ -15,6 +20,7 @@ from app.services import (
     recommendation_view,
     rejection,
     trip_progress,
+    vehicle_options,
 )
 
 router = APIRouter(prefix="/ai/recommendations", tags=["recommendations"])
@@ -25,6 +31,13 @@ def get_recommendations(db: Db, status: RecommendationStatus | None = None):
     """Daftar rencana perjalanan."""
     trip_progress.settle_due(db)
     return recommendation_view.list_recommendations(db, status)
+
+
+@router.get("/{recommendation_id}/vehicle-options", response_model=list[VehicleOptionOut])
+def get_vehicle_options(db: Db, recommendation_id: str):
+    """Perbandingan biaya tiap armada untuk muatan draf ini."""
+    trip_progress.settle_due(db)
+    return vehicle_options.vehicle_options(db, recommendation_id)
 
 
 @router.post("/generate", response_model=RecommendationOut, status_code=201)
