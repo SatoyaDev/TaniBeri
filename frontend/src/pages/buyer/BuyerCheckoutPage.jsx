@@ -749,8 +749,8 @@ export default function BuyerCheckoutPage() {
             </div>
           ) : null}
 
-          {/* Grid 2 Kolom (7/12 kiri, 5/12 kanan di desktop; 1 kolom stack di mobile) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[14px] md:gap-6 items-start">
+          {/* Grid 2 Kolom (7/12 kiri, 5/12 kanan di desktop; 1 kolom stack di mobile & tablet) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[14px] md:gap-4 lg:gap-6 items-start">
             {/* Kolom Kiri: Kartu Item Pesanan + Kartu Data Penerima */}
             <div className="lg:col-span-7 space-y-[14px] md:space-y-4">
               {isPreOrder ? (
@@ -947,7 +947,7 @@ export default function BuyerCheckoutPage() {
                     return (
                       <section
                         key={item.catalog_key}
-                        className="flex items-center justify-between gap-2.5 md:rounded-[12px] md:border md:border-[#D8DCE2] md:bg-white md:p-5 lg:p-6 md:gap-4"
+                        className="flex items-center justify-between gap-2.5 md:rounded-[12px] md:border md:border-[#D8DCE2] md:bg-white md:p-6 md:gap-4"
                       >
                         <div className="flex items-center gap-2.5 md:gap-4 min-w-0 flex-1">
                           <div className="w-[44px] h-[44px] md:w-[56px] md:h-[56px] rounded-[8px] md:rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
@@ -1071,7 +1071,7 @@ export default function BuyerCheckoutPage() {
                     {phoneTouched && recipientPhoneError ? (
                       <p
                         role="alert"
-                        className="text-[11.5px] leading-snug text-[#AE2D3F] font-medium"
+                        className="text-[11.5px] md:text-[12px] lg:text-[11.5px] leading-snug text-[#AE2D3F] font-medium"
                       >
                         {recipientPhoneError}
                       </p>

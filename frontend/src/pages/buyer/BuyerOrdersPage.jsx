@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useCart } from '../../context/CartContext'
 import {
   cancelOrder,
   confirmOrderReceipt,
@@ -136,8 +137,15 @@ function formatCancelledFooterLine(order) {
  * Tablet & Desktop (>= md): stepper horizontal + Reset Data Demo (Figma 2231:233, 2595:885).
  */
 export default function BuyerOrdersPage() {
-  const { refreshTrigger, triggerRefresh, showToast, handleApiError } =
-    useAppData()
+  const {
+    refreshTrigger,
+    triggerRefresh,
+    isResettingDemo,
+    setIsResettingDemo,
+    showToast,
+    handleApiError,
+  } = useAppData()
+  const { clearCart } = useCart()
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
@@ -145,7 +153,6 @@ export default function BuyerOrdersPage() {
   const [confirmedInSessionIds, setConfirmedInSessionIds] = useState({})
   const [cancelTargetOrder, setCancelTargetOrder] = useState(null)
   const [cancellingOrderId, setCancellingOrderId] = useState(null)
-  const [resettingDemo, setResettingDemo] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -228,11 +235,12 @@ export default function BuyerOrdersPage() {
   }
 
   const handleResetDemo = async () => {
-    setResettingDemo(true)
+    setIsResettingDemo(true)
     try {
       const result = await resetDemo()
       setConfirmedInSessionIds({})
       setCancelTargetOrder(null)
+      clearCart()
       await triggerRefresh()
       showToast(
         result?.message || 'Data demo dikembalikan ke kondisi awal.',
@@ -249,7 +257,7 @@ export default function BuyerOrdersPage() {
         handleApiError(error, 'Gagal mereset data demo.')
       }
     } finally {
-      setResettingDemo(false)
+      setIsResettingDemo(false)
     }
   }
 
@@ -267,14 +275,11 @@ export default function BuyerOrdersPage() {
             </span>
             <button
               type="button"
-              disabled={resettingDemo}
+              disabled={isResettingDemo}
               onClick={handleResetDemo}
-              className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[13px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
+              className="inline-flex h-[44px] items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[13px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
             >
-              {resettingDemo ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : null}
-              <span>{resettingDemo ? 'Memproses...' : 'Reset Data Demo'}</span>
+              <span>{isResettingDemo ? 'Mereset...' : 'Reset Data Demo'}</span>
             </button>
           </div>
         </header>
@@ -504,6 +509,7 @@ export default function BuyerOrdersPage() {
                       <button
                         type="button"
                         disabled={
+                          isResettingDemo ||
                           !isShippingArrived ||
                           confirmingOrderId === order.order_id
                         }
@@ -525,8 +531,9 @@ export default function BuyerOrdersPage() {
                       {isCancellable ? (
                         <button
                           type="button"
+                          disabled={isResettingDemo}
                           onClick={() => setCancelTargetOrder(order)}
-                          className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                          className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           Batalkan Pesanan
                         </button>
@@ -542,8 +549,9 @@ export default function BuyerOrdersPage() {
                   ) : isCancellable ? (
                     <button
                       type="button"
+                      disabled={isResettingDemo}
                       onClick={() => setCancelTargetOrder(order)}
-                      className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                      className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       Batalkan Pesanan
                     </button>
@@ -578,8 +586,8 @@ export default function BuyerOrdersPage() {
       {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
       <div className="hidden md:block space-y-6">
         {/* Header Halaman + Badge PEMBAYARAN DISIMULASIKAN + Tombol Reset Data Demo (Figma 2595:885) */}
-        <header className="space-y-3">
-          <h1 className="font-display font-bold text-[34px] sm:text-[38px] leading-[1.1] tracking-[-0.015em] text-[#141A21]">
+        <header className="space-y-4 lg:space-y-3">
+          <h1 className="font-display font-semibold lg:font-bold text-[34px] lg:text-[38px] leading-[40px] lg:leading-[1.1] tracking-[-0.5px] lg:tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
           </h1>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -588,14 +596,11 @@ export default function BuyerOrdersPage() {
             </span>
             <button
               type="button"
-              disabled={resettingDemo}
+              disabled={isResettingDemo}
               onClick={handleResetDemo}
-              className="inline-flex h-[40px] items-center justify-center gap-1.5 rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
+              className="inline-flex h-[40px] items-center justify-center rounded-[8px] bg-[#004E5E] hover:bg-[#003A46] px-4 text-[12px] font-semibold leading-[16px] tracking-[0.1px] text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed shrink-0"
             >
-              {resettingDemo ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : null}
-              <span>{resettingDemo ? 'Memproses...' : 'Reset Data Demo'}</span>
+              <span>{isResettingDemo ? 'Mereset...' : 'Reset Data Demo'}</span>
             </button>
           </div>
         </header>
@@ -684,15 +689,22 @@ export default function BuyerOrdersPage() {
               return (
                 <article
                   key={order.order_id}
-                  className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                  className="rounded-[12px] lg:rounded-2xl border border-[#D8DCE2] lg:border-[#E2E8F0] bg-white p-6 space-y-4 lg:shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
                   {/* Header Kartu: ID & Ringkasan Kiri, Pill Tipe Kanan */}
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="font-mono text-base font-bold tracking-tight text-[#141A21]">
+                      <h2 className="font-sans lg:font-mono text-[15px] lg:text-base font-semibold lg:font-bold leading-[22px] lg:leading-normal tracking-normal lg:tracking-tight text-[#141A21]">
                         {order.order_id}
                       </h2>
-                      <span className="inline-flex items-center rounded-lg border border-[#D8DCE2] bg-white px-3 py-1 text-xs font-medium text-[#44474B] shrink-0">
+                      <span
+                        className={[
+                          'inline-flex items-center rounded-[4px] lg:rounded-lg border border-[#D8DCE2] bg-white px-2 py-0.5 lg:px-3 lg:py-1 text-[12px] lg:text-xs font-semibold lg:font-medium leading-[14px] lg:leading-normal shrink-0',
+                          order.order_type === 'PRE_ORDER'
+                            ? 'text-[#44474B]'
+                            : 'text-[#2E4152] lg:text-[#44474B]',
+                        ].join(' ')}
+                      >
                         {formatOrderTypeLabel(order.order_type)}
                       </span>
                     </div>
@@ -708,9 +720,9 @@ export default function BuyerOrdersPage() {
                     ) : null}
                   </div>
 
-                  {/* Stepper Progres Horizontal */}
+                  {/* Stepper Progres Horizontal (dipadatkan di Tablet agar 5 langkah muat 1 baris tanpa overflow) */}
                   <div className="overflow-x-auto pb-0.5">
-                    <ol className="flex items-center gap-2.5 min-w-max">
+                    <ol className="flex items-center gap-1 lg:gap-2.5 min-w-max">
                       {steps.map((step, index) => {
                         const isDoneOrActive =
                           step.done ||
@@ -723,7 +735,7 @@ export default function BuyerOrdersPage() {
 
                         return (
                           <Fragment key={`${step.key}-${index}`}>
-                            <li className="flex items-center gap-2 shrink-0">
+                            <li className="flex items-center gap-1.5 lg:gap-2 shrink-0">
                               {step.isCancelled ? (
                                 <span
                                   aria-hidden="true"
@@ -737,10 +749,10 @@ export default function BuyerOrdersPage() {
                                   className={[
                                     'inline-flex h-6 w-6 items-center justify-center rounded-full text-white',
                                     isCurrent
-                                      ? 'bg-[#004E5E]'
+                                      ? 'bg-[#3A6B82] lg:bg-[#004E5E]'
                                       : isPastCompleted
-                                        ? 'bg-[#1D3B45]'
-                                        : 'bg-[#004E5E]',
+                                        ? 'bg-[#2E4152] lg:bg-[#1D3B45]'
+                                        : 'bg-[#3A6B82] lg:bg-[#004E5E]',
                                   ].join(' ')}
                                 >
                                   <Check
@@ -751,7 +763,7 @@ export default function BuyerOrdersPage() {
                               ) : (
                                 <span
                                   aria-hidden="true"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] font-mono text-xs font-medium text-[#64748B]"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EFF1F4] lg:bg-[#F1F5F9] font-mono text-xs font-medium text-[#44474B] lg:text-[#64748B]"
                                 >
                                   {index + 1}
                                 </span>
@@ -759,14 +771,14 @@ export default function BuyerOrdersPage() {
 
                               <span
                                 className={[
-                                  'text-xs sm:text-[13px] whitespace-nowrap',
+                                  'whitespace-nowrap',
                                   step.isCancelled
-                                    ? 'font-semibold text-[#AE2D3F]'
+                                    ? 'text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F]'
                                     : isCurrent
-                                      ? 'font-bold text-[#141A21]'
+                                      ? 'text-[12px] lg:text-[13px] font-semibold lg:font-bold text-[#141A21]'
                                       : isDoneOrActive
-                                        ? 'font-medium text-[#141A21]'
-                                        : 'font-normal text-[#64748B]',
+                                        ? 'text-[12px] lg:text-[13px] font-medium text-[#141A21]'
+                                        : 'text-[13px] font-normal text-[#44474B] lg:text-[#64748B]',
                                 ].join(' ')}
                               >
                                 {step.isCancelled
@@ -784,7 +796,10 @@ export default function BuyerOrdersPage() {
                             {index < steps.length - 1 ? (
                               <span
                                 aria-hidden="true"
-                                className="h-px w-8 sm:w-12 bg-[#E2E8F0] shrink-0"
+                                className={[
+                                  'h-px bg-[#D8DCE2] lg:bg-[#E2E8F0] shrink-0 lg:w-12',
+                                  steps.length >= 5 ? 'w-3' : 'w-8',
+                                ].join(' ')}
                               />
                             ) : null}
                           </Fragment>
@@ -795,35 +810,35 @@ export default function BuyerOrdersPage() {
 
                   {/* State Pre-Order Terisi Sebagian */}
                   {allocSummary.isPartialPreOrder ? (
-                    <div className="space-y-2.5 pt-1">
+                    <div className="space-y-2 lg:space-y-2.5 pt-1">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="rounded-xl bg-[#E0F4F8] px-4 py-3">
-                          <p className="text-xs font-semibold text-[#004E5E]">
+                        <div className="rounded-[8px] lg:rounded-xl bg-[#E8F5F7] lg:bg-[#E0F4F8] px-3 py-2.5 lg:px-4 lg:py-3">
+                          <p className="text-xs font-medium lg:font-semibold text-[#004E5E]">
                             Sudah tersedia
                           </p>
-                          <p className="mt-0.5 font-mono text-lg font-bold text-[#141A21] tabular-nums">
+                          <p className="mt-0.5 font-sans lg:font-mono text-lg font-semibold lg:font-bold text-[#141A21] tabular-nums">
                             {formatWeight(allocSummary.allocatedKg)}
                           </p>
                         </div>
 
-                        <div className="rounded-xl bg-[#FEF3C7] px-4 py-3">
-                          <p className="text-xs font-semibold text-[#92400E]">
+                        <div className="rounded-[8px] lg:rounded-xl bg-[#FFF5DB] lg:bg-[#FEF3C7] px-3 py-2.5 lg:px-4 lg:py-3">
+                          <p className="text-xs font-medium lg:font-semibold text-[#8C5705] lg:text-[#92400E]">
                             Menunggu stok
                           </p>
-                          <p className="mt-0.5 font-mono text-lg font-bold text-[#141A21] tabular-nums">
+                          <p className="mt-0.5 font-sans lg:font-mono text-lg font-semibold lg:font-bold text-[#141A21] tabular-nums">
                             {formatWeight(allocSummary.waitingBackfillKg)}
                           </p>
                         </div>
                       </div>
 
-                      <div className="h-1.5 w-full rounded-full bg-[#FDE68A]/75 overflow-hidden">
+                      <div className="h-2 lg:h-1.5 w-full rounded-[4px] lg:rounded-full bg-[#FFF5DB] lg:bg-[#FDE68A]/75 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#004E5E] transition-all"
+                          className="h-full rounded-[4px] lg:rounded-full bg-[#004E5E] transition-all"
                           style={{ width: `${allocatedPct}%` }}
                         />
                       </div>
 
-                      <p className="text-xs text-[#44474B]">
+                      <p className="text-[13px] lg:text-xs text-[#44474B]">
                         Dari {formatWeight(allocSummary.billableKg)} yang
                         dipesan. Sisanya diisi otomatis saat stok baru tersedia;
                         pesanan dikirim setelah terisi penuh.
@@ -833,7 +848,13 @@ export default function BuyerOrdersPage() {
 
                   {/* Footer Kartu */}
                   {hasFooterSection ? (
-                    <div className="border-t border-[#F1F5F9] pt-4">
+                    <div
+                      className={
+                        isLockedInDelivery
+                          ? 'lg:border-t lg:border-[#F1F5F9] lg:pt-4'
+                          : 'border-t border-[#D8DCE2] lg:border-[#F1F5F9] pt-4'
+                      }
+                    >
                       {isCancelled ? (
                         <p className="text-xs sm:text-[13px] text-[#44474B]">
                           {formatCancelledFooterLine(order)}
@@ -844,14 +865,17 @@ export default function BuyerOrdersPage() {
                         </p>
                       ) : isShippingArrived ? (
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-xs sm:text-[13px] text-[#44474B]">
+                          <p className="text-xs sm:text-[13px] text-[#141A21] lg:text-[#44474B]">
                             Pesanan telah tiba, menunggu konfirmasi Anda.
                           </p>
                           <button
                             type="button"
-                            disabled={confirmingOrderId === order.order_id}
+                            disabled={
+                              isResettingDemo ||
+                              confirmingOrderId === order.order_id
+                            }
                             onClick={() => handleConfirmReceipt(order.order_id)}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-5 py-2.5 text-[13px] font-semibold text-white transition-colors disabled:opacity-60"
+                            className="inline-flex items-center justify-center gap-2 h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-white transition-colors disabled:opacity-60"
                           >
                             {confirmingOrderId === order.order_id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -868,7 +892,7 @@ export default function BuyerOrdersPage() {
                           <button
                             type="button"
                             disabled
-                            className="inline-flex items-center justify-center rounded-xl bg-[#AE2D3F] px-5 py-2.5 text-[13px] font-semibold text-white opacity-45 cursor-not-allowed"
+                            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl bg-[#AE2D3F] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-white opacity-45 cursor-not-allowed"
                           >
                             Konfirmasi Diterima
                           </button>
@@ -883,8 +907,9 @@ export default function BuyerOrdersPage() {
                             <div className="flex items-center shrink-0">
                               <button
                                 type="button"
+                                disabled={isResettingDemo}
                                 onClick={() => setCancelTargetOrder(order)}
-                                className="inline-flex items-center justify-center rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 py-2 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                                className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                               >
                                 Batalkan Pesanan
                               </button>
@@ -892,7 +917,7 @@ export default function BuyerOrdersPage() {
                           ) : null}
                         </div>
                       ) : isLockedInDelivery ? (
-                        <div className="rounded-xl bg-[#F1F5F9] px-4 py-3 text-xs sm:text-[13px] text-[#44474B]">
+                        <div className="rounded-[8px] lg:rounded-xl bg-[#EBEDF0] lg:bg-[#F1F5F9] px-3 py-2.5 lg:px-4 lg:py-3 text-[13px] text-[#141A21] lg:text-[#44474B]">
                           {order.delivery_status === 'SEDANG_DISIAPKAN' &&
                           order.trip_recommendation_id
                             ? 'Tidak bisa dibatalkan: pesanan sudah masuk rencana pengiriman.'
@@ -902,8 +927,9 @@ export default function BuyerOrdersPage() {
                         <div className="flex justify-end">
                           <button
                             type="button"
+                            disabled={isResettingDemo}
                             onClick={() => setCancelTargetOrder(order)}
-                            className="inline-flex items-center justify-center rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 py-2 text-[13px] font-semibold text-[#AE2D3F] transition-colors"
+                            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#AE2D3F] bg-white hover:bg-[#FDF2F4] px-4 lg:py-2 text-[12px] lg:text-[13px] font-semibold text-[#AE2D3F] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             Batalkan Pesanan
                           </button>
@@ -921,7 +947,7 @@ export default function BuyerOrdersPage() {
         <div className="flex justify-end pt-1">
           <Link
             to="/pembeli/katalog"
-            className="inline-flex items-center justify-center rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-5 py-2.5 text-[13px] font-semibold text-[#141A21] transition-colors"
+            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-[#141A21] transition-colors"
           >
             Kembali ke Katalog
           </Link>

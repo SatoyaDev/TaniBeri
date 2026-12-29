@@ -294,11 +294,11 @@ function NegotiationOrderWorkspace({
         .join(' · ')
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 items-start">
-      {/* Kartu Kiri (5 kolom): 1. Hubungi pembeli */}
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 md:gap-6 items-start">
+      {/* Kartu Kiri (50% di Tablet, 5 kolom di Desktop): 1. Hubungi pembeli */}
       <section
         aria-label="Hubungi pembeli"
-        className="lg:col-span-5 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-4"
+        className="md:col-span-1 lg:col-span-5 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-4"
       >
         <div>
           <h2 className="text-[16px] font-semibold text-[#141A21]">
@@ -329,7 +329,7 @@ function NegotiationOrderWorkspace({
             type="button"
             disabled={!order.whatsapp_draft_message}
             onClick={handleCopyMessage}
-            className="w-full md:w-auto rounded-lg px-4 py-2.5 text-[13px] font-medium"
+            className="w-full md:w-auto rounded-lg px-4 md:px-3.5 lg:px-4 py-2.5 text-[13px] font-medium whitespace-nowrap"
           >
             Salin Pesan
           </Button>
@@ -338,17 +338,17 @@ function NegotiationOrderWorkspace({
             href={order.whatsapp_url || undefined}
             target="_blank"
             disabled={!order.whatsapp_url}
-            className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13px] font-medium"
+            className="w-full md:w-auto rounded-lg px-5 md:px-3.5 lg:px-5 py-2.5 text-[13px] font-medium whitespace-nowrap"
           >
             Buka WhatsApp
           </Button>
         </div>
       </section>
 
-      {/* Kartu Kanan (7 kolom): 2. Catat hasil kesepakatan */}
+      {/* Kartu Kanan (50% di Tablet, 7 kolom di Desktop): 2. Catat hasil kesepakatan */}
       <form
         onSubmit={handleConfirmSubmit}
-        className="lg:col-span-7 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-4"
+        className="md:col-span-1 lg:col-span-7 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-6 space-y-4"
       >
         <div>
           <h2 className="text-[16px] font-semibold text-[#141A21]">
@@ -410,7 +410,7 @@ function NegotiationOrderWorkspace({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 md:col-span-2 lg:col-span-1">
               <label
                 htmlFor="agreed-delivery-date"
                 className="block text-[12px] font-medium text-[#44474B]"
@@ -429,7 +429,7 @@ function NegotiationOrderWorkspace({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 md:col-span-2 lg:col-span-1">
               <label
                 htmlFor="agreed-total-bill"
                 className="block text-[12px] font-medium text-[#44474B]"
@@ -514,7 +514,7 @@ function NegotiationOrderWorkspace({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 md:gap-4">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 md:col-span-2 lg:col-span-1">
                 <label
                   htmlFor="agreed-delivery-date"
                   className="block text-[12px] font-medium text-[#44474B]"
@@ -533,7 +533,7 @@ function NegotiationOrderWorkspace({
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 md:col-span-2 lg:col-span-1">
                 <label
                   htmlFor="agreed-total-bill"
                   className="block text-[12px] font-medium text-[#44474B]"
@@ -602,7 +602,7 @@ function NegotiationOrderWorkspace({
             variant="secondary"
             to="/hub"
             disabled={submitting}
-            className="w-full md:w-auto rounded-lg px-5 py-2.5 text-[13px] font-medium"
+            className="w-full md:w-auto rounded-lg px-5 md:px-3.5 lg:px-5 py-2.5 text-[13px] font-medium whitespace-nowrap"
           >
             Kembali
           </Button>
@@ -610,7 +610,7 @@ function NegotiationOrderWorkspace({
             variant="primary"
             type="submit"
             loading={submitting}
-            className="w-full md:w-auto rounded-lg px-4 md:px-5 py-2.5 text-[13px] font-medium"
+            className="w-full md:w-auto rounded-lg px-4 md:px-3.5 lg:px-5 py-2.5 text-[13px] font-medium whitespace-nowrap"
           >
             Simpan Kesepakatan
           </Button>
