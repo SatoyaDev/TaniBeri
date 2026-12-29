@@ -55,3 +55,9 @@ def test_offline_sale_only_at_hub(seeded: TestClient) -> None:
     response = seeded.post("/api/batches/BATCH-BDG-001/offline-sale", json={"qty_kg": 1})
     assert response.status_code == 400
     assert seeded.post("/api/batches/X/offline-sale", json={"qty_kg": 1}).status_code == 404
+
+
+def test_harga_manual_diproyeksikan_tanpa_diskon_lagi(seeded: TestClient) -> None:
+    body = patch_price(seeded, "BATCH-BDG-001", price_per_kg=44000).json()
+    # (0,5976 + 0,3024) x 44.000 - (35.000 + 8.500 x 0,9) = -3.050
+    assert body["hub_net_margin_per_kg"] == -3050

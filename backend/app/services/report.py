@@ -4,8 +4,10 @@ Dasar uang: kg pada pesanan ``SELESAI`` (alokasi sudah dikurangi susut timbang u
 Penjualan offline tidak mencatat harga sehingga tidak masuk nilai uang.
 
 * ``hak petani = sum ROUND_HALF_UP(kg_setoran x floor batch)``: seluruh setoran dibayar.
-* Biaya petani yang sudah terpakai = floor x (kg terjual + susut); sisanya masih berupa stok
-  (``farmer_payable_unsold``) dan belum dihitung sebagai rugi.
+* Biaya petani yang sudah terpakai = floor x (terjual online + susut + terjual offline +
+  diserahkan ekspor + stok busuk); sisanya masih stok (``farmer_payable_unsold``).
+  Penjualan offline dan ekspor belum mencatat harga (``revenue_unrecorded_kg``), jadi kas
+  dihitung konservatif.
 * ``surplus bruto = pendapatan - biaya terpakai``; ``kas bersih = surplus - biaya trip SELESAI``.
 * ``susut% = susut / setoran x 100``; ``susut terhindar = setoran x (baseline - susut%) / 100``.
 * ``biaya logistik per kg = biaya trip SELESAI / kg yang dimuat trip itu`` (berat timbang ulang
@@ -23,11 +25,12 @@ from app.core import clock
 from app.core.params import load_domain_params
 from app.domain.pricing import round_half_up
 from app.models import Batch, TripRecommendation
-from app.models.enums import CargoAction, DeliveryStatus, RecommendationStatus
+from app.models.enums import BatchLocation, CargoAction, DeliveryStatus, RecommendationStatus
 from app.repositories import batch as batch_repo
 from app.repositories import order as order_repo
 from app.repositories import trip as trip_repo
 from app.schemas.report import FarmerStatementOut, ImpactSummaryOut, KasOut, StatementLineOut
+from app.services.shelf_state import current_remaining
 from app.services.stock import kg
 
 _ZERO = Decimal("0.00")
@@ -94,6 +97,22 @@ def farmer_statements(db: Session, farmer_name: str | None) -> list[FarmerStatem
     return sorted(result, key=lambda s: s.farmer_name)
 
 
+def _exported_kg(batch: Batch) -> Decimal:
+    handed = batch.current_location == BatchLocation.ARMADA_EKSPOR
+    return kg(batch.available_kg) if handed else _ZERO
+
+
+def _gone_kg(batch: Batch) -> Decimal:
+    """Kg di luar penjualan online yang bukan stok lagi: susut, offline, ekspor, busuk."""
+    expired = current_remaining(batch) <= 0 and not _exported_kg(batch)
+    return (
+        kg(batch.total_shrinkage_kg)
+        + kg(batch.total_offline_sold_kg)
+        + _exported_kg(batch)
+        + (kg(batch.available_kg) if expired else _ZERO)
+    )
+
+
 def impact_summary(db: Session) -> ImpactSummaryOut:
     impact = load_domain_params()["impact"]
     batches = batch_repo.list_all(db)
@@ -131,9 +150,7 @@ def impact_summary(db: Session) -> ImpactSummaryOut:
 
     sold_by_batch = _sold_per_batch(db)
     used = sum(
-        round_half_up(
-            (sold_by_batch.get(b.batch_id, _ZERO) + kg(b.total_shrinkage_kg)) * b.floor_price_per_kg
-        )
+        round_half_up((sold_by_batch.get(b.batch_id, _ZERO) + _gone_kg(b)) * b.floor_price_per_kg)
         for b in batches
     )
     surplus = revenue - used
@@ -151,6 +168,9 @@ def impact_summary(db: Session) -> ImpactSummaryOut:
         gross_revenue=revenue,
         farmer_payable_total=payable,
         farmer_payable_unsold=payable - used,
+        revenue_unrecorded_kg=_total(
+            kg(b.total_offline_sold_kg) + _exported_kg(b) for b in batches
+        ),
         kas_kelompok_tani=KasOut(gross_surplus=surplus, logistics_cost_total=logistics, net=net),
         kas_per_kg_potential=round_half_up(net / sold) if sold else None,
         avg_farmer_price_per_kg=average,

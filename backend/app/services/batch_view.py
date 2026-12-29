@@ -124,7 +124,8 @@ def _hub_margin(batch: Batch) -> int:
     manual = batch.price_source == PriceSource.MANUAL or batch.normal_price_per_kg is None
     price = batch.recommended_price_per_kg if manual else batch.normal_price_per_kg
     cfg = load_domain_config().pricing
-    return margin_projection(price, batch.floor_price_per_kg, cfg).expected_per_kg
+    projection = margin_projection(price, batch.floor_price_per_kg, cfg, fixed_price=manual)
+    return projection.expected_per_kg
 
 
 def to_out(batch: Batch, ambient_temp_c: float) -> BatchOut:

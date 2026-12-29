@@ -42,6 +42,7 @@ class ImpactSummaryOut(BaseModel):
     gross_revenue: int
     farmer_payable_total: int
     farmer_payable_unsold: int
+    revenue_unrecorded_kg: Kg
     kas_kelompok_tani: KasOut
     kas_per_kg_potential: int | None
     avg_farmer_price_per_kg: int | None

@@ -2781,6 +2781,10 @@
             "type": "integer",
             "title": "Farmer Payable Unsold"
           },
+          "revenue_unrecorded_kg": {
+            "type": "number",
+            "title": "Revenue Unrecorded Kg"
+          },
           "kas_kelompok_tani": {
             "$ref": "#/components/schemas/KasOut"
           },
@@ -2861,6 +2865,7 @@
           "gross_revenue",
           "farmer_payable_total",
           "farmer_payable_unsold",
+          "revenue_unrecorded_kg",
           "kas_kelompok_tani",
           "kas_per_kg_potential",
           "avg_farmer_price_per_kg",

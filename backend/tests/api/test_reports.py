@@ -5,8 +5,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import TripRecommendation, TripStop, TripStopCargo
-from app.models.enums import CargoAction, RecommendationStatus
+from app.models import Batch, TripRecommendation, TripStop, TripStopCargo
+from app.models.enums import BatchLocation, CargoAction, RecommendationStatus
 from app.repositories import trip as trip_repo
 
 
@@ -109,3 +109,41 @@ def test_biaya_per_kg_rata_rata_tertimbang_dua_trip(
 
     carried = float(sum(c.qty_kg for c in loads)) + 2
     assert per_kg(seeded) == round((rec.total_cost + 100_000) / carried)
+
+
+def test_stok_yang_sudah_keluar_tanpa_pendapatan_dihitung_sebagai_biaya(
+    seeded: TestClient, make_batch
+) -> None:
+    before = seeded.get("/api/impact-summary").json()
+    batch = make_batch("COLD_STORAGE", weight_kg=20.0)
+    sold = seeded.post(f"/api/batches/{batch['batch_id']}/offline-sale", json={"qty_kg": 20.0})
+    assert sold.status_code == 200, sold.text
+    after = seeded.get("/api/impact-summary").json()
+    owed = 20 * 35000
+    assert after["farmer_payable_unsold"] == before["farmer_payable_unsold"]
+    assert after["kas_kelompok_tani"]["net"] == before["kas_kelompok_tani"]["net"] - owed
+    assert after["revenue_unrecorded_kg"] == before["revenue_unrecorded_kg"] + 20.0
+
+
+def test_stok_busuk_di_hub_bukan_stok_lagi(seeded: TestClient, db_session: Session) -> None:
+    before = seeded.get("/api/impact-summary").json()
+    batch = db_session.get(Batch, "BATCH-BDG-001")
+    owed = round(batch.available_kg * batch.floor_price_per_kg)
+    batch.remaining_shelf_life_hours = 0.0
+    db_session.commit()
+    after = seeded.get("/api/impact-summary").json()
+    assert after["farmer_payable_unsold"] == before["farmer_payable_unsold"] - owed
+
+
+def test_stok_diserahkan_ekspor_dihitung_sebagai_biaya(
+    seeded: TestClient, db_session: Session
+) -> None:
+    before = seeded.get("/api/impact-summary").json()
+    batch = db_session.get(Batch, "BATCH-BDG-004")
+    qty, owed = float(batch.available_kg), round(batch.available_kg * batch.floor_price_per_kg)
+    batch.current_location = BatchLocation.ARMADA_EKSPOR
+    db_session.commit()
+    after = seeded.get("/api/impact-summary").json()
+    assert qty > 0
+    assert after["farmer_payable_unsold"] == before["farmer_payable_unsold"] - owed
+    assert after["revenue_unrecorded_kg"] == before["revenue_unrecorded_kg"] + qty

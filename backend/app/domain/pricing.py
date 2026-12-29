@@ -249,11 +249,15 @@ def recommend_price(
 
 
 def margin_projection(
-    price_per_kg: int, floor_price_per_kg: int, cfg: PricingConfig
+    price_per_kg: int, floor_price_per_kg: int, cfg: PricingConfig, *, fixed_price: bool = False
 ) -> MarginProjection:
-    """Margin kas per kg setoran (BR-09) pada harga final ``price_per_kg``."""
+    """Margin kas per kg setoran (BR-09) pada harga ``price_per_kg``.
+
+    ``fixed_price``: harga manual yang tidak turun lagi saat flash sale.
+    """
     shares = _shares(cfg)
-    flash_price = max(Decimal(price_per_kg) * _deepest_factor(cfg), Decimal(floor_price_per_kg))
+    factor = Decimal(1) if fixed_price else _deepest_factor(cfg)
+    flash_price = max(Decimal(price_per_kg) * factor, Decimal(floor_price_per_kg))
     costs = _costs_per_kg(floor_price_per_kg, shares, cfg)
     expected = shares.premium * price_per_kg + shares.flash * flash_price - costs
     worst = (shares.premium + shares.flash) * flash_price - costs
