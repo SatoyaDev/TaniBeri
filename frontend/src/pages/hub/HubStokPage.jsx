@@ -312,8 +312,8 @@ export default function HubStokPage() {
     <div>
       {/* Daftar Stok & Umur Simpan (tersembunyi saat Detail Batch aktif) */}
       <div className={detailBatch ? 'hidden' : 'space-y-4 md:space-y-6'}>
-        {/* Header Sejajar: Judul kiri (Afacad Flux 34px) + Pil Filter kanan */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+        {/* Header Sejajar di Desktop (>= lg), Bertumpuk Vertikal di Mobile & Tablet (Figma 2187:969) */}
+        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 md:gap-4">
           <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Stok &amp; Umur Simpan
           </h1>

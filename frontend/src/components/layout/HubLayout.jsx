@@ -21,10 +21,10 @@ export default function HubLayout() {
   const mainClassName = isBerandaRoute
     ? 'flex-1 w-full pb-8 md:pb-12'
     : isSetoranRoute
-      ? 'flex-1 mx-auto w-full max-w-[1240px] px-4 pt-4 pb-8 md:px-6 md:py-7'
+      ? 'flex-1 mx-auto w-full md:max-w-[754px] lg:max-w-[1240px] px-4 pt-4 pb-8 md:px-8 md:pt-8 md:pb-10 lg:px-6 lg:py-7'
       : isWideHubRoute
-        ? 'flex-1 mx-auto w-full max-w-[1240px] px-4 pt-4 pb-8 md:px-6 md:pt-7 md:pb-10'
-        : 'flex-1 mx-auto w-full max-w-6xl px-4 pt-4 pb-8 md:px-6 md:pt-7 md:pb-8'
+        ? 'flex-1 mx-auto w-full md:max-w-[754px] lg:max-w-[1240px] px-4 pt-4 pb-8 md:px-8 md:pt-8 md:pb-10 lg:px-6 lg:pt-7 lg:pb-10'
+        : 'flex-1 mx-auto w-full md:max-w-[754px] lg:max-w-6xl px-4 pt-4 pb-8 md:px-8 md:pt-8 md:pb-10 lg:px-6 lg:pt-7 lg:pb-8'
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex flex-col">

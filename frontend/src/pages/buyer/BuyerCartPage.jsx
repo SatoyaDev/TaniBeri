@@ -582,14 +582,14 @@ export default function BuyerCartPage() {
                     <article
                       key={item.catalog_key}
                       className={[
-                        'rounded-[8px] border bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors',
+                        'rounded-[8px] border bg-white p-4 flex flex-col md:flex-row md:items-center md:justify-between md:relative gap-4 md:gap-3 lg:gap-4 transition-colors',
                         isChecked && isOverStock && isFlashSale
                           ? 'border-[#AE2D3F]/50 bg-[#FDF2F4]/40'
                           : 'border-[#D8DCE2]',
                       ].join(' ')}
                     >
                       {/* Kiri: Checkbox + Thumbnail Lokal + Detail Produk */}
-                      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                      <div className="flex items-center gap-3.5 sm:gap-4 md:gap-2.5 lg:gap-4 min-w-0 md:flex-1 lg:flex-initial">
                         <label className="relative inline-flex items-center justify-center shrink-0 cursor-pointer">
                           <input
                             type="checkbox"
@@ -613,7 +613,7 @@ export default function BuyerCartPage() {
                           </span>
                         </label>
 
-                        <div className="w-[88px] h-[64px] sm:w-[113px] sm:h-[80px] rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
+                        <div className="w-[88px] h-[64px] sm:w-[113px] sm:h-[80px] md:w-[80px] md:h-[57px] lg:w-[113px] lg:h-[80px] rounded-[12px] md:rounded-[8px] lg:rounded-[12px] overflow-hidden bg-[#E6E9EE] shrink-0">
                           <img
                             src={productImage}
                             alt={displayTitle}
@@ -628,7 +628,7 @@ export default function BuyerCartPage() {
                             </h3>
                             <span
                               className={[
-                                'inline-flex items-center rounded-[4px] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
+                                'md:absolute md:top-4 md:right-4 lg:static inline-flex items-center rounded-[4px] px-2 py-0.5 text-[12px] leading-[14px] font-medium tracking-[0.2px]',
                                 isFlashSale
                                   ? 'bg-[#FFEDEC] text-[#680018]'
                                   : 'bg-[#E4F0F4] text-[#2E4152]',
@@ -680,8 +680,8 @@ export default function BuyerCartPage() {
                       </div>
 
                       {/* Kanan: Stepper Jumlah + Subtotal + Tombol Hapus */}
-                      <div className="flex items-center justify-between lg:justify-end gap-4 sm:gap-6 shrink-0 pl-9 lg:pl-0">
-                        <div className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#EFF1F4] px-2 py-1">
+                      <div className="flex items-center justify-between md:justify-end gap-4 sm:gap-6 md:gap-2 lg:gap-6 shrink-0 pl-9 md:pl-0 md:pt-6 lg:pt-0">
+                        <div className="inline-flex items-center gap-1.5 md:gap-1 lg:gap-1.5 rounded-[8px] border border-[#D8DCE2] bg-[#EFF1F4] px-2 py-1">
                           <button
                             type="button"
                             onClick={() =>
@@ -696,7 +696,7 @@ export default function BuyerCartPage() {
                             <Minus className="w-3.5 h-3.5" />
                           </button>
 
-                          <div className="inline-flex items-center justify-center min-w-[54px] px-1">
+                          <div className="inline-flex items-center justify-center min-w-[54px] md:min-w-[46px] lg:min-w-[54px] px-1 md:px-0 lg:px-1">
                             <input
                               type="number"
                               min="0.01"
@@ -710,7 +710,7 @@ export default function BuyerCartPage() {
                                   updateQty(item.catalog_key, parsed)
                                 }
                               }}
-                              className="w-11 bg-transparent text-center font-mono text-[13px] font-semibold text-[#141A21] focus:outline-none tabular-nums"
+                              className="w-11 md:w-9 lg:w-11 bg-transparent text-center font-mono text-[13px] font-semibold text-[#141A21] focus:outline-none tabular-nums"
                             />
                             <span className="font-mono text-[13px] font-semibold text-[#141A21]">
                               kg
@@ -732,8 +732,8 @@ export default function BuyerCartPage() {
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-4">
-                          <span className="min-w-[96px] text-right text-[15px] font-semibold leading-[22px] text-[#141A21] tabular-nums">
+                        <div className="flex items-center gap-4 md:gap-2 lg:gap-4">
+                          <span className="min-w-[96px] md:min-w-[88px] lg:min-w-[96px] text-right text-[15px] font-semibold leading-[22px] text-[#141A21] tabular-nums">
                             {formatRupiah(rowSubtotal)}
                           </span>
 

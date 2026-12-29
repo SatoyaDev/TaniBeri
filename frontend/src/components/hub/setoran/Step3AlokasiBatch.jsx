@@ -306,13 +306,13 @@ export default function Step3AlokasiBatch({
         key={batch.batch_id}
         className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-5 space-y-4"
       >
-        {/* Header Batch: 2 baris di mobile (kode di atas, detail di bawah), 1 baris di >= md */}
+        {/* Header Batch: 2 baris di mobile & tablet (kode di atas, detail di bawah), 1 baris di >= lg */}
         <p className="text-[13px] md:text-[13.5px] leading-snug text-[#44474B]">
-          <span className="block md:inline font-mono font-semibold text-[#141A21]">
+          <span className="block lg:inline font-mono font-semibold text-[#141A21]">
             {batch.batch_id}
           </span>
-          <span className="hidden md:inline"> · </span>
-          <span className="block md:inline mt-0.5 md:mt-0">
+          <span className="hidden lg:inline"> · </span>
+          <span className="block lg:inline mt-0.5 lg:mt-0">
             {batch.farmer_name} · {formatWeight(batch.weight_kg)} · Grade{' '}
             {batch.grade} · {maturityLabel}
           </span>
@@ -619,7 +619,7 @@ export default function Step3AlokasiBatch({
           type="button"
           disabled={isSubmitting || approveableBatches.length === 0}
           onClick={handleApproveAllRecommended}
-          className="w-full md:w-auto rounded-lg bg-[#004E5E] hover:bg-[#003A46] text-white border border-[#004E5E] md:bg-[#EFF1F4] md:hover:bg-[#E6E9EE] md:border-[#D8DCE2] md:text-[#141A21] px-5 py-2.5 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] transition-colors disabled:bg-[#EFF1F4] disabled:border-[#D8DCE2] disabled:text-[#6B7280] disabled:opacity-75 disabled:cursor-not-allowed shrink-0"
+          className="w-full md:w-auto rounded-lg bg-[#004E5E] hover:bg-[#003A46] text-white border border-[#004E5E] lg:bg-[#EFF1F4] lg:hover:bg-[#E6E9EE] lg:border-[#D8DCE2] lg:text-[#141A21] px-5 py-2.5 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] transition-colors disabled:bg-[#EFF1F4] disabled:border-[#D8DCE2] disabled:text-[#6B7280] disabled:opacity-75 disabled:cursor-not-allowed shrink-0"
         >
           {submittingMode === 'approve_all'
             ? 'Memproses...'

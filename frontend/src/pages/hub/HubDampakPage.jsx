@@ -125,7 +125,7 @@ export default function HubDampakPage() {
     <div className="space-y-5 md:space-y-7">
       {/* Header & Badge Info */}
       <header className="space-y-2 md:space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 md:gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 md:gap-3">
           <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Kas Kelompok &amp; Dampak
           </h1>

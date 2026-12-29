@@ -267,7 +267,7 @@ export default function BuyerCatalogPage() {
 
   return (
     <>
-      <div className="space-y-[14px] md:space-y-7">
+      <div className="space-y-[14px] md:space-y-6 lg:space-y-7">
         {/* Header Halaman + Pemilih Tanggal Kirim Ringkas */}
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-[14px] md:gap-4">
           <div className="space-y-2 md:space-y-1">
@@ -450,7 +450,7 @@ export default function BuyerCatalogPage() {
                         <button
                           type="button"
                           disabled
-                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EBEDF0] md:bg-[#EFF1F4] md:border md:border-[#D8DCE2] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-[#44474B] md:text-[#94A3B8] cursor-not-allowed"
+                          className="w-full h-[37px] md:h-[38px] inline-flex items-center justify-center rounded-[8px] bg-[#EBEDF0] lg:bg-[#EFF1F4] lg:border lg:border-[#D8DCE2] px-2 md:px-4 text-[12px] font-semibold tracking-[0.1px] text-[#44474B] md:text-[#666E7A] lg:text-[#94A3B8] cursor-not-allowed"
                         >
                           Stok habis
                         </button>
@@ -475,7 +475,7 @@ export default function BuyerCatalogPage() {
         {/* Banner Bawah Pre-Order */}
         <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
           <div className="space-y-1.5 sm:space-y-1">
-            <h2 className="text-[15px] sm:text-[16px] font-semibold text-[#141A21]">
+            <h2 className="text-[15px] sm:text-[16px] md:text-[15px] lg:text-[16px] font-semibold text-[#141A21]">
               Butuh jumlah besar atau stok tidak cukup?
             </h2>
             <p className="text-[13px] leading-[19px] text-[#44474B]">

@@ -124,70 +124,70 @@ export default function HubNavbar() {
         </nav>
       </header>
 
-      {/* Top Navbar Tablet (md sampai < lg) */}
-      <header className="hidden md:block lg:hidden sticky top-0 z-30 border-b border-[#D8DCE2] bg-white">
-        <div className="px-6 h-14 flex items-center justify-between gap-4">
+      {/* Top Navbar Tablet 1 Baris (md sampai < lg) sesuai Figma High-Fi (2187:77) */}
+      <header className="hidden md:block lg:hidden sticky top-0 z-30 h-16 border-b border-[#D8DCE2] bg-white">
+        <div className="flex h-full w-full items-center justify-between gap-2 px-4">
           <Link to="/hub" className="shrink-0">
             <BrandLogo
               iconClassName="w-[19px] h-[21px]"
-              textClassName="text-[16px] font-bold tracking-[-0.015em] text-[#141A21]"
+              textClassName="text-[15px] font-bold tracking-[-0.015em] text-[#141A21]"
             />
           </Link>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <nav
+            aria-label="Navigasi Tablet Pengelola Hub"
+            className="min-w-0 flex items-center gap-3 overflow-x-auto no-scrollbar px-4 py-1"
+          >
+            {HUB_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => {
+                  const active = isNavItemActive(item, isActive)
+                  return [
+                    'inline-flex items-center text-[12.5px] whitespace-nowrap shrink-0 transition-colors',
+                    active
+                      ? 'font-semibold text-[#141A21]'
+                      : 'font-medium text-[#44474B] hover:text-[#141A21]',
+                  ].join(' ')
+                }}
+              >
+                {({ isActive }) => {
+                  const active = isNavItemActive(item, isActive)
+                  return (
+                    <span
+                      className={
+                        active
+                          ? 'underline decoration-[#004E5E] decoration-[3px] underline-offset-[5px]'
+                          : ''
+                      }
+                    >
+                      {item.label}
+                    </span>
+                  )
+                }}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleOpenDemo}
-              className="rounded-lg border border-[#D8DCE2] bg-white px-3.5 py-2 text-xs font-medium text-[#141A21] hover:bg-[#EFF1F4] transition-colors"
+              className="h-8 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-3 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors whitespace-nowrap"
             >
               Mode Demo
             </button>
             <button
               type="button"
               onClick={handleSwitchRole}
-              className="rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-4 py-2 text-xs font-medium text-white transition-colors"
+              className="h-8 rounded-lg bg-[#004E5E] hover:bg-[#003A46] px-3.5 text-[12px] font-semibold tracking-[0.1px] text-white transition-colors whitespace-nowrap"
             >
               Keluar
             </button>
           </div>
         </div>
-
-        <nav
-          aria-label="Navigasi Tablet Pengelola Hub"
-          className="px-6 flex items-center gap-6 overflow-x-auto border-t border-[#EFF1F4]"
-        >
-          {HUB_NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => {
-                const active = isNavItemActive(item, isActive)
-                return [
-                  'inline-flex items-center py-2.5 text-[13.5px] whitespace-nowrap transition-colors',
-                  active
-                    ? 'font-semibold text-[#141A21]'
-                    : 'font-medium text-[#44474B] hover:text-[#141A21]',
-                ].join(' ')
-              }}
-            >
-              {({ isActive }) => {
-                const active = isNavItemActive(item, isActive)
-                return (
-                  <span
-                    className={
-                      active
-                        ? 'underline decoration-[#004E5E] decoration-[3px] underline-offset-[5px]'
-                        : ''
-                    }
-                  >
-                    {item.label}
-                  </span>
-                )
-              }}
-            </NavLink>
-          ))}
-        </nav>
       </header>
 
       {/* Top Navbar Desktop (>= lg) sesuai Pengelola — Beranda (Berry Slate) */}

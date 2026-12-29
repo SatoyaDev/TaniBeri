@@ -25,8 +25,8 @@ export default function RoleSelectPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#141A21] flex flex-col sm:flex-row sm:items-center sm:justify-center">
-      <div className="w-full max-w-[1280px] mx-auto px-4 pt-6 pb-4 sm:px-10 sm:py-10 lg:px-[72px] lg:py-10">
+    <div className="min-h-screen bg-[#F7F8FA] text-[#141A21] flex flex-col sm:flex-row sm:items-center sm:justify-center md:items-start lg:items-center">
+      <div className="w-full max-w-[1280px] mx-auto px-4 pt-6 pb-4 sm:px-10 sm:py-10 md:px-[56px] md:py-[44px] lg:px-[72px] lg:py-10">
         {/* Brand pojok kiri atas */}
         <header>
           <BrandLogo
@@ -36,31 +36,31 @@ export default function RoleSelectPage() {
         </header>
 
         {/* Headline utama */}
-        <main className="mt-[22px] sm:mt-9 lg:mt-[38px]">
-          <h1 className="font-display font-semibold text-[48px] sm:text-[52px] lg:text-[64px] leading-[48px] sm:leading-[1.06] tracking-[-0.015em] text-[#141A21]">
+        <main className="mt-[22px] sm:mt-9 md:mt-[40px] lg:mt-[38px]">
+          <h1 className="font-display font-semibold text-[48px] sm:text-[52px] md:text-[76px] lg:text-[64px] leading-[48px] sm:leading-[1.06] md:leading-[74px] lg:leading-[1.06] tracking-[-0.015em] text-[#141A21]">
             Panen terkelola,
-            <br className="sm:hidden" /> petani sejahtera.
+            <br className="sm:hidden md:inline lg:hidden" /> petani sejahtera.
           </h1>
 
-          {/* Dua kartu solid Pengelola Hub & Pembeli */}
-          <div className="mt-[22px] sm:mt-10 lg:mt-[42px] grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6">
+          {/* Dua kartu solid Pengelola Hub & Pembeli (1 kolom bertumpuk di Mobile & Tablet, 2 kolom di Desktop) */}
+          <div className="mt-[22px] sm:mt-10 md:mt-[44px] lg:mt-[42px] grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6 md:gap-5 lg:gap-6">
             {/* Kartu 1: Pengelola Hub (#AE2D3F) */}
-            <article className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] bg-[#AE2D3F] p-5 sm:p-9 h-[332px] sm:h-auto sm:min-h-[440px] lg:h-[544px] flex flex-col justify-between">
+            <article className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] bg-[#AE2D3F] p-5 sm:p-9 h-[332px] sm:h-auto sm:min-h-[440px] md:h-[405px] md:min-h-0 lg:h-[544px] flex flex-col justify-between">
               <div
                 aria-hidden="true"
-                className="pointer-events-none select-none absolute left-[148px] top-[72px] sm:left-[34%] sm:top-[20.5%] flex items-center justify-center"
+                className="pointer-events-none select-none absolute left-[148px] top-[72px] sm:left-[34%] sm:top-[20.5%] md:left-[44.7%] md:top-[30px] lg:left-[34%] lg:top-[20.5%] flex items-center justify-center"
               >
                 <div className="rotate-12">
                   <img
                     src={pengelolaWatermark}
                     alt=""
-                    className="w-[242px] h-[309px] sm:w-[350px] sm:h-[447px] lg:w-[403.2px] lg:h-[515.2px] max-w-none"
+                    className="w-[242px] h-[309px] sm:w-[350px] sm:h-[447px] md:w-[403.2px] md:h-[515.2px] max-w-none"
                   />
                 </div>
               </div>
 
               <div className="relative z-10 flex flex-col gap-1 sm:gap-2">
-                <h2 className="font-display font-semibold text-[36px] sm:text-[46px] lg:text-[52px] leading-[40px] sm:leading-[1.08] tracking-[-0.01em] text-white">
+                <h2 className="font-display font-semibold text-[36px] sm:text-[46px] md:text-[52px] leading-[40px] sm:leading-[1.08] md:leading-[56px] lg:leading-[1.08] tracking-[-0.01em] text-white">
                   Pengelola Hub
                 </h2>
                 <p className="text-[14px] sm:text-[16px] font-normal leading-[20px] sm:leading-[24px] text-white/88 max-w-[230px] sm:max-w-[280px]">
@@ -81,22 +81,22 @@ export default function RoleSelectPage() {
             </article>
 
             {/* Kartu 2: Pembeli (#004E5E) */}
-            <article className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] bg-[#004E5E] p-5 sm:p-9 h-[332px] sm:h-auto sm:min-h-[440px] lg:h-[544px] flex flex-col justify-between">
+            <article className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] bg-[#004E5E] p-5 sm:p-9 h-[332px] sm:h-auto sm:min-h-[440px] md:h-[405px] md:min-h-0 lg:h-[544px] flex flex-col justify-between">
               <div
                 aria-hidden="true"
-                className="pointer-events-none select-none absolute left-[170px] top-[62px] sm:left-[33.2%] sm:top-[17%] flex items-center justify-center"
+                className="pointer-events-none select-none absolute left-[170px] top-[62px] sm:left-[33.2%] sm:top-[17%] md:left-[44.7%] md:top-[14px] lg:left-[33.2%] lg:top-[17%] flex items-center justify-center"
               >
                 <div className="rotate-12">
                   <img
                     src={pembeliWatermark}
                     alt=""
-                    className="w-[242px] h-[309px] sm:w-[350px] sm:h-[447px] lg:w-[403.2px] lg:h-[515.2px] max-w-none"
+                    className="w-[242px] h-[309px] sm:w-[350px] sm:h-[447px] md:w-[403.2px] md:h-[515.2px] max-w-none"
                   />
                 </div>
               </div>
 
               <div className="relative z-10 flex flex-col gap-1 sm:gap-2">
-                <h2 className="font-display font-semibold text-[36px] sm:text-[46px] lg:text-[52px] leading-[40px] sm:leading-[1.08] tracking-[-0.01em] text-white">
+                <h2 className="font-display font-semibold text-[36px] sm:text-[46px] md:text-[52px] leading-[40px] sm:leading-[1.08] md:leading-[56px] lg:leading-[1.08] tracking-[-0.01em] text-white">
                   Pembeli
                 </h2>
                 <p className="text-[14px] sm:text-[16px] font-normal leading-[20px] sm:leading-[24px] text-white/88 max-w-[230px] sm:max-w-[280px]">
