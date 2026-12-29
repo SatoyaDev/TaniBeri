@@ -106,7 +106,7 @@ class _Inputs:
     booked: Decimal
 
 
-def _inputs(db: Session, data: GenerateIn, now: datetime) -> _Inputs:
+def load_inputs(db: Session, data: GenerateIn, now: datetime) -> _Inputs:
     old = _replaced(db, data.replace_recommendation_id)
     requested = _requested(db, data)
     active = _active(db, old)
@@ -149,7 +149,7 @@ def _scenario(db: Session, found: _Inputs, now: datetime) -> planning.Scenario:
 @serialized
 def _brief(db: Session, data: GenerateIn) -> tuple[planning.Scenario, date]:
     now = clock.now()
-    found = _inputs(db, data, now)
+    found = load_inputs(db, data, now)
     scenario = _scenario(db, found, now)
     db.rollback()  # hanya membaca; jangan menahan transaksi selama menunggu model
     return scenario, found.day
@@ -197,7 +197,7 @@ def _chosen(db: Session, found: _Inputs, now: datetime, choice: agent.Choice):
 @serialized
 def _save(db: Session, data: GenerateIn, choice: agent.Choice | None) -> RecommendationOut:
     now = clock.now()
-    found = _inputs(db, data, now)
+    found = load_inputs(db, data, now)
     old, day, members = found.old, found.day, found.members
     agent_plan = _chosen(db, found, now, choice) if choice and members else None
     plan = logs = None
