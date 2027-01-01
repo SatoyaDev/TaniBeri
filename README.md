@@ -77,8 +77,8 @@ Frontend (opsional, `frontend/.env`):
 **1. Backend** (terminal pertama):
 
 ```bash
-git clone https://github.com/SatoyaDev/coldchain-os.git
-cd coldchain-os/backend
+git clone https://github.com/SatoyaDev/TaniBeri.git
+cd TaniBeri/backend
 cp .env.example .env          # lalu ubah DATABASE_URL, mis. sqlite:///./local.db
 uv sync --locked
 uv run alembic upgrade head
@@ -91,7 +91,7 @@ Perintah di atas juga berjalan di PowerShell. Jalankan dengan **satu worker**: j
 **2. Frontend** (terminal kedua):
 
 ```bash
-cd coldchain-os/frontend      # dari folder tempat git clone dijalankan
+cd TaniBeri/frontend      # dari folder tempat git clone dijalankan
 npm ci
 npm run dev
 ```
