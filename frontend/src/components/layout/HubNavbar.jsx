@@ -193,7 +193,7 @@ export default function HubNavbar() {
       {/* Top Navbar Desktop (>= lg) sesuai Pengelola — Beranda (Berry Slate) */}
       <header className="hidden lg:block sticky top-0 z-30 h-16 border-b border-[#D8DCE2] bg-white">
         <div className="mx-auto flex h-full max-w-[1240px] items-center justify-between gap-6 px-6">
-          {/* Kiri: BerryMark + ColdChain OS satu baris bersih */}
+          {/* Kiri: BerryMark + TaniBeri satu baris bersih */}
           <Link to="/hub" className="shrink-0">
             <BrandLogo
               iconClassName="w-[20px] h-[22px]"

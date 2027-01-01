@@ -1,5 +1,5 @@
 /**
- * Ikon brand stroberi ColdChain OS (#AE2D3F) sesuai desain Berry Slate Figma.
+ * Ikon brand stroberi TaniBeri (#AE2D3F) sesuai desain Berry Slate Figma.
  */
 export function BerryMark({ className = 'w-5 h-5' }) {
   return (
@@ -38,7 +38,7 @@ export function BerryMark({ className = 'w-5 h-5' }) {
 }
 
 /**
- * Lockup logo satu baris: BerryMark + ColdChain OS.
+ * Lockup logo satu baris: BerryMark + TaniBeri.
  */
 export default function BrandLogo({
   iconClassName = 'w-[20px] h-[22px]',
@@ -48,7 +48,7 @@ export default function BrandLogo({
   return (
     <span className={`inline-flex items-center gap-2 select-none ${className}`}>
       <BerryMark className={iconClassName} />
-      <span className={textClassName}>ColdChain OS</span>
+      <span className={textClassName}>TaniBeri</span>
     </span>
   )
 }

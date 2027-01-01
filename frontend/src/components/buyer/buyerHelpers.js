@@ -261,7 +261,7 @@ export function buildPreOrderWhatsAppPreview({
   const nameText = String(recipientName || '').trim() || '[nama penerima]'
   const phoneText = String(recipientPhone || '').trim() || '[nomor HP]'
 
-  return `Halo ColdChain OS, kami ingin pre-order: ${itemsText} untuk kirim ${dateText} ke ${destText} (${nameText}, ${phoneText}). Mohon konfirmasi harga dan ketersediaan.`
+  return `Halo TaniBeri, kami ingin pre-order: ${itemsText} untuk kirim ${dateText} ke ${destText} (${nameText}, ${phoneText}). Mohon konfirmasi harga dan ketersediaan.`
 }
 
 export async function copyTextToClipboard(text) {

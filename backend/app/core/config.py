@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "ColdChain OS API"
+    app_name: str = "TaniBeri API"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/coldchain"
     cors_origins: str = ""
     gemini_api_key: str = ""

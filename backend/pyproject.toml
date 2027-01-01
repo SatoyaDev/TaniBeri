@@ -1,7 +1,7 @@
 [project]
 name = "coldchain-backend"
 version = "0.1.0"
-description = "Backend ColdChain OS untuk manajemen rantai dingin stroberi Bedugul"
+description = "Backend TaniBeri untuk manajemen rantai dingin stroberi Bedugul"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",

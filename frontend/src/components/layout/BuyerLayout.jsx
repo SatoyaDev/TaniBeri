@@ -122,7 +122,7 @@ export default function BuyerLayout() {
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-6 px-9 lg:px-6">
           {/* Tablet (md): Logo + gap 80px + Nav dalam 1 grup kiri; Desktop (lg+): 3 grup tersebar rata */}
           <div className="flex items-center gap-[80px] lg:contents">
-            {/* Kiri: Logo Stroberi + ColdChain OS */}
+            {/* Kiri: Logo Stroberi + TaniBeri */}
             <Link to="/pembeli/katalog" className="shrink-0">
               <BrandLogo
                 iconClassName="w-[22px] h-[22px] lg:w-[20px] lg:h-[22px]"
