@@ -444,7 +444,7 @@ async function requestApi(endpoint, options = {}) {
 
     throw createApiError(
       detail ||
-        `Terjadi kesalahan saat menghubungi server ColdChain OS (HTTP ${response.status}).`,
+        `Terjadi kesalahan saat menghubungi server TaniBeri (HTTP ${response.status}).`,
       response.status
     )
   }

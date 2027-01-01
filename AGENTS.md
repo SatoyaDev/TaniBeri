@@ -1,10 +1,10 @@
-# AGENTS.md: ColdChain OS Backend
+# AGENTS.md: TaniBeri Backend
 
 Dibaca oleh agen coding setiap sesi. Jika ada konflik antara file ini dan permintaan di chat, **hentikan dan tanyakan**, jangan menebak.
 
 ## 1. Proyek
 
-ColdChain OS membantu pengelola hub tani stroberi (Bedugul, Bali) mengalokasikan panen, memantau umur simpan, memilih logistik, mengatur harga, dan menjual lewat e-katalog. AI **merekomendasikan**, pengelola hub dan pembeli **memutuskan**. Harga dasar petani adalah batas bawah mutlak.
+TaniBeri membantu pengelola hub tani stroberi (Bedugul, Bali) mengalokasikan panen, memantau umur simpan, memilih logistik, mengatur harga, dan menjual lewat e-katalog. AI **merekomendasikan**, pengelola hub dan pembeli **memutuskan**. Harga dasar petani adalah batas bawah mutlak.
 
 Ini prototipe lomba **Tech League 2026 — GDGoC IPB** (batas pengumpulan Preliminary **6 Januari 2027 pukul 23.59 WIB / 7 Jan 00.59 WITA**) dengan **data dummy**. Pemilik backend (Parama) harus memahami dan menjelaskan semua kode di depan juri.
 

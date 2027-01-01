@@ -165,7 +165,7 @@ export function AppDataProvider({ children }) {
       hasLoadedOnceRef.current = true
       setRefreshTrigger((prev) => prev + 1)
     } catch (error) {
-      handleApiError(error, 'Gagal memuat data ColdChain OS.')
+      handleApiError(error, 'Gagal memuat data TaniBeri.')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -207,7 +207,7 @@ export function AppDataProvider({ children }) {
         setRefreshTrigger((prev) => prev + 1)
       } catch (error) {
         if (!cancelled) {
-          handleApiError(error, 'Gagal memuat data ColdChain OS.')
+          handleApiError(error, 'Gagal memuat data TaniBeri.')
         }
       } finally {
         if (!cancelled) {

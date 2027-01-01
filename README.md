@@ -1,4 +1,4 @@
-# ColdChain OS
+# TaniBeri
 
 Sistem rantai dingin stroberi untuk hub tani di Bedugul, Bali. Pengelola hub mencatat setoran,
 memantau sisa umur simpan, menyetujui rencana pengiriman usulan agen AI, dan menjual lewat

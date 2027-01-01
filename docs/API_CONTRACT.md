@@ -1,4 +1,4 @@
-# COLDCHAIN OS: KONTRAK API v5.0 FINAL (Sumber Kebenaran Backend, Mandiri)
+# TANIBERI: KONTRAK API v5.0 FINAL (Sumber Kebenaran Backend, Mandiri)
 
 - **Dari:** Parama (Backend & ML). **Untuk:** Aris (Frontend), Nana (UI/UX), Yogi (Riset & Parameter), dan agen coding.
 - **Status:** **FINAL v5.0, revisi mandiri 19 Des 2026.** Dokumen ini berdiri sendiri dan menggantikan v4.0/v4.1 serta draf v5.0 sebelumnya. Tidak perlu membuka versi lama. **Rev. 4 (20 Des)** menegaskan hub sebagai **kelompok tani** (kas kelompok), menjadikan nota petani dan ringkasan dampak (`GET /api/farmer-statements`, `GET /api/impact-summary`) bagian inti, serta menyelaraskan lead time dengan sumber stok (BR-26, BR-27). **Rev. 2 (19 Des malam)** menambah alur input setoran dua langkah, penentuan harga (`price-preview`), jadwal harga flash sale yang disetujui petani sekali di muka, advisory batas simpan `SANGAT_MATANG`, penjualan offline, dan lead time per kategori. **Rev. 3 (20 Des dini hari)** menambah Rekomendasi Alokasi Batch (BR-24), aturan umur layak jual (BR-23), rencana pengiriman otomatis oleh sistem (BR-25), dan label pre-order "Kirim Pengajuan".

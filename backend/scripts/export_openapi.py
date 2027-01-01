@@ -15,7 +15,7 @@ TARGET = Path(__file__).resolve().parents[2] / "docs" / "openapi.json"
 
 def main() -> None:
     spec = copy.deepcopy(app.openapi())  # jangan ubah cache skema milik aplikasi
-    spec["info"]["title"] = "ColdChain OS API"  # tidak ikut APP_NAME di .env laptop
+    spec["info"]["title"] = "TaniBeri API"  # tidak ikut APP_NAME di .env laptop
     text = json.dumps(spec, indent=2, ensure_ascii=False) + "\n"
     TARGET.write_text(text, encoding="utf-8", newline="\n")
     print(f"Tersimpan: {TARGET}")

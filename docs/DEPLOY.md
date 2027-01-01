@@ -1,4 +1,4 @@
-# Deploy backend ColdChain OS (netral terhadap penyedia)
+# Deploy backend TaniBeri (netral terhadap penyedia)
 
 Semua perintah dijalankan dari folder `backend/`.
 
