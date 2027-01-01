@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAppData } from '../context/AppDataContext'
 import BrandLogo from '../components/ui/BrandLogo'
+import FadeUp from '../components/ui/FadeUp'
 import pengelolaWatermark from '../assets/role-select/pengelola-watermark.svg'
 import pembeliWatermark from '../assets/role-select/pembeli-watermark.svg'
 
@@ -28,21 +29,26 @@ export default function RoleSelectPage() {
     <div className="min-h-screen bg-[#F7F8FA] text-[#141A21] flex flex-col sm:flex-row sm:items-center sm:justify-center md:items-start lg:items-center">
       <div className="w-full max-w-[1280px] mx-auto px-4 pt-6 pb-4 sm:px-10 sm:py-10 md:px-[56px] md:py-[44px] lg:px-[72px] lg:py-10">
         {/* Brand pojok kiri atas */}
-        <header>
-          <BrandLogo
-            iconClassName="w-[32px] h-[32px]"
-            textClassName="text-[22px] font-semibold leading-[28px] tracking-[-0.01em] text-[#141A21]"
-          />
-        </header>
+        <FadeUp>
+          <header>
+            <BrandLogo
+              iconClassName="w-[32px] h-[32px]"
+              textClassName="text-[22px] font-semibold leading-[28px] tracking-[-0.01em] text-[#141A21]"
+            />
+          </header>
+        </FadeUp>
 
         {/* Headline utama */}
         <main className="mt-[22px] sm:mt-9 md:mt-[40px] lg:mt-[38px]">
-          <h1 className="font-display font-semibold text-[48px] sm:text-[52px] md:text-[76px] lg:text-[64px] leading-[48px] sm:leading-[1.06] md:leading-[74px] lg:leading-[1.06] tracking-[-0.015em] text-[#141A21]">
-            Panen terkelola,
-            <br className="sm:hidden md:inline lg:hidden" /> petani sejahtera.
-          </h1>
+          <FadeUp delay={50}>
+            <h1 className="font-display font-semibold text-[48px] sm:text-[52px] md:text-[76px] lg:text-[64px] leading-[48px] sm:leading-[1.06] md:leading-[74px] lg:leading-[1.06] tracking-[-0.015em] text-[#141A21]">
+              Panen terkelola,
+              <br className="sm:hidden md:inline lg:hidden" /> petani sejahtera.
+            </h1>
+          </FadeUp>
 
           {/* Dua kartu solid Pengelola Hub & Pembeli (1 kolom bertumpuk di Mobile & Tablet, 2 kolom di Desktop) */}
+          <FadeUp delay={100}>
           <div className="mt-[22px] sm:mt-10 md:mt-[44px] lg:mt-[42px] grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6 md:gap-5 lg:gap-6">
             {/* Kartu 1: Pengelola Hub (#AE2D3F) */}
             <article className="relative overflow-hidden rounded-[24px] sm:rounded-[32px] bg-[#AE2D3F] p-5 sm:p-9 h-[332px] sm:h-auto sm:min-h-[440px] md:h-[405px] md:min-h-0 lg:h-[544px] flex flex-col justify-between">
@@ -116,6 +122,7 @@ export default function RoleSelectPage() {
               </div>
             </article>
           </div>
+          </FadeUp>
         </main>
       </div>
     </div>

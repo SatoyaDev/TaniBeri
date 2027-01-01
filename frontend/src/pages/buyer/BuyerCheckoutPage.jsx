@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
-  Check,
   Loader2,
   Minus,
   Plus,
 } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   createOrder,
   getCatalog,
@@ -25,6 +25,7 @@ import {
 } from '../../utils/formatters'
 import SimulatedPaymentBar from '../../components/buyer/SimulatedPaymentBar'
 import BerrySlateDatePicker from '../../components/ui/BerrySlateDatePicker'
+import FadeUp from '../../components/ui/FadeUp'
 import {
   DEFAULT_LOCATION_CONTACTS,
   formatCatalogDisplayTitle,
@@ -109,6 +110,7 @@ export default function BuyerCheckoutPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
   const {
     selectedCartItems,
     selectedDeliveryDate,
@@ -149,10 +151,6 @@ export default function BuyerCheckoutPage() {
     selectedCartItemsRef.current = selectedCartItems
   }, [selectedCartItems])
 
-  // State Modal Sukses pasca submit pesanan
-  const [successOrderModal, setSuccessOrderModal] = useState(null)
-  const redirectTimerRef = useRef(null)
-
   // Form Data Penerima
   const [deliveryLocationId, setDeliveryLocationId] = useState('')
   const [recipientName, setRecipientName] = useState('')
@@ -164,15 +162,6 @@ export default function BuyerCheckoutPage() {
   const recipientPhoneError = useMemo(
     () => validateRecipientPhone(recipientPhone),
     [recipientPhone]
-  )
-
-  useEffect(
-    () => () => {
-      if (redirectTimerRef.current) {
-        clearTimeout(redirectTimerRef.current)
-      }
-    },
-    []
   )
 
   useEffect(() => {
@@ -585,15 +574,6 @@ export default function BuyerCheckoutPage() {
     roundKgValue(Number(preOrderQtyKg || 0) - PRE_ORDER_STEP_KG) >
     selectedPreOrderAvailStock
 
-  const handleNavigateToOrdersNow = () => {
-    if (redirectTimerRef.current) {
-      clearTimeout(redirectTimerRef.current)
-      redirectTimerRef.current = null
-    }
-    setSuccessOrderModal(null)
-    navigate('/pembeli/pesanan')
-  }
-
   const handleSubmitOrder = async (event) => {
     event.preventDefault()
 
@@ -665,14 +645,36 @@ export default function BuyerCheckoutPage() {
 
       await triggerRefresh()
 
-      setSuccessOrderModal({
-        orderId: createdOrder?.order_id || '',
-        isPreOrder,
+      const orderSummaryDetails = []
+      if (createdOrder?.order_id) {
+        orderSummaryDetails.push({
+          label: isPreOrder ? 'Kode pengajuan' : 'Kode pesanan',
+          value: createdOrder.order_id,
+          mono: true,
+        })
+      }
+      orderSummaryDetails.push({
+        label: 'Tujuan kirim',
+        value: selectedLocation.name,
+        divider: orderSummaryDetails.length > 0,
       })
-      redirectTimerRef.current = setTimeout(() => {
-        setSuccessOrderModal(null)
-        navigate('/pembeli/pesanan')
-      }, 1400)
+      orderSummaryDetails.push({
+        label: isPreOrder ? 'Perkiraan total' : 'Total tagihan',
+        value: formatRupiah(grandTotal),
+        mono: true,
+      })
+
+      navigate('/pembeli/pesanan')
+      showSuccessToast({
+        title: isPreOrder
+          ? 'Pengajuan Pre-Order Terkirim'
+          : 'Pesanan Berhasil Dibuat',
+        description: isPreOrder
+          ? 'Pengelola hub akan segera menghubungi Anda lewat WhatsApp untuk menyepakati harga dan jadwal kirim.'
+          : 'Pesanan Anda telah diterima dan sedang diproses oleh pengelola hub.',
+        details: orderSummaryDetails,
+        dismissLabel: 'Oke',
+      })
     } catch (error) {
       handleApiError(error, 'Gagal memproses pesanan.')
     } finally {
@@ -695,6 +697,7 @@ export default function BuyerCheckoutPage() {
         className="space-y-[14px] md:space-y-5"
       >
         {/* Header & Breadcrumb (tampil di mobile & desktop sesuai Figma 2157:235 & 2157:324) */}
+        <FadeUp>
         <header className="space-y-2 md:space-y-1">
           <nav
             aria-label="Breadcrumb"
@@ -727,7 +730,9 @@ export default function BuyerCheckoutPage() {
               : 'Checkout Pesanan'}
           </h1>
         </header>
+        </FadeUp>
 
+        <FadeUp delay={60}>
         <div className="space-y-[14px] md:space-y-4">
           {/* Sub-judul Item pesanan di atas grid 2 kolom (sesuai Figma 2036:6784 & 2036:6906) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1267,52 +1272,8 @@ export default function BuyerCheckoutPage() {
             </div>
           </div>
         </div>
+        </FadeUp>
       </form>
-
-      {/* Modal Overlay Sukses Bergaya Berry Slate setelah Buat Pesanan / Kirim Pengajuan */}
-      {successOrderModal ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="order-success-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 backdrop-blur-[2px] p-4"
-        >
-          <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-7 text-center shadow-2xl">
-            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#E0F4F8] text-[#004E5E] ring-8 ring-[#E0F4F8]/50 animate-pulse">
-              <Check className="w-7 h-7" strokeWidth={2.75} />
-            </div>
-
-            <h2
-              id="order-success-modal-title"
-              className="mt-4 font-display text-[26px] font-bold leading-tight text-[#141A21]"
-            >
-              {successOrderModal.isPreOrder
-                ? 'Pengajuan Pre-Order Terkirim!'
-                : 'Pesanan Berhasil Dibuat!'}
-            </h2>
-
-            {successOrderModal.orderId ? (
-              <p className="mt-2 inline-flex items-center rounded-full bg-[#E0F4F8] px-3 py-1 font-mono text-xs font-semibold text-[#004E5E] tabular-nums">
-                {successOrderModal.orderId}
-              </p>
-            ) : null}
-
-            <p className="mt-2.5 text-xs sm:text-[13px] leading-relaxed text-[#44474B]">
-              {successOrderModal.isPreOrder
-                ? 'Pengelola hub akan segera menghubungi Anda via WhatsApp. Mengalihkan ke Pesanan Saya...'
-                : 'Pesanan Anda sedang diproses oleh hub. Mengalihkan ke Pesanan Saya...'}
-            </p>
-
-            <button
-              type="button"
-              onClick={handleNavigateToOrdersNow}
-              className="mt-5 w-full inline-flex items-center justify-center rounded-xl bg-[#004E5E] hover:bg-[#003A46] py-2.5 px-4 text-sm font-semibold text-white transition-colors"
-            >
-              Lihat Pesanan Saya
-            </button>
-          </div>
-        </div>
-      ) : null}
     </>
   )
 }

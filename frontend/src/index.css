@@ -144,3 +144,163 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* ==========================================================================
+   Gelombang 1: Utilitas Animasi & Feedback Interaktif (Terpusat via Token)
+   ========================================================================== */
+
+@keyframes tb-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tb-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes tb-modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tb-modal-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tb-price-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tb-price-value-pulse {
+  0% {
+    opacity: 0.55;
+    transform: translateY(-2px);
+    background-color: var(--info-bg);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: var(--info-bg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: transparent;
+  }
+}
+
+@keyframes tb-row-highlight {
+  0% {
+    background-color: var(--info-bg);
+    box-shadow: inset 3px 0 0 var(--teal);
+  }
+  70% {
+    background-color: color-mix(in srgb, var(--info-bg) 55%, transparent);
+    box-shadow: inset 3px 0 0 var(--teal);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 transparent;
+  }
+}
+
+.tb-toast-enter {
+  animation: tb-toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tb-toast-exit {
+  animation: tb-toast-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.tb-modal-backdrop {
+  animation: tb-modal-backdrop-in 200ms ease-out forwards;
+}
+
+.tb-modal-card {
+  animation: tb-modal-card-in 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tb-fade-up-hidden {
+  opacity: 0;
+  transform: translateY(16px);
+  will-change: opacity, transform;
+}
+
+.tb-fade-up-entering {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.tb-fade-up-done {
+  opacity: 1;
+}
+
+.tb-price-reveal {
+  animation: tb-price-reveal 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tb-price-value-pulse {
+  display: inline-block;
+  border-radius: 4px;
+  animation: tb-price-value-pulse 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tb-row-highlight {
+  animation: tb-row-highlight 2100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-toast-enter,
+  .tb-toast-exit,
+  .tb-modal-backdrop,
+  .tb-modal-card,
+  .tb-price-reveal,
+  .tb-price-value-pulse,
+  .tb-row-highlight {
+    animation: none !important;
+  }
+
+  .tb-fade-up-hidden,
+  .tb-fade-up-entering,
+  .tb-fade-up-done {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+}

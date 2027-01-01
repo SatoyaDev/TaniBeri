@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 
 /**
  * Tombol dasar Berry Slate:
@@ -19,6 +20,7 @@ export default function Button({
   type = 'button',
   disabled = false,
   loading = false,
+  loadingText = 'Memproses...',
   className = '',
   onClick,
   ...rest
@@ -79,7 +81,17 @@ export default function Button({
       className={combined}
       {...rest}
     >
-      {loading ? 'Memproses...' : children}
+      {loading ? (
+        <>
+          <Loader2
+            aria-hidden="true"
+            className="w-3.5 h-3.5 animate-spin shrink-0"
+          />
+          <span>{loadingText}</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   )
 }

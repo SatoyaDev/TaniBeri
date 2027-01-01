@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
+import { useSuccessToast } from '../../../context/SuccessToastContext'
 import { submitRoutingDecisions } from '../../../services/api'
 import {
   MATURITY_LABELS,
@@ -59,6 +60,7 @@ export default function Step3AlokasiBatch({
   onGoToStep1,
 }) {
   const navigate = useNavigate()
+  const { showSuccessToast } = useSuccessToast()
 
   const pendingBatches = useMemo(
     () =>
@@ -175,17 +177,24 @@ export default function Step3AlokasiBatch({
         })),
       })
       await triggerRefresh()
-      showToast(
-        `${eligible.length} rekomendasi alokasi berhasil disetujui.`,
-        'success'
-      )
       const approvedAllocations = eligible.map((batch) => ({
         batch_id: batch.batch_id,
         route_label:
           ROUTE_LABELS[batch.routing_recommendation.recommended_route] ||
           batch.routing_recommendation.recommended_route,
       }))
-      navigate('/hub/stok', { state: { approvedAllocations } })
+      navigate('/hub/stok')
+      showSuccessToast({
+        title: 'Alokasi Batch Disetujui',
+        description: `Rute alokasi untuk ${approvedAllocations.length} batch berhasil disimpan.`,
+        details: approvedAllocations.map((item, idx) => ({
+          label: item.batch_id,
+          value: item.route_label,
+          monoLabel: true,
+          accent: true,
+          divider: idx > 0,
+        })),
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -229,15 +238,22 @@ export default function Step3AlokasiBatch({
     try {
       await submitRoutingDecisions({ decisions })
       await triggerRefresh()
-      showToast(
-        `Keputusan alokasi untuk ${decisions.length} batch berhasil disimpan.`,
-        'success'
-      )
       const approvedAllocations = decisions.map((decision) => ({
         batch_id: decision.batch_id,
         route_label: ROUTE_LABELS[decision.route] || decision.route,
       }))
-      navigate('/hub/stok', { state: { approvedAllocations } })
+      navigate('/hub/stok')
+      showSuccessToast({
+        title: 'Alokasi Batch Disetujui',
+        description: `Keputusan alokasi untuk ${approvedAllocations.length} batch berhasil disimpan.`,
+        details: approvedAllocations.map((item, idx) => ({
+          label: item.batch_id,
+          value: item.route_label,
+          monoLabel: true,
+          accent: true,
+          divider: idx > 0,
+        })),
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -625,11 +641,16 @@ export default function Step3AlokasiBatch({
           type="button"
           disabled={isSubmitting || approveableBatches.length === 0}
           onClick={handleApproveAllRecommended}
-          className="w-full md:w-auto rounded-lg bg-[#004E5E] hover:bg-[#003A46] text-white border border-[#004E5E] lg:bg-[#EFF1F4] lg:hover:bg-[#E6E9EE] lg:border-[#D8DCE2] lg:text-[#141A21] px-5 py-2.5 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] transition-colors disabled:bg-[#EFF1F4] disabled:border-[#D8DCE2] disabled:text-[#6B7280] disabled:opacity-75 disabled:cursor-not-allowed shrink-0"
+          className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-[#004E5E] hover:bg-[#003A46] text-white border border-[#004E5E] lg:bg-[#EFF1F4] lg:hover:bg-[#E6E9EE] lg:border-[#D8DCE2] lg:text-[#141A21] px-5 py-2.5 text-[13px] md:text-[12px] font-semibold tracking-[0.1px] transition-colors disabled:bg-[#EFF1F4] disabled:border-[#D8DCE2] disabled:text-[#6B7280] disabled:opacity-75 disabled:cursor-not-allowed shrink-0"
         >
-          {submittingMode === 'approve_all'
-            ? 'Memproses...'
-            : 'Setujui semua rekomendasi'}
+          {submittingMode === 'approve_all' ? (
+            <>
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              <span>Memproses...</span>
+            </>
+          ) : (
+            'Setujui semua rekomendasi'
+          )}
         </button>
       </section>
 
@@ -651,6 +672,7 @@ export default function Step3AlokasiBatch({
         <Button
           variant="primary"
           loading={submittingMode === 'save'}
+          loadingText="Menyimpan..."
           disabled={isSubmitting || pendingDecisions.length === 0}
           onClick={handleSaveDecisions}
           className="w-full md:w-auto rounded-lg px-6 py-2.5 text-[13.5px] font-medium"

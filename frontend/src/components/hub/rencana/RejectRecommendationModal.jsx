@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { useSuccessToast } from '../../../context/SuccessToastContext'
 import { rejectRecommendation } from '../../../services/api'
 import Button from '../../ui/Button'
 
@@ -29,6 +30,7 @@ export default function RejectRecommendationModal({
       ? recommendation.quick_reject_reasons
       : DEFAULT_QUICK_REASONS
 
+  const { showSuccessToast } = useSuccessToast()
   const [selectedQuickReason, setSelectedQuickReason] = useState(
     quickReasons[0] || ''
   )
@@ -110,30 +112,54 @@ export default function RejectRecommendationModal({
       return
     }
 
-    if (updatedRec?.status === 'DIREVISI_AI') {
-      showToast(
-        `Rencana ${recommendation.recommendation_id} telah direvisi AI berdasarkan alasan Anda.`,
-        'success'
-      )
-    } else if (updatedRec?.status === 'DITOLAK' && updatedRec?.cargo_held) {
-      showToast(
-        `Rencana ${recommendation.recommendation_id} ditolak dan muatan ditahan. Gunakan tombol Susun Ulang untuk menyusun rencana baru.`,
-        'info',
-        6500
-      )
-    } else if (updatedRec?.status === 'DITOLAK') {
-      showToast(
-        `Rencana ${recommendation.recommendation_id} ditolak. Anda dapat menyusun ulang rencana jika diperlukan.`,
-        'info',
-        6000
-      )
-    } else {
-      showToast(
-        `Penolakan rencana ${recommendation.recommendation_id} berhasil dicatat.`,
-        'info'
-      )
-    }
     onClose()
+
+    if (updatedRec?.status === 'DIREVISI_AI') {
+      showSuccessToast({
+        title: 'Rencana Direvisi AI',
+        description:
+          'AI telah menyusun ulang draf rencana berdasarkan alasan penolakan Anda.',
+        details: [
+          {
+            label: 'Kode rencana',
+            value: updatedRec.recommendation_id || recommendation.recommendation_id,
+            mono: true,
+          },
+          {
+            label: 'Status',
+            value: 'Direvisi AI',
+            accent: true,
+            divider: true,
+          },
+        ],
+      })
+    } else if (updatedRec?.status === 'DITOLAK' && updatedRec?.cargo_held) {
+      showSuccessToast({
+        title: 'Rencana Ditolak & Muatan Ditahan',
+        description:
+          'Tidak ditemukan alternatif otomatis. Gunakan tombol Susun Ulang bila ingin menyusun draf baru dari muatan ini.',
+        details: [
+          {
+            label: 'Kode rencana',
+            value: recommendation.recommendation_id,
+            mono: true,
+          },
+        ],
+      })
+    } else {
+      showSuccessToast({
+        title: 'Penolakan Rencana Dicatat',
+        description:
+          'Rencana telah ditolak. Anda dapat menyusun ulang rencana kapan saja jika diperlukan.',
+        details: [
+          {
+            label: 'Kode rencana',
+            value: recommendation.recommendation_id,
+            mono: true,
+          },
+        ],
+      })
+    }
   }
 
   // Overlay Kartu Loading Tolak Rencana (frame 2417:491)

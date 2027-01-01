@@ -2,10 +2,12 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppDataProvider } from './context/AppDataContext'
 import { CartProvider } from './context/CartContext'
+import { SuccessToastProvider } from './context/SuccessToastContext'
 import BuyerLayout from './components/layout/BuyerLayout'
 import HubLayout from './components/layout/HubLayout'
 import ErrorToast from './components/ui/ErrorToast'
 import ResetDemoOverlay from './components/ui/ResetDemoOverlay'
+import SuccessToast from './components/ui/SuccessToast'
 import RoleSelectPage from './pages/RoleSelectPage'
 import HubDashboardPage from './pages/hub/HubDashboardPage'
 import HubSetoranPage from './pages/hub/HubSetoranPage'
@@ -23,8 +25,9 @@ const BuyerOrdersPage = lazy(() => import('./pages/buyer/BuyerOrdersPage'))
 function App() {
   return (
     <AppDataProvider>
-      <CartProvider>
-        <BrowserRouter>
+      <SuccessToastProvider>
+        <CartProvider>
+          <BrowserRouter>
         <Routes>
           {/* Layar Awal – Pilih Peran */}
           <Route path="/" element={<RoleSelectPage />} />
@@ -184,8 +187,10 @@ function App() {
 
         <ResetDemoOverlay />
         <ErrorToast />
+        <SuccessToast />
       </BrowserRouter>
-      </CartProvider>
+        </CartProvider>
+      </SuccessToastProvider>
     </AppDataProvider>
   )
 }

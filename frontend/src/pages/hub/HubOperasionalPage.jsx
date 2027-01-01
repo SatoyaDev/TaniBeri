@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   dispatchRecommendation,
   getAiRecommendations,
@@ -16,6 +17,7 @@ import {
   getOrderAllocationSummary,
 } from '../../utils/formatters'
 import Button from '../../components/ui/Button'
+import FadeUp from '../../components/ui/FadeUp'
 import DispatchConfirmSheet from '../../components/hub/operasional/DispatchConfirmSheet'
 import ReweighModal from '../../components/hub/operasional/ReweighModal'
 
@@ -144,6 +146,7 @@ export default function HubOperasionalPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
 
   const [operations, setOperations] = useState(contextOperations || [])
   const [recommendations, setRecommendations] = useState(
@@ -161,6 +164,29 @@ export default function HubOperasionalPage() {
   const [busyGroupId, setBusyGroupId] = useState(null)
   const [reweighTask, setReweighTask] = useState(null)
   const [dispatchConfirmGroup, setDispatchConfirmGroup] = useState(null)
+  const [highlightedOrderId, setHighlightedOrderId] = useState(null)
+  const highlightTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleReweighSaved = async (savedMeta) => {
+    await triggerRefresh()
+    if (savedMeta?.orderId) {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+      setHighlightedOrderId(savedMeta.orderId)
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedOrderId(null)
+      }, 2200)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -337,7 +363,30 @@ export default function HubOperasionalPage() {
       })
 
       await triggerRefresh()
-      showToast(`${successCount} pesanan ditandai Siap Dikirim.`, 'success')
+      showSuccessToast({
+        title: 'Status Pesanan Diperbarui',
+        description:
+          successCount === 1
+            ? `Pesanan ${targetOrderIds[0]} telah ditandai siap dikirim.`
+            : `${successCount} pesanan telah ditandai siap dikirim.`,
+        details: [
+          {
+            label: 'Rencana',
+            value: group.trip_recommendation_id,
+            mono: true,
+          },
+          {
+            label: 'Pesanan siap dikirim',
+            value:
+              successCount === 1
+                ? targetOrderIds[0]
+                : `${successCount} pesanan`,
+            mono: successCount === 1,
+            accent: successCount > 1,
+            divider: true,
+          },
+        ],
+      })
     } catch (error) {
       if (successCount > 0) {
         await triggerRefresh()
@@ -370,14 +419,33 @@ export default function HubOperasionalPage() {
         return next
       })
       await triggerRefresh()
+      setDispatchConfirmGroup(null)
       setActiveTab('SEDANG_DIKIRIM')
-      const returnEtaText = dispatchedRec?.estimated_return_time
-        ? ` Perkiraan kembali ${formatClockDot(dispatchedRec.estimated_return_time)} WITA.`
-        : ''
-      showToast(
-        `Rencana ${tripRecommendationId} berhasil diberangkatkan.${returnEtaText}`,
-        'success'
-      )
+      const returnEtaClock = dispatchedRec?.estimated_return_time
+        ? `${formatClockDot(dispatchedRec.estimated_return_time)} WITA`
+        : null
+      const dispatchDetails = [
+        { label: 'Kode rencana', value: tripRecommendationId, mono: true },
+        {
+          label: 'Status pesanan',
+          value: 'Sedang Dikirim',
+          accent: true,
+          divider: true,
+        },
+      ]
+      if (returnEtaClock) {
+        dispatchDetails.push({
+          label: 'Perkiraan kembali',
+          value: returnEtaClock,
+          mono: true,
+        })
+      }
+      showSuccessToast({
+        title: 'Pesanan Telah Diberangkatkan',
+        description:
+          'Armada mulai berjalan dan status pesanan sudah diperbarui menjadi Sedang Dikirim.',
+        details: dispatchDetails,
+      })
       return true
     } catch (error) {
       handleApiError(error)
@@ -435,10 +503,17 @@ export default function HubOperasionalPage() {
       activeTab === 'SEDANG_DISIAPKAN' ||
       activeTab === 'SIAP_DIKIRIM'
 
+    const isHighlighted = highlightedOrderId === task.order_id
+
     return (
       <div
         key={`${activeTab}-${task.order_id}`}
-        className="py-4 first:pt-1 last:pb-1 flex items-start md:items-center gap-3.5"
+        className={[
+          'py-4 first:pt-1 last:pb-1 flex items-start md:items-center gap-3.5 transition-colors rounded-lg',
+          isHighlighted ? 'tb-row-highlight px-2 -mx-2' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         {/* Checkbox bulat gelap (Tab 1 & Tab 2) */}
         {showCheckbox ? (
@@ -649,10 +724,17 @@ export default function HubOperasionalPage() {
             ? `ETA ${formatClockDot(task.eta)}`
             : null
 
+    const isHighlighted = highlightedOrderId === task.order_id
+
     return (
       <article
         key={`mob-${activeTab}-${task.order_id}`}
-        className="rounded-xl border border-[#D8DCE2] bg-white p-3.5 space-y-2.5"
+        className={[
+          'rounded-xl border border-[#D8DCE2] bg-white p-3.5 space-y-2.5 transition-colors',
+          isHighlighted ? 'tb-row-highlight border-[var(--teal)]/45' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         {/* Baris 1: Checkbox (Tab 1-2) + ID Pesanan Lengkap & Tipe | Status / ETA kanan */}
         <div className="flex items-start justify-between gap-2.5">
@@ -815,13 +897,16 @@ export default function HubOperasionalPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       {/* Header Halaman */}
-      <header>
-        <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
-          Pesanan &amp; Operasional
-        </h1>
-      </header>
+      <FadeUp>
+        <header>
+          <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
+            Pesanan &amp; Operasional
+          </h1>
+        </header>
+      </FadeUp>
 
       {/* Bar 4 Tab Pil Horizontal Scrollable khusus Mobile (< md) sesuai Figma 2128:1876 */}
+      <FadeUp delay={40}>
       <div
         role="tablist"
         aria-label="Sub-menu operasional pesanan mobile"
@@ -878,8 +963,10 @@ export default function HubOperasionalPage() {
           )
         })}
       </div>
+      </FadeUp>
 
       {/* Konten Tab */}
+      <FadeUp delay={80}>
       {isLoading ? (
         <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-sm text-[#44474B]">
           Memuat daftar operasional pesanan...
@@ -1005,6 +1092,7 @@ export default function HubOperasionalPage() {
                       loading={
                         busyGroupId === `ready-${group.trip_recommendation_id}`
                       }
+                      loadingText="Memperbarui..."
                       disabled={checkedReadyCount === 0 || isGroupBusy}
                       onClick={() => handleMarkGroupReady(group)}
                       className="w-full sm:w-auto shrink-0 rounded-xl px-5 py-2.5 text-xs font-semibold"
@@ -1028,6 +1116,7 @@ export default function HubOperasionalPage() {
                         busyGroupId ===
                         `dispatch-${group.trip_recommendation_id}`
                       }
+                      loadingText="Memproses..."
                       disabled={
                         checkedDispatchCount === 0 ||
                         group.trip_status !== 'DISETUJUI' ||
@@ -1060,6 +1149,7 @@ export default function HubOperasionalPage() {
           })}
         </div>
       )}
+      </FadeUp>
 
       {/* Sheet/Modal Konfirmasi Keberangkatan Truk */}
       {dispatchConfirmGroup ? (
@@ -1080,7 +1170,7 @@ export default function HubOperasionalPage() {
           task={reweighTask}
           batchMap={batchMap}
           onClose={() => setReweighTask(null)}
-          onSaved={triggerRefresh}
+          onSaved={handleReweighSaved}
           showToast={showToast}
           handleApiError={handleApiError}
         />
