@@ -43,3 +43,16 @@ Dari folder `frontend/`: `npm ci`, lalu `npm run build`; hasil statis ada di `di
 - Bila BMKG tidak terjangkau, satu request tiap menit menunggu sampai 3 x 5 detik; request lain tidak ikut menunggu dan langsung memakai cache lama atau, bila belum ada, data statis.
 - Prakiraan BMKG hanya dipakai bila ada slot ≤ 3 jam dari jam aplikasi. Dengan jam simulasi demo (19 Des) dan tanggal nyata sesudahnya, hasilnya data statis (`is_fallback_static: true`).
 - `notes` pada penjualan offline tidak disimpan.
+
+## VPS Ubuntu (Caddy + systemd)
+Sekali di awal, sebagai root (A record domain sudah mengarah ke IP server):
+```bash
+curl -fsSLO https://raw.githubusercontent.com/SatoyaDev/TaniBeri/main/deploy/setup.sh
+bash setup.sh taniberi.my.id
+```
+Skrip meminta `DATABASE_URL` dan `GEMINI_API_KEY` di terminal dan menyimpannya di `/opt/taniberi/app/backend/.env` (tidak masuk repo).
+
+Menaikkan versi baru sesudah merge ke `main`:
+```bash
+bash /opt/taniberi/app/deploy/update.sh
+```
