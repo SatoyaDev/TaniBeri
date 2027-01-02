@@ -16,6 +16,7 @@ import {
   roundKgValue,
 } from '../../components/buyer/buyerHelpers'
 import { getCatalogProductImage } from '../../components/buyer/catalogImages'
+import FadeUp from '../../components/ui/FadeUp'
 
 const MIN_ORDER_KG = 5
 const DEFAULT_PREMIUM_A_KG = 10
@@ -453,6 +454,7 @@ export default function BuyerCatalogPage() {
     <>
       <div className="space-y-[14px] md:space-y-6 lg:space-y-7">
         {/* Header Halaman + Pemilih Tanggal Kirim & Tombol Mode Demo (responsif 3 viewport) */}
+        <FadeUp>
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-[14px] md:gap-4">
           <div className="space-y-2 md:space-y-1 min-w-0">
             <h1 className="font-display font-semibold text-[26px] md:text-[34px] leading-tight md:leading-[1.15] tracking-[-0.015em] text-[#141A21]">
@@ -506,6 +508,7 @@ export default function BuyerCatalogPage() {
             </button>
           </div>
         </header>
+        </FadeUp>
 
         {catalogDateError ? (
           <div
@@ -524,6 +527,7 @@ export default function BuyerCatalogPage() {
         ) : null}
 
         {/* Grid 4 Kartu Produk Berry Slate (2 kolom di mobile sesuai Figma 2157:75) */}
+        <FadeUp delay={60}>
         {loadingCatalog && products.length === 0 ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-[10px] md:gap-4">
             {[1, 2, 3, 4].map((idx) => (
@@ -730,8 +734,10 @@ export default function BuyerCatalogPage() {
             })}
           </section>
         )}
+        </FadeUp>
 
         {/* Banner Bawah Pre-Order */}
+        <FadeUp delay={100}>
         <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
           <div className="space-y-1.5 sm:space-y-1">
             <h2 className="text-[15px] sm:text-[16px] md:text-[15px] lg:text-[16px] font-semibold text-[#141A21]">
@@ -750,6 +756,7 @@ export default function BuyerCatalogPage() {
             Ajukan Pre-Order
           </Link>
         </section>
+        </FadeUp>
       </div>
 
       {/* Popup Tengah Layar saat klik + Keranjang (tidak hilang otomatis) */}

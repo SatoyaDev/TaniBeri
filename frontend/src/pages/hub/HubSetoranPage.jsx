@@ -1,9 +1,11 @@
 import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import { createBatch } from '../../services/api'
 import { addDaysWita, roundWeight } from '../../utils/formatters'
 import AiBadge from '../../components/ui/AiBadge'
+import FadeUp from '../../components/ui/FadeUp'
 
 const Step1SetoranForm = lazy(
   () => import('../../components/hub/setoran/Step1SetoranForm')
@@ -113,6 +115,7 @@ export default function HubSetoranPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
 
   const [draftStep, setDraftStep] = useState(1)
   const step = searchParams.get('step') === '3' ? 3 : draftStep
@@ -424,12 +427,26 @@ export default function HubSetoranPage() {
 
       await triggerRefresh()
       setHasSubmittedDraft(true)
-      showToast(
-        `${createdCount} setoran berhasil disimpan. AI menyiapkan rekomendasi alokasi per batch.`,
-        'success'
-      )
       setDraftStep(1)
       setSearchParams({ step: '3' }, { replace: true })
+      showSuccessToast({
+        title: 'Setoran Berhasil Disimpan',
+        description:
+          'Data setoran panen telah tercatat dan AI sedang menyiapkan rekomendasi alokasi untuk setiap batch.',
+        details: [
+          {
+            label: 'Jumlah setoran',
+            value: `${createdCount} batch baru`,
+            mono: true,
+          },
+          {
+            label: 'Langkah berikutnya',
+            value: 'Tinjau & putuskan alokasi',
+            accent: true,
+            divider: true,
+          },
+        ],
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -462,6 +479,7 @@ export default function HubSetoranPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       {/* Header Halaman + Stepper 3 Langkah seragam Mobile, Tablet & Desktop (Figma 2187:314, 2187:502, 2187:724) */}
+      <FadeUp>
       <header className="space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
           <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
@@ -526,8 +544,10 @@ export default function HubSetoranPage() {
           </div>
         ) : null}
       </header>
+      </FadeUp>
 
       {/* Konten Langkah Aktif */}
+      <FadeUp delay={60}>
       <div>
         <Suspense
           fallback={
@@ -578,6 +598,7 @@ export default function HubSetoranPage() {
           ) : null}
         </Suspense>
       </div>
+      </FadeUp>
     </div>
   )
 }

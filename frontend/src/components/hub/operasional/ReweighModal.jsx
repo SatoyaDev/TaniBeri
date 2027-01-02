@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check } from 'lucide-react'
+import { useSuccessToast } from '../../../context/SuccessToastContext'
 import { reweighBatch } from '../../../services/api'
 import { roundWeight } from '../../../utils/formatters'
 import Button from '../../ui/Button'
@@ -102,6 +103,7 @@ export default function ReweighModal({
       ? initialBatchIndex
       : 0
 
+  const { showSuccessToast } = useSuccessToast()
   const [selectedIndex, setSelectedIndex] = useState(safeInitialIndex)
   const activeBatchItem = batchItems[selectedIndex] || batchItems[0] || null
   const recordedKg = getRecordedKg(activeBatchItem)
@@ -113,23 +115,35 @@ export default function ReweighModal({
   const [reason, setReason] = useState('PENYUSUTAN_ALAMI')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [savedSuccess, setSavedSuccess] = useState(false)
+  const closeTimerRef = useRef(null)
+
+  const isLocked = saving || savedSuccess
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === 'Escape' && !saving) {
+      if (event.key === 'Escape' && !isLocked) {
         onClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, saving])
+  }, [onClose, isLocked])
 
   if (!task || !activeBatchItem) {
     return null
   }
 
   const handleSelectBatch = (index) => {
-    if (saving || index === selectedIndex) {
+    if (isLocked || index === selectedIndex) {
       return
     }
     const nextItem = batchItems[index]
@@ -177,28 +191,56 @@ export default function ReweighModal({
         notes: String(notes || '').trim() || null,
       })
 
-      await onSaved()
+      await onSaved({
+        orderId: task.order_id,
+        batchId: activeBatchItem.batch_id,
+        actualKg: roundedActual,
+      })
 
-      showToast(
-        `Timbang ulang ${activeBatchItem.batch_id} tersimpan (berat aktual ${formatDecimalComma(roundedActual)} kg).`,
-        'success'
-      )
+      setSaving(false)
+      setSavedSuccess(true)
+
       if (Array.isArray(response?.warnings) && response.warnings.length > 0) {
         response.warnings.forEach((msg) => showToast(msg, 'info', 8000))
       }
-      onClose()
+
+      const detailRows = [
+        { label: 'Kode batch', value: activeBatchItem.batch_id, mono: true },
+        {
+          label: 'Berat aktual baru',
+          value: `${formatDecimalComma(roundedActual)} kg`,
+          mono: true,
+          divider: true,
+        },
+      ]
+      if (shrinkageKg) {
+        detailRows.push({
+          label: 'Penyusutan',
+          value: `${formatDecimalComma(shrinkageKg)} kg`,
+          mono: true,
+        })
+      }
+
+      closeTimerRef.current = window.setTimeout(() => {
+        onClose()
+        showSuccessToast({
+          title: 'Timbang Ulang Berhasil Disimpan',
+          description:
+            'Berat aktual muatan telah diperbarui dan total pesanan sudah disesuaikan.',
+          details: detailRows,
+        })
+      }, 500)
     } catch (error) {
-      handleApiError(error)
-    } finally {
       setSaving(false)
+      handleApiError(error)
     }
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141A21]/50 p-4 overflow-y-auto"
+      className="tb-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#141A21]/50 p-4 overflow-y-auto"
       onClick={() => {
-        if (!saving) {
+        if (!isLocked) {
           onClose()
         }
       }}
@@ -207,7 +249,7 @@ export default function ReweighModal({
       aria-labelledby="reweigh-modal-title"
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-7 shadow-2xl my-auto"
+        className="tb-modal-card w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-7 shadow-2xl my-auto"
         onClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -242,7 +284,7 @@ export default function ReweighModal({
                     <button
                       key={`${item.trip_stop_cargo_id}-${item.batch_id}`}
                       type="button"
-                      disabled={saving}
+                      disabled={isLocked}
                       onClick={() => handleSelectBatch(idx)}
                       className={[
                         'rounded-lg border px-3 py-1.5 font-mono text-xs transition-colors',
@@ -292,7 +334,7 @@ export default function ReweighModal({
                 step="0.01"
                 inputMode="decimal"
                 value={actualKgInput}
-                disabled={saving}
+                disabled={isLocked}
                 onChange={(event) => setActualKgInput(event.target.value)}
                 placeholder="14.5"
                 className={[
@@ -317,7 +359,7 @@ export default function ReweighModal({
             <select
               id="reweigh-reason"
               value={reason}
-              disabled={saving}
+              disabled={isLocked}
               onChange={(event) => setReason(event.target.value)}
               className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-sm text-[#141A21] focus:outline-none focus:border-[#004E5E] disabled:bg-[#F1F5F9] disabled:opacity-60"
             >
@@ -341,7 +383,7 @@ export default function ReweighModal({
               id="reweigh-notes"
               type="text"
               value={notes}
-              disabled={saving}
+              disabled={isLocked}
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Ditimbang ulang saat muat."
               className="w-full h-11 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-sm text-[#141A21] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#004E5E] disabled:bg-[#F1F5F9] disabled:opacity-60"
@@ -380,7 +422,7 @@ export default function ReweighModal({
             <Button
               variant="secondary"
               size="sm"
-              disabled={saving}
+              disabled={isLocked}
               onClick={onClose}
               className="w-full md:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold border-[#E2E8F0]"
             >
@@ -388,13 +430,21 @@ export default function ReweighModal({
             </Button>
             <Button
               type="submit"
-              variant="primary"
+              variant={savedSuccess ? 'teal' : 'primary'}
               size="sm"
               loading={saving}
-              disabled={saving || !isNumericInput || isNegativeWeight}
+              loadingText="Menyimpan..."
+              disabled={isLocked || !isNumericInput || isNegativeWeight}
               className="w-full md:w-auto rounded-xl px-5 py-2.5 text-xs font-semibold"
             >
-              Simpan Berat Aktual
+              {savedSuccess ? (
+                <>
+                  <Check aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span>Tersimpan</span>
+                </>
+              ) : (
+                'Simpan Berat Aktual'
+              )}
             </Button>
           </div>
         </form>

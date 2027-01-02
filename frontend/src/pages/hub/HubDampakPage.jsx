@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { getFarmerStatements, getImpactSummary } from '../../services/api'
 import { formatRupiah, formatWeight } from '../../utils/formatters'
+import FadeUp from '../../components/ui/FadeUp'
 
 function formatPercentNumber(value) {
   const num = Number(value)
@@ -146,6 +147,7 @@ export default function HubDampakPage() {
   return (
     <div className="space-y-5 md:space-y-7">
       {/* Header & Badge Info */}
+      <FadeUp>
       <header className="space-y-2 md:space-y-2.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 md:gap-3">
           <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
@@ -169,8 +171,10 @@ export default function HubDampakPage() {
           pembagian kas.
         </p>
       </header>
+      </FadeUp>
 
       {/* 4 Kartu KPI: 2x2 di Mobile (< md) & Tablet (md:), 4 kolom di Desktop (>= lg) */}
+      <FadeUp delay={50}>
       <section
         aria-label="Ringkasan Kas Kelompok dan Dampak"
         className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4"
@@ -236,8 +240,10 @@ export default function HubDampakPage() {
           </p>
         </div>
       </section>
+      </FadeUp>
 
       {/* Kartu Rincian Kas Kelompok & Hak Petani (BR-27 konservatif) */}
+      <FadeUp delay={90}>
       <section
         aria-label="Rincian Kas Kelompok dan Hak Petani"
         className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4"
@@ -377,8 +383,10 @@ export default function HubDampakPage() {
           </div>
         ) : null}
       </section>
+      </FadeUp>
 
       {/* Bagian Nota per petani */}
+      <FadeUp delay={120}>
       <section aria-label="Nota per petani" className="space-y-3.5 md:space-y-4">
         <h2 className="font-display font-bold text-[20px] md:text-[22px] leading-snug text-[#141A21]">
           Nota per petani
@@ -533,6 +541,7 @@ export default function HubDampakPage() {
           </div>
         )}
       </section>
+      </FadeUp>
     </div>
   )
 }

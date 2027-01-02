@@ -702,14 +702,21 @@ export default function Step2HargaGrade({
             </div>
 
             {/* Kotak ringkasan harga dasar (tanpa badge lama) */}
-            <div className="rounded-lg border border-[#D8DCE2]/80 bg-[#EFF1F4] p-4">
+            <div className="rounded-lg border border-[#D8DCE2]/80 bg-[#EFF1F4] p-4 transition-colors duration-300">
               <p className="text-[12px] text-[#44474B]">
                 Harga dasar = biaya + margin
               </p>
-              <p className="mt-1 text-[22px] md:text-[24px] font-bold text-[#141A21] tracking-tight leading-tight">
-                {floorPrice !== null
-                  ? `${formatRupiah(floorPrice)} / kg`
-                  : '—'}
+              <p className="mt-1 text-[22px] md:text-[24px] font-bold text-[#141A21] tracking-tight leading-tight tabular-nums">
+                {floorPrice !== null ? (
+                  <span
+                    key={`floor-${activeGrade}-${floorPrice}`}
+                    className="tb-price-value-pulse"
+                  >
+                    {formatRupiah(floorPrice)} / kg
+                  </span>
+                ) : (
+                  '—'
+                )}
               </p>
             </div>
 
@@ -717,6 +724,7 @@ export default function Step2HargaGrade({
               variant="primary"
               fullWidth
               loading={loadingPreviewGrade === activeGrade}
+              loadingText="Menghitung..."
               disabled={submitting}
               onClick={handleCalculatePreview}
               className="rounded-lg py-2.5 text-[13.5px] font-medium"
@@ -725,7 +733,7 @@ export default function Step2HargaGrade({
             </Button>
 
             {isActivePreviewStale ? (
-              <p className="text-[12px] text-[#78350F] bg-[#FEF3C7] border border-[#E0C68C] rounded-lg px-3 py-2">
+              <p className="tb-price-reveal text-[12px] text-[#78350F] bg-[#FEF3C7] border border-[#E0C68C] rounded-lg px-3 py-2">
                 Biaya produksi atau margin berubah. Klik &ldquo;Hitung Harga
                 Aman&rdquo; untuk memperbarui harga aman minimum, jadwal flash
                 sale, dan margin.
@@ -753,14 +761,22 @@ export default function Step2HargaGrade({
                 </p>
               </div>
             ) : (
-              <>
+              <div
+                key={`safe-card-reveal-${activeGrade}`}
+                className="tb-price-reveal space-y-4"
+              >
                 {/* Banner Teal Harga Aman Minimum */}
-                <div className="rounded-lg border border-[#B7DDE6] bg-[#E3F3F7] p-4">
+                <div className="rounded-lg border border-[#B7DDE6] bg-[#E3F3F7] p-4 transition-colors duration-300">
                   <p className="text-[12px] font-medium text-[#004E5E]">
                     Di bawah harga ini, hub berpotensi rugi
                   </p>
-                  <p className="mt-1 text-[22px] md:text-[24px] font-bold text-[#004E5E] tracking-tight leading-tight">
-                    {formatRupiah(minimumSafePrice)} / kg
+                  <p className="mt-1 text-[22px] md:text-[24px] font-bold text-[#004E5E] tracking-tight leading-tight tabular-nums">
+                    <span
+                      key={`safe-price-${activeGrade}-${minimumSafePrice}-${currentPricing?.previewFloorKey || ''}`}
+                      className="tb-price-value-pulse"
+                    >
+                      {formatRupiah(minimumSafePrice)} / kg
+                    </span>
                   </p>
                 </div>
 
@@ -781,15 +797,15 @@ export default function Step2HargaGrade({
                     )}, Susut ${formatPercentId(pSusut * 100)}`}
                   >
                     <div
-                      className="h-full bg-[#004E5E]"
+                      className="h-full bg-[#004E5E] transition-[width] duration-500 ease-out"
                       style={{ width: `${Math.max(0, pPremium * 100)}%` }}
                     />
                     <div
-                      className="h-full bg-[#D9A043]"
+                      className="h-full bg-[#D9A043] transition-[width] duration-500 ease-out"
                       style={{ width: `${Math.max(0, pFlash * 100)}%` }}
                     />
                     <div
-                      className="h-full bg-[#BFC5CE]"
+                      className="h-full bg-[#BFC5CE] transition-[width] duration-500 ease-out"
                       style={{ width: `${Math.max(0, pSusut * 100)}%` }}
                     />
                   </div>
@@ -798,19 +814,28 @@ export default function Step2HargaGrade({
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[12px] text-[#44474B]">
                     <span>
                       Premium{' '}
-                      <strong className="font-semibold text-[#141A21]">
+                      <strong
+                        key={`pct-prem-${activeGrade}-${pPremium}`}
+                        className="tb-price-value-pulse font-semibold text-[#141A21]"
+                      >
                         {formatPercentId(pPremium * 100)}
                       </strong>
                     </span>
                     <span>
                       Flash sale{' '}
-                      <strong className="font-semibold text-[#141A21]">
+                      <strong
+                        key={`pct-flash-${activeGrade}-${pFlash}`}
+                        className="tb-price-value-pulse font-semibold text-[#141A21]"
+                      >
                         {formatPercentId(pFlash * 100)}
                       </strong>
                     </span>
                     <span>
                       Susut{' '}
-                      <strong className="font-semibold text-[#141A21]">
+                      <strong
+                        key={`pct-susut-${activeGrade}-${pSusut}`}
+                        className="tb-price-value-pulse font-semibold text-[#141A21]"
+                      >
                         {formatPercentId(pSusut * 100)}
                       </strong>
                     </span>
@@ -830,7 +855,10 @@ export default function Step2HargaGrade({
                       <span className="text-[#44474B]">
                         Bayar petani (seluruh setoran)
                       </span>
-                      <span className="font-mono font-medium text-[#141A21] shrink-0">
+                      <span
+                        key={`pay-farmer-${activeGrade}-${previewFloorPrice}`}
+                        className="tb-price-value-pulse font-mono font-medium text-[#141A21] shrink-0"
+                      >
                         {formatRupiah(previewFloorPrice)}
                       </span>
                     </div>
@@ -840,7 +868,10 @@ export default function Step2HargaGrade({
                         Biaya {formatRupiah(overheadPerKg)} ×{' '}
                         {formatPercentId(soldShare * 100)} yang laku
                       </span>
-                      <span className="font-mono font-medium text-[#141A21] shrink-0">
+                      <span
+                        key={`overhead-${activeGrade}-${effectiveOverheadPerKg}`}
+                        className="tb-price-value-pulse font-mono font-medium text-[#141A21] shrink-0"
+                      >
                         {formatRupiah(effectiveOverheadPerKg)}
                       </span>
                     </div>
@@ -849,7 +880,10 @@ export default function Step2HargaGrade({
                       <span className="font-semibold text-[#141A21]">
                         Harus kembali per kg setoran
                       </span>
-                      <span className="font-mono font-semibold text-[#141A21] shrink-0">
+                      <span
+                        key={`req-return-${activeGrade}-${requiredReturnPerKg}`}
+                        className="tb-price-value-pulse font-mono font-semibold text-[#141A21] shrink-0"
+                      >
                         {formatRupiah(requiredReturnPerKg)}
                       </span>
                     </div>
@@ -890,7 +924,7 @@ export default function Step2HargaGrade({
                     </p>
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </section>
 
@@ -901,16 +935,24 @@ export default function Step2HargaGrade({
             </h2>
 
             <div className="rounded-lg border border-[#D8DCE2]/80 bg-[#EFF1F4] p-4 space-y-1">
-              <p className="text-[22px] md:text-[24px] font-bold text-[#141A21] tracking-tight leading-tight">
-                {marketRefPrice !== null
-                  ? `${formatRupiah(marketRefPrice)} / kg`
-                  : '—'}
+              <p className="text-[22px] md:text-[24px] font-bold text-[#141A21] tracking-tight leading-tight tabular-nums">
+                {marketRefPrice !== null ? (
+                  <span
+                    key={`market-ref-${activeGrade}-${marketRefPrice}`}
+                    className="tb-price-value-pulse"
+                  >
+                    {formatRupiah(marketRefPrice)} / kg
+                  </span>
+                ) : (
+                  '—'
+                )}
               </p>
 
               {marketDiff !== null ? (
                 <p
+                  key={`market-diff-${activeGrade}-${marketDiff}`}
                   className={[
-                    'text-[12.5px]',
+                    'tb-price-reveal text-[12.5px]',
                     marketDiff < 0
                       ? 'font-medium text-[#AE2D3F]'
                       : 'text-[#44474B]',
@@ -966,7 +1008,7 @@ export default function Step2HargaGrade({
 
             {/* Banner status harga final & peringatan pasar */}
             {isFinalBelowFloor ? (
-              <div className="rounded-lg border border-[#AE2D3F]/40 bg-[#FDEAE9] px-3.5 py-2.5 flex items-start md:items-center gap-2 text-[12.5px] text-[#AE2D3F]">
+              <div className="tb-price-reveal rounded-lg border border-[#AE2D3F]/40 bg-[#FDEAE9] px-3.5 py-2.5 flex items-start md:items-center gap-2 text-[12.5px] text-[#AE2D3F]">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 md:mt-0" />
                 <span>
                   Harga jual tidak boleh di bawah harga dasar petani (
@@ -976,7 +1018,7 @@ export default function Step2HargaGrade({
             ) : (
               <>
                 {isFinalAtOrAboveSafe ? (
-                  <div className="rounded-lg border border-[#B7DFBE] bg-[#EAF6EC] px-3.5 py-2.5 text-[12.5px] font-medium text-[#1E6B29]">
+                  <div className="tb-price-reveal rounded-lg border border-[#B7DFBE] bg-[#EAF6EC] px-3.5 py-2.5 text-[12.5px] font-medium text-[#1E6B29]">
                     {finalPrice > minimumSafePrice
                       ? 'Aman: di atas harga aman minimum.'
                       : 'Aman: sama dengan harga aman minimum.'}
@@ -984,7 +1026,7 @@ export default function Step2HargaGrade({
                 ) : null}
 
                 {displayedWarnings.length > 0 ? (
-                  <div className="rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3.5 py-2.5 space-y-1 text-[12.5px] text-[#78350F]">
+                  <div className="tb-price-reveal rounded-lg border border-[#E0C68C] bg-[#FEF3C7] px-3.5 py-2.5 space-y-1 text-[12.5px] text-[#78350F]">
                     {displayedWarnings.map((warningText, idx) => (
                       <div
                         key={idx}
@@ -1035,7 +1077,10 @@ export default function Step2HargaGrade({
                         </tr>
                       ) : (
                         flashSaleScheduleDesc.map((tier) => (
-                          <tr key={tier.max_hours} className="bg-white">
+                          <tr
+                            key={tier.max_hours}
+                            className="tb-price-reveal bg-white"
+                          >
                             <td className="px-3 py-2.5 text-[#141A21] whitespace-nowrap">
                               ≤ {tier.max_hours} jam
                             </td>
@@ -1043,7 +1088,10 @@ export default function Step2HargaGrade({
                               {tier.discount_percent}%
                             </td>
                             <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                              <span className="font-mono font-semibold text-[#141A21]">
+                              <span
+                                key={`tier-${tier.max_hours}-${tier.price_per_kg}`}
+                                className="tb-price-value-pulse font-mono font-semibold text-[#141A21]"
+                              >
                                 {formatRupiah(tier.price_per_kg)}
                               </span>
                               {tier.is_at_floor_price ? (
@@ -1088,20 +1136,31 @@ export default function Step2HargaGrade({
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-3.5">
+                  <div
+                    key={`margin-reveal-${activeGrade}`}
+                    className="tb-price-reveal space-y-3.5"
+                  >
                     <div>
                       <p className="text-[12px] text-[#44474B]">Perkiraan</p>
                       <p
                         className={[
-                          'mt-0.5 text-[20px] md:text-[22px] font-bold tracking-tight leading-tight',
+                          'mt-0.5 text-[20px] md:text-[22px] font-bold tracking-tight leading-tight tabular-nums',
                           getMarginColorClass(expectedMarginPerKg),
                         ].join(' ')}
                       >
-                        {formatSignedRupiah(expectedMarginPerKg)}
+                        <span
+                          key={`exp-margin-${activeGrade}-${expectedMarginPerKg}`}
+                          className="tb-price-value-pulse"
+                        >
+                          {formatSignedRupiah(expectedMarginPerKg)}
+                        </span>
                       </p>
                       <p className="mt-0.5 text-[12px] text-[#44474B]">
                         {formatWeight(totalGradeKg)}:{' '}
-                        <span className="font-mono">
+                        <span
+                          key={`exp-total-${activeGrade}-${totalExpectedMargin}`}
+                          className="tb-price-value-pulse font-mono"
+                        >
                           {formatSignedRupiah(totalExpectedMargin)}
                         </span>
                       </p>
@@ -1113,15 +1172,23 @@ export default function Step2HargaGrade({
                       </p>
                       <p
                         className={[
-                          'mt-0.5 text-[20px] md:text-[22px] font-bold tracking-tight leading-tight',
+                          'mt-0.5 text-[20px] md:text-[22px] font-bold tracking-tight leading-tight tabular-nums',
                           getMarginColorClass(worstMarginPerKg),
                         ].join(' ')}
                       >
-                        {formatSignedRupiah(worstMarginPerKg)}
+                        <span
+                          key={`worst-margin-${activeGrade}-${worstMarginPerKg}`}
+                          className="tb-price-value-pulse"
+                        >
+                          {formatSignedRupiah(worstMarginPerKg)}
+                        </span>
                       </p>
                       <p className="mt-0.5 text-[12px] text-[#44474B]">
                         {formatWeight(totalGradeKg)}:{' '}
-                        <span className="font-mono">
+                        <span
+                          key={`worst-total-${activeGrade}-${totalWorstMargin}`}
+                          className="tb-price-value-pulse font-mono"
+                        >
                           {formatSignedRupiah(totalWorstMargin)}
                         </span>
                       </p>
@@ -1175,7 +1242,16 @@ export default function Step2HargaGrade({
                         ·{' '}
                         <span>
                           hak{' '}
-                          {rowPayable !== null ? formatRupiah(rowPayable) : '—'}
+                          {rowPayable !== null ? (
+                            <span
+                              key={`row-pay-${row.id}-${rowPayable}`}
+                              className="tb-price-value-pulse"
+                            >
+                              {formatRupiah(rowPayable)}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
                         </span>
                       </p>
                     </div>
@@ -1211,10 +1287,17 @@ export default function Step2HargaGrade({
                 Total hak petani Grade {activeGrade} (
                 {formatWeight(totalGradeKg)})
               </span>
-              <span className="font-mono font-bold text-[#141A21] shrink-0">
-                {totalFarmerPayable !== null
-                  ? formatRupiah(totalFarmerPayable)
-                  : '—'}
+              <span className="font-mono font-bold text-[#141A21] shrink-0 tabular-nums">
+                {totalFarmerPayable !== null ? (
+                  <span
+                    key={`total-pay-${activeGrade}-${totalFarmerPayable}`}
+                    className="tb-price-value-pulse"
+                  >
+                    {formatRupiah(totalFarmerPayable)}
+                  </span>
+                ) : (
+                  '—'
+                )}
               </span>
             </div>
           </section>
@@ -1248,6 +1331,7 @@ export default function Step2HargaGrade({
           <Button
             variant="primary"
             loading={submitting}
+            loadingText="Menyimpan setoran..."
             disabled={!allGradesReady || submitting}
             onClick={onContinue}
             className="w-full md:w-auto rounded-lg px-6 py-2.5 text-[13.5px] font-medium"

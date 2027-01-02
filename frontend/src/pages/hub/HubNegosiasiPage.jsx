@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   confirmNegotiation,
   getBatches,
@@ -19,6 +20,7 @@ import {
 } from '../../utils/formatters'
 import Button from '../../components/ui/Button'
 import BerrySlateDatePicker from '../../components/ui/BerrySlateDatePicker'
+import FadeUp from '../../components/ui/FadeUp'
 
 const PRODUCT_CATEGORY_META = {
   'CAT-PREM-A': {
@@ -91,6 +93,7 @@ function NegotiationOrderWorkspace({
   hasOtherPendingOrders,
   onConfirmed,
   showToast,
+  showSuccessToast,
   handleApiError,
 }) {
   const [itemInputs, setItemInputs] = useState(() =>
@@ -261,21 +264,28 @@ function NegotiationOrderWorkspace({
       )
 
       const isPartial = totalAllocatedKg + 0.001 < totalAgreedKg
-      if (isPartial) {
-        showToast(
-          `Kesepakatan ${updatedOrder.order_id} dikonfirmasi. Alokasi stok saat ini ${formatWeight(totalAllocatedKg)} dari ${formatWeight(totalAgreedKg)} (parsial — sisa menunggu backfill stok baru).`,
-          'success',
-          6500
-        )
-      } else {
-        showToast(
-          `Kesepakatan ${updatedOrder.order_id} dikonfirmasi dan seluruh stok (${formatWeight(totalAllocatedKg)}) telah dialokasikan.`,
-          'success',
-          5500
-        )
-      }
-
       await onConfirmed(hasOtherPendingOrders)
+      showSuccessToast({
+        title: 'Kesepakatan Pre-Order Disimpan',
+        description: isPartial
+          ? 'Kesepakatan telah dicatat. Sisa kekurangan stok akan terisi otomatis saat setoran baru tersedia.'
+          : 'Kesepakatan telah dikonfirmasi dan seluruh stok pesanan berhasil dialokasikan.',
+        details: [
+          { label: 'Kode pesanan', value: updatedOrder.order_id, mono: true },
+          {
+            label: 'Alokasi stok',
+            value: isPartial
+              ? `${formatWeight(totalAllocatedKg)} dari ${formatWeight(totalAgreedKg)} (parsial)`
+              : `${formatWeight(totalAllocatedKg)} (penuh)`,
+            mono: true,
+            divider: true,
+          },
+          {
+            label: 'Tanggal kirim',
+            value: formatWitaDate(agreedDeliveryDate),
+          },
+        ],
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -610,6 +620,7 @@ function NegotiationOrderWorkspace({
             variant="primary"
             type="submit"
             loading={submitting}
+            loadingText="Menyimpan..."
             className="w-full md:w-auto rounded-lg px-4 md:px-3.5 lg:px-5 py-2.5 text-[13px] font-medium whitespace-nowrap"
           >
             Simpan Kesepakatan
@@ -627,6 +638,7 @@ function NegotiationOrderWorkspace({
 export default function HubNegosiasiPage() {
   const { refreshTrigger, triggerRefresh, showToast, handleApiError } =
     useAppData()
+  const { showSuccessToast } = useSuccessToast()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -715,6 +727,7 @@ export default function HubNegosiasiPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       {/* Header Seragam Mobile, Tablet & Desktop (Figma 2154:346 & 2197:486) */}
+      <FadeUp>
       <header className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3 md:gap-4">
         <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Negosiasi Pre-Order
@@ -749,8 +762,10 @@ export default function HubNegosiasiPage() {
           </div>
         ) : null}
       </header>
+      </FadeUp>
 
       {/* Loading / Empty State */}
+      <FadeUp delay={60}>
       {pageLoading ? (
         <div className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
           Memuat data pre-order menunggu negosiasi...
@@ -779,9 +794,11 @@ export default function HubNegosiasiPage() {
           hasOtherPendingOrders={pendingOrders.length > 1}
           onConfirmed={handleConfirmed}
           showToast={showToast}
+          showSuccessToast={showSuccessToast}
           handleApiError={handleApiError}
         />
       )}
+      </FadeUp>
     </div>
   )
 }

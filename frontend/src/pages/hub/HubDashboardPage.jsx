@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, CloudSun, Loader2, Package, Plus } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   generateRecommendation,
   getOperations,
@@ -18,6 +19,7 @@ import {
 } from '../../utils/formatters'
 import AiBadge from '../../components/ui/AiBadge'
 import Button from '../../components/ui/Button'
+import FadeUp from '../../components/ui/FadeUp'
 import CapacityWarningBanner from '../../components/hub/CapacityWarningBanner'
 
 const ROUTE_LABELS = {
@@ -187,6 +189,7 @@ export default function HubDashboardPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
 
   const [pendingPreOrders, setPendingPreOrders] = useState([])
   const [preparingOperations, setPreparingOperations] = useState([])
@@ -555,17 +558,27 @@ export default function HubDashboardPage() {
           ],
         })
         await triggerRefresh()
-        showToast(
-          `${batch.batch_id} dialokasikan ke ${ROUTE_LABELS[recommendedRoute] || recommendedRoute}.`,
-          'success'
-        )
+        showSuccessToast({
+          title: 'Alokasi Batch Disetujui',
+          description:
+            'Rute alokasi batch telah disimpan mengikuti saran sistem.',
+          details: [
+            { label: 'Kode batch', value: batch.batch_id, mono: true },
+            {
+              label: 'Rute alokasi',
+              value: ROUTE_LABELS[recommendedRoute] || recommendedRoute,
+              accent: true,
+              divider: true,
+            },
+          ],
+        })
       } catch (error) {
         handleApiError(error)
       } finally {
         setBusyCardId(null)
       }
     },
-    [triggerRefresh, showToast, handleApiError]
+    [triggerRefresh, showToast, showSuccessToast, handleApiError]
   )
 
   const handleMoveToColdStorage = useCallback(
@@ -583,17 +596,27 @@ export default function HubDashboardPage() {
           ],
         })
         await triggerRefresh()
-        showToast(
-          `${batch.batch_id} dijadwalkan pindah ke Cold Storage.`,
-          'success'
-        )
+        showSuccessToast({
+          title: 'Pemindahan ke Cold Storage Dijadwalkan',
+          description:
+            'Batch telah dijadwalkan untuk dipindahkan ke Cold Storage agar kesegaran tetap terjaga.',
+          details: [
+            { label: 'Kode batch', value: batch.batch_id, mono: true },
+            {
+              label: 'Tujuan',
+              value: 'Cold Storage',
+              accent: true,
+              divider: true,
+            },
+          ],
+        })
       } catch (error) {
         handleApiError(error)
       } finally {
         setBusyCardId(null)
       }
     },
-    [triggerRefresh, showToast, handleApiError]
+    [triggerRefresh, showSuccessToast, handleApiError]
   )
 
   const handleReplanHeldPlan = useCallback(
@@ -608,17 +631,30 @@ export default function HubDashboardPage() {
           replace_recommendation_id: plan.recommendation_id,
         })
         await triggerRefresh()
-        showToast(
-          `Rencana baru ${generated.recommendation_id} berhasil disusun ulang dari muatan yang ditahan.`,
-          'success'
-        )
+        showSuccessToast({
+          title: 'Rencana Berhasil Disusun Ulang',
+          description:
+            'Draf rencana baru telah disusun dari muatan yang ditahan dan siap ditinjau.',
+          details: [
+            {
+              label: 'Kode rencana baru',
+              value: generated.recommendation_id,
+              mono: true,
+            },
+          ],
+          action: {
+            label: 'Tinjau Rencana',
+            to: `/hub/rencana?plan=${encodeURIComponent(generated.recommendation_id)}`,
+            showArrow: true,
+          },
+        })
       } catch (error) {
         handleApiError(error)
       } finally {
         setBusyCardId(null)
       }
     },
-    [triggerRefresh, showToast, handleApiError]
+    [triggerRefresh, showSuccessToast, handleApiError]
   )
 
   const handleMarkGroupReadyToShip = useCallback(
@@ -636,19 +672,33 @@ export default function HubDashboardPage() {
           await updateOrderStatus(orderId, 'SIAP_DIKIRIM')
         }
         await triggerRefresh()
-        showToast(
-          orderIds.length === 1
-            ? `Pesanan ${orderIds[0]} ditandai Siap Dikirim.`
-            : `${orderIds.length} pesanan (${formatOrderIdsSummary(orderIds)}) ditandai Siap Dikirim.`,
-          'success'
-        )
+        showSuccessToast({
+          title: 'Status Pesanan Diperbarui',
+          description:
+            orderIds.length === 1
+              ? `Pesanan ${orderIds[0]} telah ditandai siap dikirim.`
+              : `${orderIds.length} pesanan telah ditandai siap dikirim.`,
+          details: [
+            {
+              label: 'Rencana',
+              value: group.trip_recommendation_id,
+              mono: true,
+            },
+            {
+              label: 'Pesanan siap dikirim',
+              value: formatOrderIdsSummary(orderIds),
+              mono: true,
+              divider: true,
+            },
+          ],
+        })
       } catch (error) {
         handleApiError(error)
       } finally {
         setBusyCardId(null)
       }
     },
-    [triggerRefresh, showToast, handleApiError]
+    [triggerRefresh, showSuccessToast, handleApiError]
   )
 
   // Susun daftar kartu keputusan aktif secara dinamis dari data API (tanpa kartu kosong)
@@ -730,8 +780,9 @@ export default function HubDashboardPage() {
           to: `/hub/rencana?replan=${encodeURIComponent(plan.recommendation_id)}`,
         },
         primaryButton: {
-          label: isReplanning ? 'Menyusun Ulang...' : 'Susun Ulang',
+          label: 'Susun Ulang',
           loading: isReplanning,
+          loadingText: 'Menyusun Ulang...',
           disabled: Boolean(busyCardId),
           onClick: () => handleReplanHeldPlan(plan),
         },
@@ -846,6 +897,7 @@ export default function HubDashboardPage() {
         primaryButton: {
           label: allocPrimaryLabel,
           loading: busyCardId === `alloc-${batch.batch_id}`,
+          loadingText: 'Menyetujui...',
           disabled:
             Boolean(busyCardId) ||
             !recRoute ||
@@ -915,6 +967,7 @@ export default function HubDashboardPage() {
         primaryButton: {
           label: 'Siapkan Pesanan',
           loading: busyCardId === `ready-${group.trip_recommendation_id}`,
+          loadingText: 'Memperbarui...',
           disabled: Boolean(busyCardId),
           onClick: () => handleMarkGroupReadyToShip(group),
         },
@@ -961,6 +1014,7 @@ export default function HubDashboardPage() {
         aria-label="Ringkasan Stok dan Lingkungan Mobile"
         className="md:hidden px-4 pt-4"
       >
+        <FadeUp>
         <div className="grid grid-cols-2 gap-3">
           {/* KPI 1 Mobile: Total Stok */}
           <div className="rounded-xl border border-[#D8DCE2] bg-white p-4 flex flex-col justify-between gap-1">
@@ -1076,6 +1130,7 @@ export default function HubDashboardPage() {
             </p>
           </div>
         </div>
+        </FadeUp>
       </section>
 
       {/* Pita KPI 4 Kolom Penuh tepat di bawah Header untuk Tablet & Desktop (>= md) */}
@@ -1083,6 +1138,7 @@ export default function HubDashboardPage() {
         aria-label="Ringkasan Stok dan Lingkungan"
         className="hidden md:block w-full bg-white border-b border-[#D8DCE2]"
       >
+        <FadeUp>
         <div className="mx-auto max-w-[1240px] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 divide-y sm:divide-y-0 divide-[#D8DCE2]">
           {/* KPI 1: Total Stok */}
           <div className="min-w-0 px-5 py-5 sm:px-6 md:px-4 md:py-5 lg:px-6 lg:py-6 flex flex-col justify-between">
@@ -1194,6 +1250,7 @@ export default function HubDashboardPage() {
             </p>
           </div>
         </div>
+        </FadeUp>
       </section>
 
       {/* Container Utama Workspace Asimetris 8/4 di atas kanvas #EFF1F4 */}
@@ -1205,10 +1262,8 @@ export default function HubDashboardPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 md:gap-6 lg:gap-7 items-start">
           {/* Kolom Kiri (8 kolom / ~66%): Keputusan menunggu (urutan 2 di mobile/tablet, kiri di desktop) */}
-          <section
-            aria-label="Keputusan menunggu"
-            className="order-2 lg:order-1 lg:col-span-8 min-w-0"
-          >
+          <FadeUp delay={60} className="order-2 lg:order-1 lg:col-span-8 min-w-0">
+          <section aria-label="Keputusan menunggu">
             {/* Header Section + Lencana Jumlah Dinamis */}
             <div className="flex items-center gap-2.5">
               <h1 className="font-display font-semibold text-[28px] sm:text-[34px] leading-[1.1] tracking-[-0.01em] text-[#141A21]">
@@ -1400,11 +1455,13 @@ export default function HubDashboardPage() {
               )}
             </div>
           </section>
+          </FadeUp>
 
           {/* Kolom Kanan (4 kolom / ~34%): Sidebar Aksi cepat hub (urutan 1 di mobile, kanan di desktop) */}
+          <FadeUp delay={90} className="order-1 lg:order-2 lg:col-span-4">
           <aside
             aria-label="Aksi cepat hub"
-            className="order-1 lg:order-2 lg:col-span-4 rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-5"
+            className="rounded-xl border border-[#D8DCE2] bg-white p-4 md:p-5"
           >
             <div>
               <h2 className="text-[18px] md:text-[16px] font-semibold text-[#141A21]">
@@ -1521,6 +1578,7 @@ export default function HubDashboardPage() {
               Data simulasi operasional
             </p>
           </aside>
+          </FadeUp>
         </div>
       </div>
     </div>

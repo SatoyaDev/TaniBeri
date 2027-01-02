@@ -16,6 +16,7 @@ import {
   roundKgValue,
 } from '../../components/buyer/buyerHelpers'
 import { getCatalogProductImage } from '../../components/buyer/catalogImages'
+import FadeUp from '../../components/ui/FadeUp'
 
 const MIN_ORDER_KG = 5
 
@@ -301,6 +302,7 @@ export default function BuyerCartPage() {
   return (
     <div className="space-y-[14px] md:space-y-6">
       {/* Header Mobile (< md) sesuai Figma 2157:155 */}
+      <FadeUp>
       <header className="md:hidden space-y-2">
         <h1 className="font-display font-semibold text-[26px] leading-tight text-[#141A21]">
           Keranjang Saya
@@ -321,8 +323,10 @@ export default function BuyerCartPage() {
           pengiriman dan pengisian data penerima.
         </p>
       </header>
+      </FadeUp>
 
       {/* Kartu Ajakan Pre-Order (Desktop 2619:415 & Mobile 2619:743) */}
+      <FadeUp delay={40}>
       <section
         aria-label="Ajakan Pre-Order"
         className="rounded-[12px] border border-[#D8DCE2] bg-white p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4"
@@ -344,7 +348,9 @@ export default function BuyerCartPage() {
           Ajukan Pre-Order
         </Link>
       </section>
+      </FadeUp>
 
+      <FadeUp delay={80}>
       {cartItems.length === 0 ? (
         <section className="rounded-[12px] border border-[#D8DCE2] bg-white p-8 sm:p-10 text-center space-y-3">
           <h2 className="text-base font-semibold text-[#141A21]">
@@ -944,6 +950,7 @@ export default function BuyerCartPage() {
           </div>
         </>
       )}
+      </FadeUp>
     </div>
   )
 }

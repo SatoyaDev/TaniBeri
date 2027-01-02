@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Check, Loader2, X } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
 import { useCart } from '../../context/CartContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   cancelOrder,
   confirmOrderReceipt,
@@ -18,6 +19,7 @@ import {
   getOrderAllocationSummary,
 } from '../../utils/formatters'
 import CancelOrderSheet from '../../components/buyer/CancelOrderSheet'
+import FadeUp from '../../components/ui/FadeUp'
 import {
   formatShortDayMonth,
   formatShortProductLabel,
@@ -148,6 +150,7 @@ export default function BuyerOrdersPage() {
     handleApiError,
   } = useAppData()
   const { clearCart } = useCart()
+  const { showSuccessToast } = useSuccessToast()
 
   const [orders, setOrders] = useState([])
   const [loadingOrders, setLoadingOrders] = useState(true)
@@ -202,11 +205,16 @@ export default function BuyerOrdersPage() {
         receipt_notes: 'Barang diterima dengan baik.',
       })
       setConfirmedInSessionIds((prev) => ({ ...prev, [orderId]: true }))
-      showToast(
-        `Pesanan ${orderId} telah dikonfirmasi diterima dan berstatus Selesai.`,
-        'success'
-      )
       await triggerRefresh()
+      showSuccessToast({
+        title: 'Pesanan Dikonfirmasi Diterima',
+        description:
+          'Terima kasih telah mengonfirmasi penerimaan. Status pesanan kini Selesai.',
+        details: [
+          { label: 'Kode pesanan', value: orderId, mono: true },
+          { label: 'Status', value: 'Selesai', accent: true, divider: true },
+        ],
+      })
     } catch (error) {
       handleApiError(error, 'Gagal mengonfirmasi penerimaan pesanan.')
     } finally {
@@ -230,11 +238,15 @@ export default function BuyerOrdersPage() {
         )
       )
       setCancelTargetOrder(null)
-      showToast(
-        `Pesanan ${order.order_id} berhasil dibatalkan. Stok teralokasi telah dikembalikan.`,
-        'success'
-      )
       await triggerRefresh()
+      showSuccessToast({
+        title: 'Pesanan Berhasil Dibatalkan',
+        description:
+          'Pesanan telah dibatalkan dan alokasi stok terkait sudah dikembalikan ke katalog.',
+        details: [
+          { label: 'Kode pesanan', value: order.order_id, mono: true },
+        ],
+      })
     } catch (error) {
       handleApiError(error, 'Gagal membatalkan pesanan.')
     } finally {
@@ -274,6 +286,7 @@ export default function BuyerOrdersPage() {
     <>
       {/* ==================== TAMPILAN MOBILE (< md) — Figma 2157:407 ==================== */}
       <div className="md:hidden space-y-[14px]">
+        <FadeUp>
         <header className="space-y-[14px]">
           <h1 className="font-display font-semibold text-[26px] leading-tight text-[#141A21]">
             Pesanan Saya
@@ -292,7 +305,9 @@ export default function BuyerOrdersPage() {
             </button>
           </div>
         </header>
+        </FadeUp>
 
+        <FadeUp delay={60}>
         {loadingOrders && orders.length === 0 ? (
           <div className="space-y-[14px]">
             {[1, 2, 3].map((idx) => (
@@ -528,7 +543,11 @@ export default function BuyerOrdersPage() {
                         {confirmingOrderId === order.order_id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : null}
-                        <span>Konfirmasi Diterima</span>
+                        <span>
+                          {confirmingOrderId === order.order_id
+                            ? 'Memproses...'
+                            : 'Konfirmasi Diterima'}
+                        </span>
                       </button>
                     </div>
                   ) : isWaitingNegotiation ? (
@@ -570,14 +589,17 @@ export default function BuyerOrdersPage() {
             })}
           </section>
         )}
+        </FadeUp>
 
         {/* Tombol Kembali ke Katalog di bawah halaman mobile (Figma 2157:535) */}
-        <Link
-          to="/pembeli/katalog"
-          className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-4 text-[13px] font-semibold text-[#141A21] transition-colors"
-        >
-          Kembali ke Katalog
-        </Link>
+        <FadeUp delay={100}>
+          <Link
+            to="/pembeli/katalog"
+            className="w-full h-[44px] inline-flex items-center justify-center rounded-[8px] border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-4 text-[13px] font-semibold text-[#141A21] transition-colors"
+          >
+            Kembali ke Katalog
+          </Link>
+        </FadeUp>
       </div>
 
       {/* Dialog Konfirmasi Batalkan Pesanan */}
@@ -595,6 +617,7 @@ export default function BuyerOrdersPage() {
       {/* ==================== TAMPILAN TABLET & DESKTOP (>= md) ==================== */}
       <div className="hidden md:block space-y-6">
         {/* Header Halaman + Badge PEMBAYARAN DISIMULASIKAN + Tombol Reset Data Demo (Figma 2595:885) */}
+        <FadeUp>
         <header className="space-y-4 lg:space-y-3">
           <h1 className="font-display font-semibold lg:font-bold text-[34px] lg:text-[38px] leading-[40px] lg:leading-[1.1] tracking-[-0.5px] lg:tracking-[-0.015em] text-[#141A21]">
             Pesanan Saya
@@ -613,8 +636,10 @@ export default function BuyerOrdersPage() {
             </button>
           </div>
         </header>
+        </FadeUp>
 
         {/* Daftar Kartu Pesanan */}
+        <FadeUp delay={60}>
         {loadingOrders && orders.length === 0 ? (
           <div className="space-y-4">
             {[1, 2, 3].map((idx) => (
@@ -889,7 +914,11 @@ export default function BuyerOrdersPage() {
                             {confirmingOrderId === order.order_id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : null}
-                            <span>Konfirmasi Diterima</span>
+                            <span>
+                              {confirmingOrderId === order.order_id
+                                ? 'Memproses...'
+                                : 'Konfirmasi Diterima'}
+                            </span>
                           </button>
                         </div>
                       ) : isShippingOnWay ? (
@@ -951,16 +980,19 @@ export default function BuyerOrdersPage() {
             })}
           </section>
         )}
+        </FadeUp>
 
         {/* Tombol Kembali ke Katalog di Kanan Bawah */}
-        <div className="flex justify-end pt-1">
-          <Link
-            to="/pembeli/katalog"
-            className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-[#141A21] transition-colors"
-          >
-            Kembali ke Katalog
-          </Link>
-        </div>
+        <FadeUp delay={100}>
+          <div className="flex justify-end pt-1">
+            <Link
+              to="/pembeli/katalog"
+              className="inline-flex items-center justify-center h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl border border-[#D8DCE2] bg-white hover:bg-[#F8FAFC] px-6 lg:px-5 lg:py-2.5 text-[12px] lg:text-[13px] font-semibold text-[#141A21] transition-colors"
+            >
+              Kembali ke Katalog
+            </Link>
+          </div>
+        </FadeUp>
       </div>
     </>
   )

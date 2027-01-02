@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { AlertCircle, AlertTriangle, Check } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import { submitRoutingDecisions } from '../../services/api'
 import {
   MATURITY_LABELS,
@@ -13,6 +14,7 @@ import {
   formatWitaDateTime,
 } from '../../utils/formatters'
 import Button from '../../components/ui/Button'
+import FadeUp from '../../components/ui/FadeUp'
 import CapacityWarningBanner from '../../components/hub/CapacityWarningBanner'
 import AdvisoryChoiceSheet from '../../components/hub/stok/AdvisoryChoiceSheet'
 import BatchDetailModal from '../../components/hub/stok/BatchDetailModal'
@@ -177,6 +179,7 @@ export default function HubStokPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
 
   const location = useLocation()
   const navigate = useNavigate()
@@ -297,10 +300,16 @@ export default function HubStokPage() {
         },
       ])
       await triggerRefresh()
-      showToast(
-        `${batch.batch_id} dijadwalkan pindah ke Cold Storage.`,
-        'success'
-      )
+      setAdvisorySheetBatchId(null)
+      showSuccessToast({
+        title: 'Pemindahan ke Cold Storage Dijadwalkan',
+        description:
+          'Batch telah dijadwalkan untuk dipindahkan ke Cold Storage agar umur simpan tetap terjaga.',
+        details: [
+          { label: 'Kode batch', value: batch.batch_id, mono: true },
+          { label: 'Tujuan', value: 'Cold Storage', accent: true, divider: true },
+        ],
+      })
       return true
     } catch (error) {
       handleApiError(error)
@@ -326,6 +335,7 @@ export default function HubStokPage() {
       {/* Daftar Stok & Umur Simpan (tersembunyi saat Detail Batch aktif) */}
       <div className={detailBatch ? 'hidden' : 'space-y-4 md:space-y-6'}>
         {/* Header Sejajar di Desktop (>= lg), Bertumpuk Vertikal di Mobile & Tablet (Figma 2187:969) */}
+        <FadeUp>
         <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 md:gap-4">
           <h1 className="font-display font-semibold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
             Stok &amp; Umur Simpan
@@ -358,12 +368,14 @@ export default function HubStokPage() {
             })}
           </div>
         </header>
+        </FadeUp>
 
         {/* Banner Peringatan Kapasitas Cold Storage (§5.8) */}
         <CapacityWarningBanner message={environment?.capacity_warning} />
 
         {/* Kartu Advisory Batas Simpan di Hub (BR-22) */}
         {advisoryBatches.length > 0 ? (
+          <FadeUp delay={40}>
           <section
             aria-label="Advisory batas simpan di hub"
             className="space-y-3"
@@ -473,9 +485,11 @@ export default function HubStokPage() {
               )
             })}
           </section>
+          </FadeUp>
         ) : null}
 
         {/* Grid 3 Kolom Kartu Batch */}
+        <FadeUp delay={70}>
         {loading && (!batches || batches.length === 0) ? (
           <section className="rounded-xl border border-[#D8DCE2] bg-white p-6 text-sm text-[#44474B]">
             Memuat daftar stok dan umur simpan batch...
@@ -750,15 +764,18 @@ export default function HubStokPage() {
             })}
           </section>
         )}
+        </FadeUp>
 
         {/* Catatan Kaki */}
-        <footer className="pt-1">
-          <p className="text-[12.5px] text-[#44474B]">
-            Batch yang belum diputuskan alokasinya tidak tampil di katalog dan
-            belum masuk rencana pengiriman. Harga dasar hanya terlihat oleh
-            pengelola.
-          </p>
-        </footer>
+        <FadeUp delay={100}>
+          <footer className="pt-1">
+            <p className="text-[12.5px] text-[#44474B]">
+              Batch yang belum diputuskan alokasinya tidak tampil di katalog dan
+              belum masuk rencana pengiriman. Harga dasar hanya terlihat oleh
+              pengelola.
+            </p>
+          </footer>
+        </FadeUp>
       </div>
 
         {/* Halaman Detail Batch inline (tanpa mengubah rute URL) */}

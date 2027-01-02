@@ -131,7 +131,7 @@ export default function CancelOrderSheet({
                 className="w-full h-[44px] inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] px-4 text-[13px] font-semibold text-white transition-colors disabled:opacity-55"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                <span>Batalkan Pesanan</span>
+                <span>{loading ? 'Membatalkan...' : 'Batalkan Pesanan'}</span>
               </button>
               <button
                 type="button"
@@ -224,7 +224,7 @@ export default function CancelOrderSheet({
                 className="inline-flex items-center justify-center gap-2 h-[40px] lg:h-auto rounded-[8px] lg:rounded-xl bg-[#AE2D3F] hover:bg-[#932333] px-4 lg:px-5 lg:py-2.5 text-[12px] lg:text-sm font-semibold text-white transition-colors disabled:opacity-55"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                <span>Batalkan Pesanan</span>
+                <span>{loading ? 'Membatalkan...' : 'Batalkan Pesanan'}</span>
               </button>
             </div>
           </form>

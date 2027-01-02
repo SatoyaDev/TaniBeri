@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAppData } from '../../context/AppDataContext'
+import { useSuccessToast } from '../../context/SuccessToastContext'
 import {
   approveRecommendation,
   dispatchRecommendation,
@@ -21,6 +22,8 @@ import {
 } from '../../utils/formatters'
 import AiBadge from '../../components/ui/AiBadge'
 import Button from '../../components/ui/Button'
+import FadeUp from '../../components/ui/FadeUp'
+import PlanApprovedModal from '../../components/hub/rencana/PlanApprovedModal'
 import RejectRecommendationModal from '../../components/hub/rencana/RejectRecommendationModal'
 import VehicleDetailModal from '../../components/hub/rencana/VehicleDetailModal'
 import VehicleOptionsCard from '../../components/hub/rencana/VehicleOptionsCard'
@@ -307,6 +310,7 @@ export default function HubRencanaPage() {
     showToast,
     handleApiError,
   } = useAppData()
+  const { showSuccessToast } = useSuccessToast()
 
   const [searchParams, setSearchParams] = useSearchParams()
   const replanParam = searchParams.get('replan')
@@ -322,6 +326,7 @@ export default function HubRencanaPage() {
   const [userSelectedRecId, setUserSelectedRecId] = useState(null)
   const [instruction, setInstruction] = useState('')
   const [busyAction, setBusyAction] = useState(null)
+  const [approvedPlanModal, setApprovedPlanModal] = useState(null)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [explanationPollSeed, setExplanationPollSeed] = useState(0)
   const [recsSyncEpoch, setRecsSyncEpoch] = useState(0)
@@ -895,10 +900,7 @@ export default function HubRencanaPage() {
       setUserSelectedTab('MENUNGGU')
       setUserSelectedRecId(updated.recommendation_id)
       await triggerRefresh()
-      showToast(
-        `Rencana ${updated.recommendation_id} disetujui. Pastikan pesanan muatan hub berstatus Siap Dikirim sebelum berangkat.`,
-        'success'
-      )
+      setApprovedPlanModal(updated)
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -924,10 +926,31 @@ export default function HubRencanaPage() {
       await triggerRefresh()
       setUserSelectedTab('BERJALAN')
       setUserSelectedRecId(updated.recommendation_id)
-      showToast(
-        `Rencana ${updated.recommendation_id} diberangkatkan. ETA seluruh stop dan perkiraan kembali (${formatClockDot(updated.estimated_return_time)} WITA) telah diperbarui.`,
-        'success'
-      )
+      const returnEtaClock = updated.estimated_return_time
+        ? `${formatClockDot(updated.estimated_return_time)} WITA`
+        : null
+      const dispatchDetails = [
+        { label: 'Kode rencana', value: updated.recommendation_id, mono: true },
+        {
+          label: 'Status perjalanan',
+          value: 'Berjalan · Pesanan diperbarui',
+          accent: true,
+          divider: true,
+        },
+      ]
+      if (returnEtaClock) {
+        dispatchDetails.push({
+          label: 'Perkiraan kembali',
+          value: returnEtaClock,
+          mono: true,
+        })
+      }
+      showSuccessToast({
+        title: 'Pesanan Telah Diberangkatkan',
+        description:
+          'Armada mulai berjalan, ETA seluruh pemberhentian dan status pesanan telah diperbarui.',
+        details: dispatchDetails,
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -1002,10 +1025,36 @@ export default function HubRencanaPage() {
       return
     }
     if (generated) {
-      showToast(
-        `Rencana baru ${generated.recommendation_id} berhasil disusun ulang.`,
-        'success'
-      )
+      const replanDetails = [
+        {
+          label: 'Kode rencana baru',
+          value: generated.recommendation_id,
+          mono: true,
+        },
+      ]
+      if (generated.vehicle?.vehicle_type) {
+        replanDetails.push({
+          label: 'Armada',
+          value: generated.vehicle.vehicle_type,
+          divider: true,
+        })
+      }
+      if (
+        generated.metrics?.total_cost !== null &&
+        generated.metrics?.total_cost !== undefined
+      ) {
+        replanDetails.push({
+          label: 'Total biaya',
+          value: formatRupiah(generated.metrics.total_cost),
+          mono: true,
+        })
+      }
+      showSuccessToast({
+        title: 'Rencana Berhasil Disusun Ulang',
+        description:
+          'Draf rencana pengiriman baru sudah siap ditinjau sebelum disetujui.',
+        details: replanDetails,
+      })
     }
   }
 
@@ -1060,10 +1109,31 @@ export default function HubRencanaPage() {
       return
     }
     if (generated) {
-      showToast(
-        `Armada diganti ke ${generated.vehicle?.vehicle_type || targetVehicle.vehicle_type} (${generated.recommendation_id}).`,
-        'success'
-      )
+      const vehicleDetails = [
+        { label: 'Kode rencana', value: generated.recommendation_id, mono: true },
+        {
+          label: 'Armada dipilih',
+          value: generated.vehicle?.vehicle_type || targetVehicle.vehicle_type,
+          subvalue: generated.vehicle?.plate_number || targetVehicle.plate_number,
+          divider: true,
+        },
+      ]
+      if (
+        generated.metrics?.total_cost !== null &&
+        generated.metrics?.total_cost !== undefined
+      ) {
+        vehicleDetails.push({
+          label: 'Total biaya',
+          value: formatRupiah(generated.metrics.total_cost),
+          mono: true,
+        })
+      }
+      showSuccessToast({
+        title: 'Armada Rencana Diperbarui',
+        description:
+          'Rencana pengiriman telah diperbarui menggunakan armada pilihan Anda.',
+        details: vehicleDetails,
+      })
     }
   }
 
@@ -1359,9 +1429,16 @@ export default function HubRencanaPage() {
           type="button"
           disabled={Boolean(busyAction)}
           onClick={handleReplan}
-          className="w-full md:w-auto inline-flex items-center justify-center rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] h-[42px] md:h-[40px] px-6 text-[13px] md:text-[12px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+          className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-[8px] bg-[#AE2D3F] hover:bg-[#932333] h-[42px] md:h-[40px] px-6 text-[13px] md:text-[12px] font-semibold text-white transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
         >
-          {busyAction === 'replan' ? 'Menyusun Ulang...' : 'Susun Ulang'}
+          {busyAction === 'replan' ? (
+            <>
+              <Loader2 aria-hidden="true" className="w-3.5 h-3.5 animate-spin" />
+              <span>Menyusun Ulang...</span>
+            </>
+          ) : (
+            'Susun Ulang'
+          )}
         </button>
       </div>
     </section>
@@ -1814,6 +1891,7 @@ export default function HubRencanaPage() {
   return (
     <div className="space-y-4 md:space-y-6">
       {/* Header Halaman + Pill AI & Filter Status (Mobile: Filter di atas; Tablet: Filter kiri & AI kanan; Desktop: AI kiri & Filter kanan) */}
+      <FadeUp>
       <header className="space-y-3">
         <h1 className="font-display font-bold text-[26px] md:text-[30px] lg:text-[34px] leading-[1.15] md:leading-[1.1] tracking-[-0.01em] text-[#141A21]">
           Rencana Pengiriman
@@ -1860,6 +1938,7 @@ export default function HubRencanaPage() {
           </div>
         </div>
       </header>
+      </FadeUp>
 
       {/* Pemilih ringkas jika terdapat > 1 rencana pada tab aktif */}
       {activeTabList.length > 1 ? (
@@ -1926,39 +2005,44 @@ export default function HubRencanaPage() {
         <>
           {isTabletOrDesktopGrid ? (
             /* Grid Utama 2 Kolom Desktop (>= lg: 7 kiri, 5 kanan) & Urutan Vertikal Tablet (md..lg: Figma 2187:1280) */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-              <div className="lg:col-span-7 space-y-5 lg:space-y-6">
-                {heldCargoPanel}
-                {summaryCard}
-                {timelineCard}
-              </div>
+            <FadeUp delay={60}>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+                <div className="lg:col-span-7 space-y-5 lg:space-y-6">
+                  {heldCargoPanel}
+                  {summaryCard}
+                  {timelineCard}
+                </div>
 
-              <div className="lg:col-span-5 space-y-5">
-                {vehicleCard}
-                {aiReasonCard}
-                {traceCard}
-                {warningsCard}
-                {historyCard}
-                {approvedDecisionCard}
+                <div className="lg:col-span-5 space-y-5">
+                  {vehicleCard}
+                  {aiReasonCard}
+                  {traceCard}
+                  {warningsCard}
+                  {historyCard}
+                  {approvedDecisionCard}
+                </div>
               </div>
-            </div>
+            </FadeUp>
           ) : (
             /* Urutan 9 Seksi Vertikal Mobile (< md) sesuai Figma High-Fi 2128:937 & 2404:2221 */
-            <div className="space-y-4 md:space-y-5">
-              {heldCargoPanel}
-              {summaryCard}
-              {vehicleCard}
-              {aiReasonCard}
-              {warningsCard}
-              {historyCard}
-              {timelineCard}
-              {traceCard}
-              {approvedDecisionCard}
-            </div>
+            <FadeUp delay={60}>
+              <div className="space-y-4 md:space-y-5">
+                {heldCargoPanel}
+                {summaryCard}
+                {vehicleCard}
+                {aiReasonCard}
+                {warningsCard}
+                {historyCard}
+                {timelineCard}
+                {traceCard}
+                {approvedDecisionCard}
+              </div>
+            </FadeUp>
           )}
 
           {/* Panel Bawah Penuh: Keputusan Anda (State Menunggu persetujuan / Direvisi AI / Muatan ditahan) */}
           {showFullDecisionPanel ? (
+            <FadeUp delay={100}>
             <section
               aria-label="Keputusan Anda"
               className="rounded-2xl border border-[#E2E8F0] bg-white p-4 md:p-6 space-y-4"
@@ -2031,6 +2115,7 @@ export default function HubRencanaPage() {
                   size="sm"
                   fullWidth
                   loading={busyAction === 'replan'}
+                  loadingText="Menyusun Ulang..."
                   disabled={!canReplan || Boolean(busyAction)}
                   onClick={handleReplan}
                   className={[
@@ -2038,7 +2123,7 @@ export default function HubRencanaPage() {
                     isCargoHeld ? '' : 'border-[#E2E8F0]',
                   ].join(' ')}
                 >
-                  {busyAction === 'replan' ? 'Menyusun Ulang...' : 'Susun Ulang'}
+                  Susun Ulang
                 </Button>
                 <Button
                   variant="secondary"
@@ -2056,6 +2141,7 @@ export default function HubRencanaPage() {
                   size="sm"
                   fullWidth
                   loading={busyAction === 'approve'}
+                  loadingText="Menyetujui..."
                   disabled={!canApprovePlan || Boolean(busyAction)}
                   onClick={handleApprove}
                   className="rounded-xl px-3 py-2.5 text-xs font-semibold text-center"
@@ -2081,6 +2167,7 @@ export default function HubRencanaPage() {
                       variant={isCargoHeld ? 'primary' : 'secondary'}
                       size="sm"
                       loading={busyAction === 'replan'}
+                      loadingText="Menyusun Ulang..."
                       disabled={!canReplan || Boolean(busyAction)}
                       onClick={handleReplan}
                       className={[
@@ -2088,9 +2175,7 @@ export default function HubRencanaPage() {
                         isCargoHeld ? '' : 'border-[#E2E8F0]',
                       ].join(' ')}
                     >
-                      {busyAction === 'replan'
-                        ? 'Menyusun Ulang...'
-                        : 'Susun Ulang'}
+                      Susun Ulang
                     </Button>
                   </div>
 
@@ -2112,6 +2197,7 @@ export default function HubRencanaPage() {
                       variant="primary"
                       size="sm"
                       loading={busyAction === 'approve'}
+                      loadingText="Menyetujui..."
                       disabled={!canApprovePlan || Boolean(busyAction)}
                       onClick={handleApprove}
                       className="rounded-xl px-5 py-2.5 text-xs font-semibold whitespace-nowrap"
@@ -2145,6 +2231,7 @@ export default function HubRencanaPage() {
                     variant={isCargoHeld ? 'primary' : 'secondary'}
                     size="sm"
                     loading={busyAction === 'replan'}
+                    loadingText="Menyusun Ulang..."
                     disabled={!canReplan || Boolean(busyAction)}
                     onClick={handleReplan}
                     className={[
@@ -2152,9 +2239,7 @@ export default function HubRencanaPage() {
                       isCargoHeld ? '' : 'border-[#E2E8F0]',
                     ].join(' ')}
                   >
-                    {busyAction === 'replan'
-                      ? 'Menyusun Ulang...'
-                      : 'Susun Ulang'}
+                    Susun Ulang
                   </Button>
                 </div>
 
@@ -2183,6 +2268,7 @@ export default function HubRencanaPage() {
                     variant="primary"
                     size="sm"
                     loading={busyAction === 'approve'}
+                    loadingText="Menyetujui..."
                     disabled={!canApprovePlan || Boolean(busyAction)}
                     onClick={handleApprove}
                     className="rounded-xl px-5 py-2.5 text-xs font-semibold"
@@ -2192,10 +2278,12 @@ export default function HubRencanaPage() {
                 </div>
               </div>
             </section>
+            </FadeUp>
           ) : null}
 
           {/* Panel Bawah Penuh: Rencana Ditolak tanpa cargo_held (sudah digantikan) */}
           {isFinalRejectedWithoutHold ? (
+            <FadeUp delay={100}>
             <section
               aria-label="Status rencana ditolak"
               className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-1.5"
@@ -2208,10 +2296,12 @@ export default function HubRencanaPage() {
                 tidak lagi menahan muatan.
               </p>
             </section>
+            </FadeUp>
           ) : null}
 
           {/* Panel Bawah Penuh: Status perjalanan (State Berjalan / Selesai) */}
           {isRunningOrCompleted ? (
+            <FadeUp delay={100}>
             <section
               aria-label="Status perjalanan"
               className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-1.5"
@@ -2225,9 +2315,48 @@ export default function HubRencanaPage() {
                   : 'Rencana selesai. Truk sudah kembali ke hub. Pesanan selesai setelah pembeli mengonfirmasi.'}
               </p>
             </section>
+            </FadeUp>
           ) : null}
         </>
       )}
+
+      {/* Overlay Loading Persetujuan Rencana di Tengah Layar */}
+      {busyAction === 'approve' ? (
+        <div
+          className="tb-modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-[var(--text-primary)]/55 backdrop-blur-[2px] p-4 select-none cursor-wait"
+          role="alertdialog"
+          aria-modal="true"
+          aria-busy="true"
+          aria-live="polite"
+          aria-labelledby="approve-loading-title"
+        >
+          <div className="tb-modal-card w-full max-w-[380px] rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 sm:p-7 shadow-2xl text-center space-y-3">
+            <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--info-bg)] text-[var(--teal)]">
+              <Loader2
+                aria-hidden="true"
+                className="w-6 h-6 animate-spin"
+              />
+            </div>
+            <h2
+              id="approve-loading-title"
+              className="font-display font-semibold text-[20px] leading-snug text-[var(--text-primary)]"
+            >
+              Menyetujui rencana pengiriman...
+            </h2>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              Menyimpan persetujuan dan menyiapkan daftar operasional armada.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Kartu Konfirmasi Tengah Layar Setelah Persetujuan Berhasil */}
+      {!isResettingDemo && approvedPlanModal ? (
+        <PlanApprovedModal
+          plan={approvedPlanModal}
+          onClose={() => setApprovedPlanModal(null)}
+        />
+      ) : null}
 
       {/* Overlay Kartu Loading Susun Ulang / Ganti Armada (frame 2417:171) */}
       {busyAction === 'replan' || busyAction === 'change-vehicle' ? (

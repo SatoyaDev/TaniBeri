@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Info } from 'lucide-react'
+import { useSuccessToast } from '../../../context/SuccessToastContext'
 import { updateBatchPrice } from '../../../services/api'
 import {
   formatRupiah,
@@ -67,6 +68,7 @@ export default function UpdatePriceModal({
   showToast,
   handleApiError,
 }) {
+  const { showSuccessToast } = useSuccessToast()
   const [priceDigits, setPriceDigits] = useState(
     String(batch?.recommended_price_per_kg ?? '')
   )
@@ -157,11 +159,21 @@ export default function UpdatePriceModal({
         price_per_kg: parsedPrice,
       })
       await onSaved()
-      showToast(
-        `Harga jual ${batch.batch_id} diperbarui menjadi ${formatRupiah(parsedPrice)}/kg.`,
-        'success'
-      )
       onClose()
+      showSuccessToast({
+        title: 'Perubahan Harga Berhasil Disimpan',
+        description:
+          'Harga jual batch telah diperbarui dan berlaku pada e-katalog.',
+        details: [
+          { label: 'Kode batch', value: batch.batch_id, mono: true },
+          {
+            label: 'Harga jual baru',
+            value: `${formatRupiah(parsedPrice)} / kg`,
+            mono: true,
+            divider: true,
+          },
+        ],
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -412,6 +424,7 @@ export default function UpdatePriceModal({
               type="submit"
               variant="primary"
               loading={saving}
+              loadingText="Menyimpan harga..."
               disabled={
                 saving || !isPriceUpdateAllowed || isBelowFloor || !parsedPrice
               }

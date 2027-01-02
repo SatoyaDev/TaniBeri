@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { useSuccessToast } from '../../../context/SuccessToastContext'
 import { recordOfflineSale } from '../../../services/api'
 import {
   canRecordOfflineSale,
@@ -19,6 +20,7 @@ export default function OfflineSaleModal({
   showToast,
   handleApiError,
 }) {
+  const { showSuccessToast } = useSuccessToast()
   const [qtyKg, setQtyKg] = useState(
     batch?.available_kg ? String(batch.available_kg) : ''
   )
@@ -87,11 +89,21 @@ export default function OfflineSaleModal({
         notes: String(notes || '').trim() || null,
       })
       await onSaved()
-      showToast(
-        `Penjualan offline ${formatWeight(roundedQty)} untuk ${batch.batch_id} berhasil dicatat.`,
-        'success'
-      )
       onClose()
+      showSuccessToast({
+        title: 'Penjualan Offline Tercatat',
+        description:
+          'Stok bebas batch di hub telah disesuaikan berdasarkan penjualan offline.',
+        details: [
+          { label: 'Kode batch', value: batch.batch_id, mono: true },
+          {
+            label: 'Jumlah terjual',
+            value: formatWeight(roundedQty),
+            mono: true,
+            divider: true,
+          },
+        ],
+      })
     } catch (error) {
       handleApiError(error)
     } finally {
@@ -217,6 +229,7 @@ export default function OfflineSaleModal({
               type="submit"
               variant="primary"
               loading={saving}
+              loadingText="Menyimpan..."
               disabled={
                 saving ||
                 !isOfflineSaleAllowed ||
