@@ -89,6 +89,30 @@ function parseTimestampMs(isoOrDate) {
   return Number.isFinite(ms) ? ms : 0
 }
 
+function getOrderStatusTimestamp(order, fallbackIso = null) {
+  if (!order) {
+    return fallbackIso
+  }
+  switch (order.delivery_status) {
+    case 'SIAP_DIKIRIM':
+      return order.ready_to_ship_at || order.created_at || fallbackIso
+    case 'SEDANG_DIKIRIM':
+      return (
+        order.arrived_at ||
+        order.dispatched_at ||
+        order.created_at ||
+        fallbackIso
+      )
+    case 'SELESAI':
+      return order.received_at || order.created_at || fallbackIso
+    case 'DIBATALKAN':
+      return order.cancelled_at || order.created_at || fallbackIso
+    case 'SEDANG_DISIAPKAN':
+    default:
+      return order.created_at || fallbackIso
+  }
+}
+
 function summarizeOrderItems(order) {
   const items = Array.isArray(order?.items) ? order.items : []
   if (items.length === 0) {
@@ -193,7 +217,7 @@ export function InboxProvider({ children }) {
           title: `Batch kritis ${batch.batch_id}`,
           message: `Sisa umur simpan ${formatHours(hours)} (${formatWeight(batch.available_kg ?? batch.weight_kg)} · Grade ${batch.grade}). Prioritaskan keluar lebih dulu.`,
           route: '/hub/stok',
-          timestamp: simulatedNowIso || batch.created_at || null,
+          timestamp: simulatedNowIso || batch.intake_time || null,
           recordedAtMs: 0,
         })
       }
@@ -221,11 +245,7 @@ export function InboxProvider({ children }) {
             : `Rencana ${rec.recommendation_id} menunggu persetujuan`,
           message: `${stopsCount} pemberhentian · estimasi ${formatRupiah(rec.metrics?.total_cost)} (${formatRupiah(rec.metrics?.cost_per_kg)}/kg).`,
           route: `/hub/rencana?plan=${encodeURIComponent(rec.recommendation_id)}`,
-          timestamp:
-            rec.created_at ||
-            rec.departure_time ||
-            rec.trip_date ||
-            simulatedNowIso,
+          timestamp: rec.departure_time || rec.trip_date || simulatedNowIso,
           recordedAtMs: 0,
         })
       }
@@ -239,6 +259,7 @@ export function InboxProvider({ children }) {
       const buyerLabel =
         order.buyer_name || order.delivery_location_name || 'Pembeli'
       const itemSummary = summarizeOrderItems(order)
+      const orderTimestamp = getOrderStatusTimestamp(order, simulatedNowIso)
 
       if (order.delivery_status === 'MENUNGGU_NEGOSIASI') {
         items.push({
@@ -250,7 +271,7 @@ export function InboxProvider({ children }) {
           title: `Pre-order ${order.order_id} menunggu negosiasi`,
           message: `${buyerLabel}${itemSummary ? ` · ${itemSummary}` : ''}. Hubungi pembeli via WhatsApp untuk sepakati harga.`,
           route: `/hub/negosiasi?order_id=${encodeURIComponent(order.order_id)}`,
-          timestamp: order.created_at || simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       } else if (
@@ -266,7 +287,7 @@ export function InboxProvider({ children }) {
           title: `Pesanan masuk ${order.order_id}`,
           message: `${buyerLabel}${itemSummary ? ` · ${itemSummary}` : ''} (${order.delivery_status === 'SIAP_DIKIRIM' ? 'siap dikirim' : 'perlu disiapkan'}).`,
           route: '/hub/operasional',
-          timestamp: order.created_at || simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       } else if (order.delivery_status === 'SELESAI') {
@@ -279,11 +300,7 @@ export function InboxProvider({ children }) {
           title: `Pesanan ${order.order_id} diterima pembeli`,
           message: `${buyerLabel} telah mengonfirmasi penerimaan${itemSummary ? ` (${itemSummary})` : ''}.`,
           route: '/hub/operasional',
-          timestamp:
-            order.received_at ||
-            order.updated_at ||
-            order.created_at ||
-            simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       }
@@ -301,6 +318,7 @@ export function InboxProvider({ children }) {
         return
       }
       const itemSummary = summarizeOrderItems(order)
+      const orderTimestamp = getOrderStatusTimestamp(order, simulatedNowIso)
 
       if (order.delivery_status === 'SEDANG_DISIAPKAN') {
         items.push({
@@ -312,7 +330,7 @@ export function InboxProvider({ children }) {
           title: `Pesanan ${order.order_id} sedang disiapkan`,
           message: `${itemSummary ? `${itemSummary} · ` : ''}Pengelola hub sedang menyiapkan dan menimbang pesanan Anda.`,
           route: '/pembeli/pesanan',
-          timestamp: order.updated_at || order.created_at || simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       } else if (order.delivery_status === 'SIAP_DIKIRIM') {
@@ -325,7 +343,7 @@ export function InboxProvider({ children }) {
           title: `Pesanan ${order.order_id} siap dikirim`,
           message: `${itemSummary ? `${itemSummary} · ` : ''}Pesanan sudah siap di hub dan menunggu keberangkatan armada.`,
           route: '/pembeli/pesanan',
-          timestamp: order.updated_at || order.created_at || simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       } else if (order.delivery_status === 'SEDANG_DIKIRIM') {
@@ -344,11 +362,7 @@ export function InboxProvider({ children }) {
             ? `${itemSummary ? `${itemSummary} · ` : ''}Periksa barang dan tekan Konfirmasi Diterima di Pesanan Saya.`
             : `${itemSummary ? `${itemSummary} · ` : ''}Armada sedang dalam perjalanan menuju lokasi Anda.`,
           route: '/pembeli/pesanan',
-          timestamp:
-            order.arrived_at ||
-            order.updated_at ||
-            order.created_at ||
-            simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       } else if (order.delivery_status === 'SELESAI') {
@@ -361,11 +375,7 @@ export function InboxProvider({ children }) {
           title: `Pesanan ${order.order_id} selesai diterima`,
           message: `${itemSummary ? `${itemSummary} · ` : ''}Terima kasih telah mengonfirmasi penerimaan pesanan.`,
           route: '/pembeli/pesanan',
-          timestamp:
-            order.received_at ||
-            order.updated_at ||
-            order.created_at ||
-            simulatedNowIso,
+          timestamp: orderTimestamp,
           recordedAtMs: 0,
         })
       }
